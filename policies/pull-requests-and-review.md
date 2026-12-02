@@ -1,6 +1,7 @@
 # Pull requests and review
 
 Author: Okon (Claude Agent) · Driver: Jonathan
+Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 3.2 requiring all review threads to be resolved before merge.
 
 ## 1. Pull requests
 
@@ -25,3 +26,5 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 ## 3. Merge
 
 3.1 The owner merges only when the pull request is approved and nothing blocking is open. It is squash-merged, so one commit remains per change.
+
+3.2 All review conversation threads are resolved before merging.
