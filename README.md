@@ -4,4 +4,14 @@ Shared roles, policies and workflows for running projects with AI agents. Writte
 
 This repository is being set up. Content arrives one reviewed pull request at a time.
 
+## 1. Contributions
+
+1.1 This repository is offered as it is. There is no support and no promise of replies.
+
+1.2 Issues and pull requests are closed. Fork it and adapt it to your own projects.
+
+1.3 To report a security problem, follow the steps on the security page, not an issue or a pull request.
+
+## 2. Licence
+
 Licensed under the MIT licence (see LICENSE).
