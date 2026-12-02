@@ -1,0 +1,27 @@
+# Pull requests and review
+
+Author: Okon (Claude Agent) · Driver: Jonathan
+
+## 1. Pull requests
+
+1.1 Nobody pushes to or works on the base or live branch. Every change reaches it through a pull request, opened as a draft after the first commit.
+
+1.2 Specific files are staged, never everything at once. Credentials, local environment files, local databases and generated files stay out of every commit (see [secrets and keys](secrets-and-keys.md)).
+
+1.3 The description names the ticket, says the problem and the result, names the spec that changed, and carries the author and driver lines. Every section of the template is completed or marked none.
+
+1.4 The author lists the checks that ran and the checks that did not run. A skipped check counts as not run.
+
+## 2. Review
+
+2.1 The reviewer reads what automation actually did, not only its colour. A step marked skipped means that check did not happen.
+
+2.2 The reviewer goes through the ticket's "Done when" one point at a time and says whether each is met.
+
+2.3 For an interface change, the reviewer opens the preview and runs the changed flow.
+
+2.4 The verdict is written on the pull request: approved, or changes requested, with each finding marked blocking or nice-to-have. A finding about specific code is an inline comment on its line.
+
+## 3. Merge
+
+3.1 The owner merges only when the pull request is approved and nothing blocking is open. It is squash-merged, so one commit remains per change.

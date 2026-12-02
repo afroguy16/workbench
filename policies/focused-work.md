@@ -1,0 +1,15 @@
+# Focused work
+
+Author: Okon (Claude Agent) · Driver: Jonathan
+
+## 1. One thing at a time
+
+1.1 One change per branch, with one outcome that can be described in one sentence and reverted without breaking anything else.
+
+1.2 One topic is finished, meaning merged, before the next is opened. Topics are not bundled.
+
+1.3 While a topic is still being thought through, nothing is built, written as policy, or opened as a ticket or pull request for it. The ideas and open questions go into one spike ticket that blocks nothing.
+
+## 2. Order of work
+
+2.1 Update the spec, build, add or update tests, then verify before widening scope.
