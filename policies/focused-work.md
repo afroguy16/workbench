@@ -8,14 +8,8 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 
 1.2 One topic is finished, meaning merged, before the next is opened. Topics are not bundled.
 
-1.3 While a topic is still being thought through, no tickets or pull requests are created for it.
+1.3 While a topic is still being thought through, nothing is built, written as policy, or opened as a ticket or pull request for it. The ideas and open questions go into one spike ticket that blocks nothing.
 
 ## 2. Order of work
 
 2.1 Update the spec, build, add or update tests, then verify before widening scope.
-
-## 3. Shape of the work
-
-3.1 Related code stays together, and big files are split by responsibility.
-
-3.2 How a change is branched, committed and reviewed is set out in [pull requests and review](pull-requests-and-review.md).

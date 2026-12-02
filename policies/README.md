@@ -4,7 +4,7 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 
 ## 1. What these are
 
-1.1 The standing rules for how work is done, written to be reused by any project. Each topic has one page that owns it.
+1.1 Standing rules for what is not obvious and easy to miss, written to be reused by any project. Each topic has one page that owns it.
 
 ## 2. Index
 
@@ -18,18 +18,10 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 
 2.5 [Ticket brief](ticket-brief.md): what a ticket says.
 
-2.6 [How work moves](how-work-moves.md): the path from idea to merged work.
+2.6 [Focused work](focused-work.md): one thing at a time.
 
-2.7 [Focused work](focused-work.md): one thing at a time.
+2.7 [Pull requests and review](pull-requests-and-review.md): what a pull request and a review must show.
 
-2.8 [Pull requests and review](pull-requests-and-review.md): branches, commits, pull requests and review.
+2.8 [Root cause first](root-cause-first.md): how failures are handled.
 
-2.9 [Automatic checks](automatic-checks.md): which checks run by themselves.
-
-2.10 [Testing](testing.md): how tests are written, run and handled when they fail.
-
-2.11 [Safe boundaries](safe-boundaries.md): live systems and real data stay untouched.
-
-2.12 [Root cause first](root-cause-first.md): how failures are handled.
-
-2.13 [No spec drift](no-spec-drift.md): the spec changes with the product.
+2.9 [No spec drift](no-spec-drift.md): the spec changes with the product.

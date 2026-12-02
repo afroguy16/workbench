@@ -31,7 +31,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 ## 5. Change logs
 
 5.1 Each change-log entry carries the author and the driver, in the form described in [agent authorship](agent-authorship.md).
-
-## 6. Truth
-
-6.1 A page says what is done today, not what is hoped for. See the [page intake check](page-intake.md).
