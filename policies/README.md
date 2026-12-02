@@ -33,3 +33,5 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 2.12 [Root cause first](root-cause-first.md): how failures are handled.
 
 2.13 [No spec drift](no-spec-drift.md): the spec changes with the product.
+
+2.14 [Enforcement](enforcement.md): how every rule is checked, who answers for it, and what happens on a breach.

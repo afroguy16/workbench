@@ -35,3 +35,7 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 ## 6. Truth
 
 6.1 A page says what is done today, not what is hoped for. See the [page intake check](page-intake.md).
+
+## 7. Enforcement
+
+7.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

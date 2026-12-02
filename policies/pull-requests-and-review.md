@@ -41,3 +41,7 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 4.1 The owner merges only when the pull request is approved and nothing blocking is open.
 
 4.2 The pull request is squash-merged, so one clean commit remains per change. The merged branch is deleted by the platform.
+
+## 5. Enforcement
+
+5.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

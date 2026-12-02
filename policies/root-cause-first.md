@@ -13,3 +13,7 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 1.4 For a failing test, also follow the [testing](testing.md) policy.
 
 1.5 When something cannot be done, say so plainly instead of working around it.
+
+## 2. Enforcement
+
+2.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).
