@@ -25,7 +25,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 ## 3. Reviews and checks
 
 3.1 How a pull request is reviewed is set out in [pull requests and review](pull-requests-and-review.md). The checks it must pass are in [automatic checks](automatic-checks.md).
-
-## 4. Enforcement
-
-4.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

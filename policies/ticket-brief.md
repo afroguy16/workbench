@@ -33,7 +33,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 4.3 Work that serves the same goal is split into independent tickets that can each be finished. A long-running parent ticket is not used.
 
 4.4 How a ticket moves is set out in [how work moves](how-work-moves.md).
-
-## 5. Enforcement
-
-5.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

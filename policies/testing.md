@@ -51,7 +51,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 4.6 The final report of a testing pull request lists every expected failure and why the cause is the missing feature and not the test.
 
 4.7 The wider rule is [root cause first](root-cause-first.md).
-
-## 5. Enforcement
-
-5.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

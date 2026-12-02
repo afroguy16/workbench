@@ -35,7 +35,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 ## 5. If something gets in
 
 5.1 Treat any secret that reached the repository as leaked. Revoke or replace it first, then remove it. Deleting the file does not remove it from history.
-
-## 6. Enforcement
-
-6.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

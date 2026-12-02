@@ -19,7 +19,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 3.1 Related code stays together, and big files are split by responsibility.
 
 3.2 How a change is branched, committed and reviewed is set out in [pull requests and review](pull-requests-and-review.md).
-
-## 4. Enforcement
-
-4.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

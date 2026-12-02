@@ -13,7 +13,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 2.1 No real customer data is committed, tested or shared. Tests use fake accounts (see [testing](testing.md)).
 
 2.2 Support, usage and customer figures stay private. Anything that shows them to administrators shows counts and dates only, never individual figures, prices or photos.
-
-## 3. Enforcement
-
-3.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

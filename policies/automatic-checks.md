@@ -25,7 +25,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 3.4 Automation holds development values only. Live values are never stored in it (see [secrets and keys](secrets-and-keys.md)).
 
 3.5 When something fails, the cause is found first (see [root cause first](root-cause-first.md)).
-
-## 4. Enforcement
-
-4.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

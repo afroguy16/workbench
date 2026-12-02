@@ -27,7 +27,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 ## 5. Names
 
 5.1 Attribution lines are the one place where names appear. Page bodies name roles (see [documentation style](documentation-style.md)).
-
-## 6. Enforcement
-
-6.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).

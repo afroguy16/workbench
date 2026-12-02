@@ -21,7 +21,3 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 2.3 When a key is exposed, tell the owner at once so it can be revoked. Do not wait to finish the task.
 
 2.4 What may enter a public repository is covered by the [page intake check](page-intake.md).
-
-## 3. Enforcement
-
-3.1 How each rule here is checked, and by whom, is in the [enforcement register](enforcement.md).
