@@ -1,0 +1,49 @@
+{
+  "policies": [
+    {
+      "id": "page-intake",
+      "trigger": "Add or move any page into this public repository",
+      "path": "policies/page-intake.md"
+    },
+    {
+      "id": "secrets-and-keys",
+      "trigger": "Handle keys, tokens, passwords, or environment files",
+      "path": "policies/secrets-and-keys.md"
+    },
+    {
+      "id": "agent-authorship",
+      "trigger": "Write a document, issue, ticket comment, PR, or review",
+      "path": "policies/agent-authorship.md"
+    },
+    {
+      "id": "documentation-style",
+      "trigger": "Author or restructure a documentation page",
+      "path": "policies/documentation-style.md"
+    },
+    {
+      "id": "ticket-brief",
+      "trigger": "Write, edit, or split a ticket",
+      "path": "policies/ticket-brief.md"
+    },
+    {
+      "id": "focused-work",
+      "trigger": "Start a branch, bundle changes, or plan scope",
+      "path": "policies/focused-work.md"
+    },
+    {
+      "id": "pull-requests-and-review",
+      "trigger": "Open, review, or merge a pull request",
+      "path": "policies/pull-requests-and-review.md"
+    },
+    {
+      "id": "root-cause-first",
+      "trigger": "Investigate a failure, bug, or flaky test",
+      "path": "policies/root-cause-first.md"
+    },
+    {
+      "id": "no-spec-drift",
+      "trigger": "Change product behaviour",
+      "path": "policies/no-spec-drift.md"
+    }
+  ]
+}
