@@ -2,14 +2,17 @@
 
 Author: Okon (Claude Agent) · Driver: Jonathan
 Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 4.3 banning floating references.
+Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: clarified section-only numbering for READMEs (1.1) and banned em dashes (1.4).
 
 ## 1. Structure
 
-1.1 Every section is numbered (1, 2.1, 3.1.2) so any point can be referred to exactly.
+1.1 Policy and specification pages number every section and paragraph (1, 2.1, 3.1.2) so any point can be referred to exactly. READMEs and guides use high-level section numbering only (1, 2, 3).
 
 1.2 Diagrams and visuals are labelled Fig. 1, Fig. 2 and so on.
 
 1.3 A page title names what the page holds, not the ticket that produced it.
+
+1.4 Never use em dashes (`—`). Use colons, commas, parentheses, or separate sentences instead.
 
 ## 2. Who the page is about
 
