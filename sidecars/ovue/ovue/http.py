@@ -62,7 +62,7 @@ def make_handler(config: Config):
                 self._send(200, found)
 
         def do_POST(self):
-            if self.path.split("?", 1)[0] not in ("/", "/webhook"):
+            if self.path.split("?", 1)[0] not in ("/", "/ovue"):
                 self._send(404, {"ok": False, "error": "Not found"})
                 return
             if not self._authorized():

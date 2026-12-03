@@ -23,10 +23,10 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 
 ## 4. Endpoints
 
-- **Authentication:** All endpoints except `GET /health` require `X-Webhook-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
+- **Authentication:** All endpoints except `GET /health` require `X-Ovue-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
 - `GET /health`: liveness check (`200 OK`).
 - `GET /status/<conversation_id>`: authenticated status and latest reply lookup.
-- `POST /` or `POST /webhook`: authenticated dispatch:
+- `POST /` or `POST /ovue`: authenticated dispatch:
   - Omit `message.to` to start a new conversation.
   - Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
 
@@ -52,7 +52,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 **Hosting (how callers reach Ovue):**
 - **Ovue starts private on your machine (`127.0.0.1:8787`):** Antigravity runs `python3 server.py` in the background. Because `127.0.0.1` is localhost, only programs on that same machine can reach it.
 - **If only local scripts call it:** You're already done. No public hosting needed.
-- **If outside callers (GitHub, another server, Postman) need to reach it:** Put a reverse proxy (Caddy, Nginx) or a tunnel (Cloudflare Tunnel) in front of it. That gives you a public HTTPS URL (like `https://webhooks.yourdomain.com`) and forwards traffic safely to port `8787`.
+- **If outside callers (GitHub, another server, Postman) need to reach it:** Put a reverse proxy (Caddy, Nginx) or a tunnel (Cloudflare Tunnel) in front of it. That gives you a public HTTPS URL (like `https://ovue.yourdomain.com`) and forwards traffic safely to port `8787`.
 - **If your proxy runs inside Docker:** `127.0.0.1` inside the container means the container itself, not your host. Set `OVUE_HOST` to the Docker bridge IP (like `172.18.0.1`) so the proxy container can reach Ovue without exposing port `8787` to the internet.
 
 **Optional settings (`env` in `sidecar.json`):** Ovue uses sensible defaults, so only add these keys to `sidecar.json`'s `"env"` block if you want to change them:

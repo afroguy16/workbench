@@ -5,8 +5,8 @@ from typing import Mapping
 
 
 def extract_token(headers: Mapping[str, str]) -> str:
-    """Read the secret from `X-Webhook-Secret` or `Authorization: Bearer`."""
-    direct = headers.get("X-Webhook-Secret", "").strip()
+    """Read the secret from `X-Ovue-Secret` or `Authorization: Bearer`."""
+    direct = headers.get("X-Ovue-Secret", "").strip()
     if direct:
         return direct
     auth = headers.get("Authorization", "").strip()

@@ -1,6 +1,6 @@
 ---
 name: ovue-setup
-description: Install and configure the Ovue webhook sidecar for the user's current Antigravity project on this machine. Use when the user pastes this skill URL or asks to set up Ovue.
+description: Install and configure the Ovue sidecar for the user's current Antigravity project on this machine. Use when the user pastes this skill URL or asks to set up Ovue.
 ---
 
 # Ovue Setup Skill
@@ -42,4 +42,4 @@ Follow these steps in order to install and verify Ovue for the user's current pr
 
 1. Ask the user to start or restart **Ovue** in the Sidecar Dashboard (`sidecar://dashboard`).
 2. Verify `GET http://127.0.0.1:8787/health` returns `200 OK` (`{"status": "ok", "service": "ovue"}`).
-3. Give the user the ready-to-test `POST http://127.0.0.1:8787/webhook` example (headers `Content-Type: application/json` and `X-Webhook-Secret` from `~/.gemini/config/sidecars/ovue/sidecar.json`, body `{"message": {"prompt": "Hello from Ovue!"}}`).
+3. Give the user the ready-to-test `POST http://127.0.0.1:8787/ovue` example (headers `Content-Type: application/json` and `X-Ovue-Secret` from `~/.gemini/config/sidecars/ovue/sidecar.json`, body `{"message": {"prompt": "Hello from Ovue!"}}`).
