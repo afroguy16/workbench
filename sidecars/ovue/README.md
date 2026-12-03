@@ -30,9 +30,9 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
   - Omit `message.to` to start a new conversation.
   - Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
 
-## 5. Implementation & setup (Antigravity sidecar)
+## 5. Setup
 
-Today Ovue ships with an Antigravity sidecar adapter (`agentapi`) over HTTP (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)). Support for other agent harnesses (such as OpenCode) is planned so teams can plug in their own dispatch adapter.
+### 5.1 Manual setup
 
 1. Copy `sidecars/ovue/` to `~/.gemini/config/sidecars/<sidecar-id>/`.
 2. Copy `sidecar.example.json` to `sidecar.json` and replace `OVUE_SECRET` with a freshly generated secret (for example `python3 -c "import secrets; print(secrets.token_hex(24))"`).
@@ -54,3 +54,13 @@ Today Ovue ships with an Antigravity sidecar adapter (`agentapi`) over HTTP (see
 - `OVUE_PORT` (default `8787`)
 - `OVUE_ROSTER_PATH` (default `~/.gemini/config/agents/roster.json`)
 - `OVUE_ROLES_PATH` (default `~/.gemini/config/agents/roles.json`)
+
+### 5.2 With Skill (Antigravity)
+
+Paste the Skill URL into your Antigravity agent prompt and ask it to set up Ovue for your project:
+
+`https://raw.githubusercontent.com/afroguy16/workbench/main/skills/ovue-setup/SKILL.md`
+
+## 6. Implementation & future plans
+
+Ovue currently dispatches through Antigravity's `agentapi` over HTTP (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)). Support for other agent harnesses (such as OpenCode) is planned so teams can plug in their own dispatch adapter.
