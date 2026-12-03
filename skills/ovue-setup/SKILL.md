@@ -19,27 +19,18 @@ Follow these steps in order to install and verify Ovue for the user's current pr
 1. In `~/.gemini/config/sidecars/ovue/`, copy `sidecar.example.json` to `sidecar.json` if `sidecar.json` does not exist yet.
 2. Generate a fresh 48-character hex secret with `python3 -c "import secrets; print(secrets.token_hex(24))"` and set it as `env.OVUE_SECRET` in `sidecar.json` (do not print the secret in logs or commits).
 3. Keep `OVUE_HOST` as `127.0.0.1` and `OVUE_PORT` as `8787` unless the user asks for another host/port (for example, a Docker bridge IP for a containerized reverse proxy).
+4. Validate `sidecar.json` and `python3 -m py_compile ~/.gemini/config/sidecars/ovue/server.py`.
 
-## 3. Enable Ovue for the active project
+## 3. Enable Ovue first, then pin `projectId`
 
-1. Find the `projectId` for the user's current workspace by inspecting `~/.gemini/config/projects/*.json` (matching the current workspace folder URI). If no match is found, ask the user which `projectId` to use.
-2. Update `~/.gemini/config/config.json` to add or update `"ovue"` under `"sidecars"`:
+Antigravity auto-creates an empty sidecar project and overwrites `sidecars.ovue.projectId` the first time it starts `ovue`. To prevent new conversations from landing in that empty `ovue` project:
 
-```json
-{
-  "sidecars": {
-    "ovue": {
-      "enabled": true,
-      "projectId": "<matched-project-uuid>"
-    }
-  }
-}
-```
-
-3. Validate `sidecar.json`, `config.json`, and `python3 -m py_compile ~/.gemini/config/sidecars/ovue/server.py`.
+1. Enable `"ovue": { "enabled": true }` in `~/.gemini/config/config.json` and ask the user to **start Ovue** in the Sidecar Dashboard (`sidecar://dashboard`).
+2. Find the `projectId` for the user's current workspace by inspecting `~/.gemini/config/projects/*.json` (matching the current workspace folder URI). If no match is found, ask the user which `projectId` to use.
+3. Update `sidecars.ovue.projectId` in `~/.gemini/config/config.json` to `<matched-project-uuid>` (keeping `"enabled": true`), then ask the user to **Restart Ovue** in `sidecar://dashboard`.
+4. Read `~/.gemini/config/config.json` again to confirm `sidecars.ovue.projectId` still equals `<matched-project-uuid>`.
 
 ## 4. Verify and hand off
 
-1. Ask the user to start or restart **Ovue** in the Sidecar Dashboard (`sidecar://dashboard`).
-2. Verify `GET http://127.0.0.1:8787/health` returns `200 OK` (`{"status": "ok", "service": "ovue"}`).
-3. Give the user the ready-to-test `POST http://127.0.0.1:8787/ovue` example (headers `Content-Type: application/json` and `X-Ovue-Secret` from `~/.gemini/config/sidecars/ovue/sidecar.json`, body `{"message": {"prompt": "Hello from Ovue!"}}`).
+1. Verify `GET http://127.0.0.1:8787/health` returns `200 OK` (`{"status": "ok", "service": "ovue"}`).
+2. Give the user the ready-to-test `POST http://127.0.0.1:8787/ovue` example (headers `Content-Type: application/json` and `X-Ovue-Secret` from `~/.gemini/config/sidecars/ovue/sidecar.json`, body `{"message": {"prompt": "Hello from Ovue!"}}`).
