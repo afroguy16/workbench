@@ -2,11 +2,13 @@
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
+Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
+
 ## 1. Why Ovue exists
 
-Agents inside the same harness can talk to each other directly, but external tools and agents running in other harnesses cannot reach them. When you run a whole team of agents, wiring every outside trigger to individual session IDs breaks as soon as an agent restarts or changes.
+Ovue is built primarily for harness-to-harness communication, where agents running in one harness would not naturally be able to talk to agents in another. It also lets external tools (CI, GitHub, cron) reach your team over a single URL.
 
-Ovue is a one-way line of communication built for agent teams, not just a single agent. Groups, roles, and projects are baked in, so an outside caller can address a whole role (or a specific `@handle`) without tracking who is currently online.
+Because groups, roles, and projects are baked in, a caller can address a whole role or a specific `@handle` without tracking individual session IDs as agents restart or change.
 
 ## 2. What it is not
 
@@ -14,7 +16,12 @@ Ovue is a one-way line of communication built for agent teams, not just a single
 - **No bloat messaging.** Prompts stay short and focused on dispatching work.
 - **Fire and forget.** Ovue delivers the message and returns immediately. It does not wait around for what the receiver does with it.
 
-## 3. Endpoints
+## 3. Requirements
+
+- **Sender:** Anything that can send an HTTP `POST` with a shared secret (another agent harness, CI, GitHub, cron, Postman).
+- **Receiver:** Currently requires **Antigravity** (running Ovue as a sidecar with `agentapi` and `roster.json` / `roles.json`). Other receiver harnesses such as OpenCode are planned.
+
+## 4. Endpoints
 
 - **Authentication:** All endpoints except `GET /health` require `X-Webhook-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
 - `GET /health`: liveness check (`200 OK`).
@@ -23,7 +30,7 @@ Ovue is a one-way line of communication built for agent teams, not just a single
   - Omit `message.to` to start a new conversation.
   - Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
 
-## 4. Implementation & setup (Antigravity sidecar)
+## 5. Implementation & setup (Antigravity sidecar)
 
 Today Ovue ships with an Antigravity sidecar adapter (`agentapi`) over HTTP (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)). Support for other agent harnesses (such as OpenCode) is planned so teams can plug in their own dispatch adapter.
 
