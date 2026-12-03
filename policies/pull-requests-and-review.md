@@ -22,7 +22,7 @@ Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 re
 
 2.2 The reviewer goes through the ticket's "Done when" one point at a time and says whether each is met.
 
-2.3 For an interface or user-facing change, the reviewer owns seeing that testing happens and runs **How to test** by default without waiting for a separate tester. Other testers may also verify all or part of the checklist. Each tester posts a signed comment listing the exact item IDs they verified (for example `Tested: T1, T2`), and every item (`T1`…`Tn`) must be covered by at least one signed test comment before merging.
+2.3 For an interface or user-facing change, the reviewer owns seeing that testing happens and runs **How to test** by default without waiting for a separate tester. Other testers may also verify all or part of the checklist. Each tester posts a **standalone** signed test comment (separate from review/verdict text) listing the exact item IDs they verified (for example `Tested: T1, T2`), and every item (`T1`…`Tn`) must be covered by at least one signed test comment and ticked (`[x]`) in **How to test** before merging.
 
 2.4 The verdict is written on the pull request: approved, or changes requested, with each finding marked blocking or nice-to-have. A finding about specific code is an inline comment on its line.
 
