@@ -2,39 +2,49 @@
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
-## 1. Trust and Security Boundary
+Ovue sits at the edge between the outside world and your agent team. External tools (GitHub, CI, cron, or an agent in another harness) cannot call into a running Antigravity session directly, so Ovue gives them one narrow door to knock on.
 
-1.1 Ovue binds to localhost (`127.0.0.1:8787`) or a private bridge IP and relies on an external reverse proxy or tunnel to terminate HTTPS.
+## 1. The Big Picture
 
-1.2 Every request except `GET /health` is authenticated in constant time (`ovue/auth.py`) using `X-Ovue-Secret` or `Authorization: Bearer`. An unset `OVUE_SECRET` fails closed (`500`).
+Every request crosses a clear line: untrusted traffic stops at your reverse proxy and Ovue's secret check, while everything behind that line is local to the host.
 
-1.3 **Current tradeoff:** One shared secret grants dispatch access to any agent or conversation reachable by that Ovue instance (there are no per-caller ACLs while single-owner).
-
-## 2. Request Pipeline
-
-2.1 Every `POST /` or `POST /ovue` request flows through single-purpose modules in order:
-
-```text
-http.py -> auth.py -> registry.py -> payload.py -> routing.py -> dispatch.py -> agentapi.py / conversations.py
+```mermaid
+flowchart LR
+    caller["Outside Caller<br/>(CI, GitHub, Postman, another harness)"] -->|HTTPS| proxy["Reverse Proxy / Tunnel"]
+    proxy -->|HTTP localhost or bridge| http["Ovue HTTP Server"]
+    http --> auth{"Secret Check<br/>X-Ovue-Secret"}
+    auth -->|401| reject["Reject"]
+    auth -->|ok| parse["Parse Message & Resolve @handles"]
+    parse --> route["Pick Targets<br/>(roles AND projects + conversations - exclude)"]
+    route --> check{"Conversation Exists?"}
+    check -->|no| miss["404 Not Found"]
+    check -->|yes| send["Send via agentapi"]
 ```
 
-2.2 `ovue/registry.py` reads `roster.json`, `roles.json`, and `projects/*.json` fresh on each request so roster edits take effect immediately without restarting Ovue.
+Fig. 1 · How an outside request gets checked, resolved, and delivered
 
-2.3 `ovue/dispatch.py` coordinates delivery: if `message.route` is `None`, it starts a new conversation; otherwise it resolves targets and verifies each target conversation exists (`ovue/conversations.py`) before calling `ovue/agentapi.py`.
+## 2. How a Message Moves Through Ovue
 
-## 3. Routing Rules (Set Math)
+When a `POST /ovue` request arrives, Ovue refuses to guess or cache stale state:
 
-3.1 Target selection (`ovue/routing.py`) follows:
-- **Match:** Agents in `roster.json` matching `roles` **AND** `projects` (when both are given), plus any explicit `conversations` (even if not listed in `roster.json`).
-- **Exclude:** Subtract any match in `exclude.conversations`, `exclude.roles`, `exclude.projects`, plus `message.from` so a caller never pings itself.
-- **Zero matches:** Returns `404` (`No matching active agents`) without invoking `agentapi`.
+1. **Fail-closed auth:** If `OVUE_SECRET` is not set, Ovue refuses every protected request (`500`) instead of leaving an open endpoint. Otherwise it compares `X-Ovue-Secret` (or `Authorization: Bearer`) in constant time.
+2. **Fresh registry on every call:** Ovue reads the active agent roster, role definitions, and project registry directly from disk on each request. Adding or removing an agent takes effect immediately without restarting the sidecar.
+3. **Resolving handles:** Short names such as `@dev`, `@po`, or `@titi` are mapped to their UUIDs at request time. Unknown handles fail early with `400` instead of silently falling back to a new conversation.
+4. **Existence check before sending:** Before calling `agentapi send-message`, Ovue checks whether the target conversation still exists (via `ConversationService`, or the local transcript directory if `ConversationService` is unavailable). Deleted sessions return `404` immediately instead of queuing a dead event.
 
-## 4. Current Design Limits
+## 3. How Target Filtering Works
 
-4.1 **Single default `projectId` for `new-conversation`:** `agentapi new-conversation` pins new sessions to the `projectId` configured for Ovue in `config.json` (multi-project creation is tracked in WB-028 on [the Workbench board](https://github.com/users/afroguy16/projects/4)).
+Ovue treats `message.to` as simple set math so callers do not have to hardcode session IDs:
 
-4.2 **Antigravity-only dispatch:** Delivery depends on Antigravity's `agentapi` CLI and `ConversationService` (pluggable harness adapters such as OpenCode are tracked in WB-026 on [the Workbench board](https://github.com/users/afroguy16/projects/4)).
+- **Starting point:** If `roles` or `projects` are given, Ovue selects active agents in the roster that match **both** filters (`roles` AND `projects`). Any explicit `conversations` are added alongside them, deduplicated by `conversation_id`.
+- **Exclusions:** Anything in `exclude.conversations`, `exclude.roles`, or `exclude.projects` is removed from that set. Ovue also removes `message.from` automatically so an agent broadcasting to its own role never messages itself.
+- **New conversations:** If `message.to` is omitted, Ovue skips the roster lookup and starts a fresh conversation.
 
-4.3 **Fire-and-forget delivery:** Subprocess calls to `agentapi` use a 30-second timeout with no retry queue or delivery persistence.
+## 4. Known Limits and Loopholes
 
-4.4 **Transcript fallback for `/status/<id>`:** When `ConversationService` environment variables are unavailable, `ovue/conversations.py` falls back to reading local `transcript.jsonl` files directly.
+Writing the boundaries down makes the current gaps obvious:
+
+- **One shared key:** Anyone holding `OVUE_SECRET` can reach any agent or conversation on that host. There are no per-caller permissions yet while Ovue is single-owner.
+- **Single default project for new conversations:** `agentapi new-conversation` pins new sessions to the default `projectId` configured for Ovue. Structured `target` creation for arbitrary projects is planned in WB-028 on [the Workbench board](https://github.com/users/afroguy16/projects/4).
+- **Antigravity-only delivery:** Delivery is tied to Antigravity's `agentapi` CLI and `ConversationService`. Pluggable adapters for other harnesses (such as OpenCode) are planned in WB-026 on [the Workbench board](https://github.com/users/afroguy16/projects/4).
+- **No retry queue:** Calls to `agentapi` are fire-and-forget with a 30-second timeout. If a call times out, the caller gets a `502` and Ovue does not retry in the background.
