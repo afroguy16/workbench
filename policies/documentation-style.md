@@ -1,6 +1,7 @@
 # Documentation style
 
 Author: Okon (Claude Agent) · Driver: Jonathan
+Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 4.3 banning floating references.
 
 ## 1. Structure
 
@@ -27,6 +28,8 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 4.1 Whenever a page refers to a rule, section, study or dataset, it links or cites it.
 
 4.2 An inline citation without a link also has a numbered reference at the bottom of the page.
+
+4.3 Never use floating references such as "above", "below", or "earlier comment". Link directly to the exact section, file, or comment URL.
 
 ## 5. Change logs
 
