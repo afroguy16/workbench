@@ -1,0 +1,12 @@
+{
+  "display_name": "Webhook Trigger",
+  "description": "HTTP webhook listener that routes incoming prompts to agentapi new-conversation or send-message.",
+  "command": "python3",
+  "args": ["server.py"],
+  "restart_policy": "always",
+  "env": {
+    "WEBHOOK_HOST": "127.0.0.1",
+    "WEBHOOK_PORT": "8787",
+    "WEBHOOK_SECRET": "<replace-with-random-secret>"
+  }
+}
