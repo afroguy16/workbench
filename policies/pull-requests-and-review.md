@@ -2,6 +2,7 @@
 
 Author: Okon (Claude Agent) · Driver: Jonathan
 Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 3.2 requiring all review threads to be resolved before merge.
+Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 requiring a How to test checklist on user-facing pull requests.
 
 ## 1. Pull requests
 
@@ -12,6 +13,8 @@ Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 3.2 re
 1.3 The description names the ticket, says the problem and the result, names the spec that changed, and carries the author and driver lines. Every section of the template is completed or marked none.
 
 1.4 The author lists the checks that ran and the checks that did not run. A skipped check counts as not run.
+
+1.5 For any interface or user-facing change, the description includes a **How to test** checklist (preview link, setup or role needed, and 3 to 5 concrete steps with checkboxes) so a reviewer can verify it without guessing.
 
 ## 2. Review
 
