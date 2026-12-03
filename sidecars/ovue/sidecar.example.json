@@ -1,0 +1,12 @@
+{
+  "display_name": "Ovue",
+  "description": "Receives messages from external callers and routes them to agents.",
+  "command": "python3",
+  "args": ["server.py"],
+  "restart_policy": "always",
+  "env": {
+    "OVUE_HOST": "127.0.0.1",
+    "OVUE_PORT": "8787",
+    "OVUE_SECRET": "<replace-with-random-secret>"
+  }
+}
