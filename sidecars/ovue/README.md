@@ -14,21 +14,7 @@ Ovue is a one-way line of communication built for agent teams, not just a single
 - **No bloat messaging.** Prompts stay short and focused on dispatching work.
 - **Fire and forget.** Ovue delivers the message and returns immediately. It does not wait around for what the receiver does with it.
 
-## 3. Package layout
-
-- `server.py`: 8-line entrypoint that loads `Config.from_env()` and starts the HTTP server.
-- `ovue/` modules:
-  - `config.py`: environment variable configuration (`OVUE_*`, `ROSTER_PATH`, `ROLES_PATH`, `PROJECTS_DIR`, `BRAIN_DIR`).
-  - `auth.py`: constant-time shared-secret validation (`X-Webhook-Secret` or `Authorization: Bearer`).
-  - `registry.py`: loads `roster.json`, `roles.json`, and `projects/*.json` into `@handle` maps.
-  - `routing.py`: parses `message.to` (`conversations`, `roles`, `projects`, `exclude`) and selects target agents.
-  - `payload.py`: parses and validates incoming JSON/text payloads into a `Message`.
-  - `dispatch.py`: coordinates `new-conversation` and `send-message` delivery.
-  - `agentapi.py`: thin wrapper around the `agentapi` CLI.
-  - `conversations.py`: reads conversation state and latest replies via `ConversationService` or transcript logs.
-  - `http.py`: thin `ThreadingHTTPServer` handler wiring auth, parsing, and dispatch.
-
-## 4. Endpoints
+## 3. Endpoints
 
 - `GET /health`: liveness check (`200 OK`).
 - `GET /status/<conversation_id>`: authenticated status and latest reply lookup.
@@ -36,7 +22,7 @@ Ovue is a one-way line of communication built for agent teams, not just a single
   - Omit `message.to` to start a new conversation.
   - Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
 
-## 5. Implementation & setup (Antigravity sidecar)
+## 4. Implementation & setup (Antigravity sidecar)
 
 On this setup, Ovue runs as an Antigravity background sidecar over HTTP and dispatches messages through `agentapi` (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)).
 
