@@ -29,7 +29,7 @@ Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 4.3 ba
 
 4.2 An inline citation without a link also has a numbered reference at the bottom of the page.
 
-4.3 Never use floating references such as "above", "below", or "earlier comment". Link directly to the exact section, file, or comment URL.
+4.3 Never use floating references such as "above", "below", or "earlier". Link directly to the exact section, file, ticket, or comment.
 
 ## 5. Change logs
 
