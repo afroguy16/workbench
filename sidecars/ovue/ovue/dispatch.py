@@ -1,0 +1,55 @@
+"""Put a Message in front of the right agents and report what happened."""
+
+from typing import Tuple
+
+from . import agentapi, conversations
+from .config import Config
+from .payload import Message
+from .registry import Registry
+from .routing import select_targets
+
+
+def deliver(message: Message, registry: Registry, config: Config) -> Tuple[int, dict]:
+    """Return `(http_status, json_body)`."""
+    prompt = message.outgoing_prompt()
+    if message.route is None:
+        return _start_conversation(prompt)
+    return _route_to_agents(message, registry, config, prompt)
+
+
+def _start_conversation(prompt: str) -> Tuple[int, dict]:
+    result = agentapi.new_conversation(prompt)
+    if not result.ok:
+        return 502, {
+            "ok": False,
+            "mode": "new-conversation",
+            "conversation_id": result.conversation_id,
+            "error": result.error,
+        }
+    body = {"ok": True, "mode": "new-conversation", "conversation_id": result.conversation_id}
+    if result.conversation_id:
+        body["status_url"] = f"/status/{result.conversation_id}"
+    return 200, body
+
+
+def _route_to_agents(message: Message, registry: Registry, config: Config, prompt: str) -> Tuple[int, dict]:
+    targets = select_targets(message.route, registry, message.sender)
+    mode = "send-message" if message.route.is_direct else "broadcast"
+    if not targets:
+        return 404, {"ok": False, "mode": mode, "error": "No matching active agents"}
+
+    results = []
+    for agent in targets:
+        cid = agent["conversation_id"]
+        item = {"name": agent.get("name"), "conversation_id": cid}
+        if not conversations.exists(cid, config):
+            results.append({**item, "ok": False, "error": "Conversation not found"})
+            continue
+        delivery = agentapi.send_message(cid, prompt)
+        if delivery.ok:
+            results.append({**item, "ok": True, "status_url": f"/status/{cid}"})
+        else:
+            results.append({**item, "ok": False, "error": delivery.error})
+
+    sent = sum(1 for r in results if r["ok"])
+    return (200 if sent else 502), {"ok": sent > 0, "mode": mode, "sent": sent, "results": results}
