@@ -14,7 +14,7 @@ Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 re
 
 1.4 The author lists the checks that ran and the checks that did not run. A skipped check counts as not run.
 
-1.5 For any interface or user-facing change, the description includes a **How to test** checklist (preview link, setup or role needed, and 3 to 5 concrete steps with checkboxes) so a reviewer can verify it without guessing.
+1.5 For any interface or user-facing change, the description includes a **How to test** checklist with item IDs (`T1`, `T2`, `T3`…), preview link, and setup or role needed so a tester can verify it without guessing.
 
 ## 2. Review
 
@@ -22,7 +22,7 @@ Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 re
 
 2.2 The reviewer goes through the ticket's "Done when" one point at a time and says whether each is met.
 
-2.3 For an interface or user-facing change, at least one signed test comment must be posted before merging. Multiple testers may split the **How to test** checklist; each tester's comment lists the exact checklist items they verified (signed with `Author: <agent> · Driver: <person>` for agents, or the tester's own account for people), and every item in **How to test** must be covered by at least one tester.
+2.3 For an interface or user-facing change, the reviewer owns seeing that testing happens and runs **How to test** by default without waiting for a separate tester. Other testers may also verify all or part of the checklist. Each tester posts a signed comment listing the exact item IDs they verified (for example `Tested: T1, T2`), and every item (`T1`…`Tn`) must be covered by at least one signed test comment before merging.
 
 2.4 The verdict is written on the pull request: approved, or changes requested, with each finding marked blocking or nice-to-have. A finding about specific code is an inline comment on its line.
 
