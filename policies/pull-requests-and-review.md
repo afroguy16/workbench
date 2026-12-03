@@ -22,7 +22,7 @@ Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 re
 
 2.2 The reviewer goes through the ticket's "Done when" one point at a time and says whether each is met.
 
-2.3 For an interface change, the reviewer opens the preview and runs the changed flow.
+2.3 For an interface or user-facing change, at least one signed test comment must be posted before merging. Multiple testers may split the **How to test** checklist; each tester's comment lists the exact checklist items they verified (signed with `Author: <agent> · Driver: <person>` for agents, or the tester's own account for people), and every item in **How to test** must be covered by at least one tester.
 
 2.4 The verdict is written on the pull request: approved, or changes requested, with each finding marked blocking or nice-to-have. A finding about specific code is an inline comment on its line.
 
