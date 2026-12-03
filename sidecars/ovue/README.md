@@ -16,6 +16,7 @@ Ovue is a one-way line of communication built for agent teams, not just a single
 
 ## 3. Endpoints
 
+- **Authentication:** All endpoints except `GET /health` require `X-Webhook-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
 - `GET /health`: liveness check (`200 OK`).
 - `GET /status/<conversation_id>`: authenticated status and latest reply lookup.
 - `POST /` or `POST /webhook`: authenticated dispatch:
@@ -24,7 +25,7 @@ Ovue is a one-way line of communication built for agent teams, not just a single
 
 ## 4. Implementation & setup (Antigravity sidecar)
 
-On this setup, Ovue runs as an Antigravity background sidecar over HTTP and dispatches messages through `agentapi` (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)).
+Today Ovue ships with an Antigravity sidecar adapter (`agentapi`) over HTTP (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)). Support for other agent harnesses (such as OpenCode) is planned so teams can plug in their own dispatch adapter.
 
 1. Copy `sidecars/ovue/` to `~/.gemini/config/sidecars/<sidecar-id>/`.
 2. Copy `sidecar.example.json` to `sidecar.json` and replace `OVUE_SECRET` with a freshly generated secret (for example `python3 -c "import secrets; print(secrets.token_hex(24))"`).
@@ -41,7 +42,7 @@ On this setup, Ovue runs as an Antigravity background sidecar over HTTP and disp
 }
 ```
 
-Optional environment overrides in `sidecar.json`:
+**Optional settings (`env` in `sidecar.json`):** Ovue uses sensible defaults, so only add these keys to `sidecar.json`'s `"env"` block if you want to change them:
 - `OVUE_HOST` (default `127.0.0.1`; set to your bridge/gateway IP if behind a containerized reverse proxy)
 - `OVUE_PORT` (default `8787`)
 - `OVUE_ROSTER_PATH` (default `~/.gemini/config/agents/roster.json`)
