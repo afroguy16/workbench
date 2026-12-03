@@ -61,7 +61,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `OVUE_ROSTER_PATH` (default `~/.gemini/config/agents/roster.json`)
 - `OVUE_ROLES_PATH` (default `~/.gemini/config/agents/roles.json`)
 
-### 5.2 With Skill (Antigravity)
+### 5.2 Automatic setup using the ovue skill
 
 Paste this Skill URL into your Antigravity agent prompt:
 
