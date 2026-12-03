@@ -57,7 +57,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 
 ### 5.2 With Skill (Antigravity)
 
-Paste the Skill URL into your Antigravity agent prompt and ask it to set up Ovue for your project:
+Paste this Skill URL into your Antigravity agent prompt:
 
 `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/ovue-setup/SKILL.md`
 
