@@ -27,8 +27,8 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `GET /health`: liveness check (`200 OK`).
 - `GET /status/<conversation_id>`: authenticated status and latest reply lookup.
 - `POST /` or `POST /ovue`: authenticated dispatch:
-  - Omit `message.to` to start a new conversation.
-  - Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
+  - **New conversation:** Omit `message.to` to start a new conversation in the configured `projectId`.
+  - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
 
 ## 5. Setup
 
@@ -69,4 +69,6 @@ Paste this Skill URL into your Antigravity agent prompt:
 
 ## 6. Implementation & future plans
 
-Ovue currently dispatches through Antigravity's `agentapi` over HTTP (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)). Support for other agent harnesses (such as OpenCode) is planned so teams can plug in their own dispatch adapter.
+Ovue currently dispatches through Antigravity's `agentapi` over HTTP (see [the agent factory architecture](../../docs/ARCHITECTURE.md) and [the agent roster](../../agents/README.md)). Planned additions include:
+- Support for other agent harnesses (such as OpenCode) so teams can plug in their own dispatch adapter.
+- A structured `target` (`name`, `role`, `project`) field for deliberate new-agent creation and automatic `roster.json` registration (distinct from `message.to`, which routes to existing conversations).
