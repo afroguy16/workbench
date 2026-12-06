@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Agent Boot Prompt",
-  "description": "Structured JSON boot payload pointing an agent to its profile and initial task.",
+  "description": "Structured JSON boot payload requiring only role (or an existing profile) and an optional task.",
   "type": "object",
   "additionalProperties": false,
   "required": ["boot"],
@@ -10,8 +10,9 @@
     "boot": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["profile"],
+      "anyOf": [{ "required": ["role"] }, { "required": ["profile"] }],
       "properties": {
+        "role": { "type": "string", "minLength": 1 },
         "profile": { "type": "string", "minLength": 1 },
         "task": { "type": "string", "minLength": 1 }
       }
