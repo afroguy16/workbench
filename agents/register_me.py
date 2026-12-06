@@ -44,7 +44,8 @@ def _resolve_project(workspace: Path, projects_dir: Path) -> Tuple[str, str]:
             resources = proj.get("projectResources", {}).get("resources", [])
             for res in resources:
                 folder_uri = (
-                    res.get("gitFolder", {}).get("folderUri")
+                    res.get("folderUri")
+                    or res.get("gitFolder", {}).get("folderUri")
                     or res.get("folder", {}).get("folderUri")
                     or ""
                 ).rstrip("/")
