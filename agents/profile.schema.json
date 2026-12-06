@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Profile",
+  "description": "Per-agent identity and onboarding configuration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "role", "project", "role_doc", "policies", "roster_dir"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "minLength": 1 },
+    "role": { "type": "string", "minLength": 1 },
+    "project": { "type": "string", "minLength": 1 },
+    "role_doc": { "type": "string", "format": "uri" },
+    "policies": { "type": "string", "format": "uri" },
+    "roster_dir": { "type": "string", "minLength": 1 }
+  }
+}
