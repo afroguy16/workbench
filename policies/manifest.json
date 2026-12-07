@@ -44,6 +44,11 @@
       "id": "no-spec-drift",
       "trigger": "Change product behaviour",
       "path": "policies/no-spec-drift.md"
+    },
+    {
+      "id": "skill-authoring",
+      "trigger": "Create, rename, or group a skill",
+      "path": "policies/skill-authoring.md"
     }
   ]
 }
