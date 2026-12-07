@@ -21,6 +21,7 @@ Follow these steps in order to install or update Ovue for the user's current pro
 2. Generate a fresh 48-character hex secret with `python3 -c "import secrets; print(secrets.token_hex(24))"` and set it as `env.OVUE_SECRET` in `sidecar.json` (do not print the secret in logs or commits).
 3. Keep `OVUE_HOST` as `127.0.0.1` and `OVUE_PORT` as `8787` unless the user asks for another host/port (for example, a Docker bridge IP for a containerized reverse proxy).
 4. Validate `sidecar.json` and `python3 -m py_compile ~/.gemini/config/sidecars/ovue/server.py`.
+5. For `@handle` and role routing, ensure `~/.gemini/config/agents/roster.json` and `roles.json` are set up (see `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/boot-agent/SKILL.md`).
 
 ## 3. Enable Ovue first, then pin `projectId`
 
