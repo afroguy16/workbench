@@ -14,15 +14,16 @@ Provides shared schemas, a reusable agent name pool, and an automated boot tool 
 - `boot.schema.json`: structured `{"boot": {"role": "...", "task": "..."}}` startup payload.
 - `agent_names.md`: pool of 20 short (1-2 syllable) Nigerian names for claiming agent identities.
 - `register_me.py`: CLI that claims the next free name, detects the workspace project, writes `profiles/<name>.json`, and registers the session in `roster.json`.
+- `add_role.py`: CLI that adds a new role to `roles.schema.json` and appends `{id, name, description}` to `roles.json`.
 
 ## 3. Runtime Placement
 
-Keep live `roles.json`, `roster.json`, `profiles/`, and `register_me.py` in a per-host runtime configuration directory (`~/.gemini/config/agents/`) outside product repositories.
+Keep live `roles.json`, `roster.json`, `profiles/`, `register_me.py`, and `add_role.py` in a per-host runtime configuration directory (`~/.gemini/config/agents/`) outside product repositories.
 
 ## 4. Booting a New Agent
 
-1. Open a new agent session in your target workspace and paste the `boot-agent` Skill URL:
-   `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/boot-agent/SKILL.md`
+1. Open a new agent session in your target workspace and paste the `agents` Skill URL:
+   `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/agents/SKILL.md`
 2. When the agent asks for the boot JSON, paste:
    ```json
    {

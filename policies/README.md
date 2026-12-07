@@ -24,6 +24,7 @@ Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added just-in-tim
 | Open, review, or merge a pull request | [Pull requests and review](pull-requests-and-review.md) |
 | Investigate a failure, bug, or flaky test | [Root cause first](root-cause-first.md) |
 | Change product behaviour | [No spec drift](no-spec-drift.md) |
+| Create, rename, or group a skill | [Skill authoring](skill-authoring.md) |
 
 ## 3. Index
 
@@ -44,3 +45,5 @@ Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added just-in-tim
 3.8 [Root cause first](root-cause-first.md): how failures are handled.
 
 3.9 [No spec drift](no-spec-drift.md): the spec changes with the product.
+
+3.10 [Skill authoring](skill-authoring.md): how skills are scoped, named, grouped, and linked.

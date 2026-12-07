@@ -1,6 +1,6 @@
 ---
 name: workbench-policies
-description: Mandatory project policies for agents. Read before adding pages to a public repo, handling secrets/env, writing docs/issues/comments/PRs/reviews, structuring docs, editing tickets, starting a branch/scoping work, debugging failures/flaky tests, or changing product behaviour.
+description: Mandatory project policies for agents. Read before adding pages to a public repo, handling secrets/env, writing docs/issues/comments/PRs/reviews, structuring docs, editing tickets, starting a branch/scoping work, debugging failures/flaky tests, changing product behaviour, or creating/grouping skills.
 ---
 
 # Workbench Policies (Just-In-Time)
@@ -27,5 +27,6 @@ Before performing any action below, read the matching policy file so the exact r
 | Open, review, or merge a pull request | `policies/pull-requests-and-review.md` |
 | Investigate a failure, bug, or flaky test | `policies/root-cause-first.md` |
 | Change product behaviour | `policies/no-spec-drift.md` |
+| Create, rename, or group a skill | `policies/skill-authoring.md` |
 
 Read the matching file(s) from your local `workbench` checkout (or `https://raw.githubusercontent.com/afroguy16/workbench/main/`) before proceeding with the action.
