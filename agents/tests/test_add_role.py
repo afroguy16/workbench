@@ -31,10 +31,17 @@ class AddRoleTests(unittest.TestCase):
     def test_adds_role_to_schema_and_roles_json(self):
         res = add_role("@design", "Product Designer: turns user problems into clear experiences.", self.agents_dir)
         self.assertEqual(res["name"], "design")
+        self.assertEqual(res["role_doc"], "https://github.com/afroguy16/workbench/blob/main/roles/design.md")
         schema = json.loads((self.agents_dir / "roles.schema.json").read_text(encoding="utf-8"))
         self.assertIn("design", schema["properties"]["roles"]["items"]["properties"]["name"]["enum"])
         roles = json.loads((self.agents_dir / "roles.json").read_text(encoding="utf-8"))
         self.assertEqual(roles["roles"][0]["name"], "design")
+        self.assertEqual(roles["roles"][0]["role_doc"], res["role_doc"])
+
+    def test_custom_role_doc(self):
+        custom = "https://example.com/roles/custom.md"
+        res = add_role("qa", "Quality Assurance", self.agents_dir, role_doc=custom)
+        self.assertEqual(res["role_doc"], custom)
 
     def test_duplicate_role_raises(self):
         add_role("qa", "Quality Assurance", self.agents_dir)

@@ -33,10 +33,18 @@ If `boot.task` was provided in the JSON, start executing it immediately after on
 
 ## 2. Add or define a role
 
+### 2.1 Write the role doc
+
+Create `roles/<role-name>.md` in `workbench` following `policies/documentation-style.md` (Section 2.2: why the role exists, responsibilities, authority, and what it takes).
+
+### 2.2 Register the role with `add_role.py`
+
 Run `add_role.py` with the role's short name and concise definition:
 
 ```bash
 python3 ~/.gemini/config/agents/add_role.py --name "<role-name>" --description "<role-definition>"
 ```
 
-This adds `<role-name>` to `roles.schema.json`, generates a UUID v4, and appends `{id, name, description}` to `~/.gemini/config/agents/roles.json`.
+Pass `--role-doc "<url>"` if the role doc lives at a custom URL; otherwise it defaults to `https://github.com/afroguy16/workbench/blob/main/roles/<role-name>.md`.
+
+This adds `<role-name>` to `roles.schema.json`, generates a UUID v4, and appends `{id, name, description, role_doc}` to `~/.gemini/config/agents/roles.json`.

@@ -16,20 +16,20 @@ from typing import Optional, Tuple
 ROW_RE = re.compile(
     r"^\|\s*(\d+)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*Not Taken\s*\|\s*[^|]*\|\s*$"
 )
-ROLE_DOCS = {
-    "po": "https://github.com/afroguy16/workbench/blob/main/roles/product-owner.md",
-}
 DEFAULT_POLICIES_URL = (
     "https://raw.githubusercontent.com/afroguy16/workbench/main/skills/workbench-policies/SKILL.md"
 )
 
 
-def _resolve_role(raw_role: str, roles_path: Path) -> Tuple[str, str]:
+def _resolve_role(raw_role: str, roles_path: Path) -> Tuple[str, str, str]:
     data = json.loads(roles_path.read_text(encoding="utf-8"))
     key = raw_role.strip().lstrip("@").lower()
     for role in data.get("roles", []):
         if role.get("name", "").lower() == key or role.get("id", "").lower() == key:
-            return role["id"], role["name"]
+            role_doc = (role.get("role_doc") or "").strip()
+            if not role_doc:
+                raise ValueError(f"Role '{role['name']}' in {roles_path} is missing required 'role_doc'")
+            return role["id"], role["name"], role_doc
     raise ValueError(f"Unknown role '{raw_role}' in {roles_path}")
 
 
@@ -85,14 +85,13 @@ def register_me(
     with open(lock_path, "w", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh, fcntl.LOCK_EX)
         try:
-            role_id, role_name = _resolve_role(role, roles_path)
+            role_id, role_name, role_doc = _resolve_role(role, roles_path)
             project_id, project_name = _resolve_project(workspace, projects_dir)
             name = _claim_name(names_path, role_name)
 
             profile_dir = agents_dir / "profiles"
             profile_dir.mkdir(parents=True, exist_ok=True)
             profile_path = profile_dir / f"{name.lower()}.json"
-            role_doc = ROLE_DOCS.get(role_name, f"https://github.com/afroguy16/workbench/tree/main/roles")
             profile = {
                 "name": name,
                 "role": f"@{role_name}",
