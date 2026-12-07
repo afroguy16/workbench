@@ -7,8 +7,23 @@ from agents.register_me import register_me
 
 ROLES = {
     "roles": [
-        {"id": "11111111-1111-4111-8111-111111111111", "name": "dev", "description": "Developer"},
-        {"id": "22222222-2222-4222-8222-222222222222", "name": "po", "description": "PO"},
+        {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "name": "dev",
+            "description": "Developer",
+            "role_doc": "https://github.com/afroguy16/workbench/blob/main/roles/dev.md",
+        },
+        {
+            "id": "22222222-2222-4222-8222-222222222222",
+            "name": "po",
+            "description": "PO",
+            "role_doc": "https://github.com/afroguy16/workbench/blob/main/roles/product-owner.md",
+        },
+        {
+            "id": "33333333-3333-4333-8333-333333333333",
+            "name": "broken",
+            "description": "Role missing role_doc",
+        },
     ]
 }
 
@@ -52,6 +67,7 @@ class RegisterMeTests(unittest.TestCase):
         res = register_me("@dev", "conv-1", self.workspace, self.agents_dir, self.projects_dir)
         self.assertEqual(res["name"], "Kome")
         self.assertEqual(res["project"], "@email-management")
+        self.assertEqual(res["role_doc"], "https://github.com/afroguy16/workbench/blob/main/roles/dev.md")
         self.assertTrue((self.agents_dir / "profiles" / "kome.json").is_file())
         roster = json.loads((self.agents_dir / "roster.json").read_text(encoding="utf-8"))
         self.assertEqual(len(roster["agents"]), 1)
@@ -63,6 +79,10 @@ class RegisterMeTests(unittest.TestCase):
     def test_unknown_role_raises(self):
         with self.assertRaises(ValueError):
             register_me("@unknown", "conv-1", self.workspace, self.agents_dir, self.projects_dir)
+
+    def test_missing_role_doc_raises(self):
+        with self.assertRaises(ValueError):
+            register_me("@broken", "conv-1", self.workspace, self.agents_dir, self.projects_dir)
 
 
 if __name__ == "__main__":
