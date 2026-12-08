@@ -6,11 +6,11 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 ### 1.1 One skill per domain
 
-Group skills by cohesive domain or tool (for example `agents`, `ovue`, `workbench-policies`), not one skill per action or script. Adding a new script or workflow to an existing domain extends that domain's skill instead of creating a new micro-skill.
+Group skills by cohesive capability or concern (for example `identity`, `ovue`, `workbench-policies`), not by repository folder or one skill per action or script. Adding a new script or workflow to an existing capability extends that domain's skill instead of creating a new micro-skill.
 
 ### 1.2 Naming
 
-Name a skill with a short noun matching its domain (for example `agents` or `ovue`), matching the folder name under `skills/`. Avoid verb-action names such as `add-role`, `boot-agent`, or `ovue-setup`.
+Name a skill with a short noun matching its capability domain (for example `identity`, `agents`, or `ovue`), matching the folder name under `skills/`. Avoid verb-action names such as `add-role`, `boot-agent`, or `ovue-setup`.
 
 ### 1.3 Scaling a domain skill
 

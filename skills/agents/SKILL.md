@@ -9,27 +9,7 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 ## 1. Boot and register an agent
 
-### 1.1 Ask for the boot JSON
-
-If the user has not yet sent a `{"boot": {"role": "...", "task": "..."}}` JSON payload, ask them for it now and wait for their reply.
-
-### 1.2 Register and claim identity
-
-Once you have `boot.role`, run `register_me.py`:
-
-```bash
-python3 ~/.gemini/config/agents/register_me.py --role "<boot.role>"
-```
-
-If `ANTIGRAVITY_CONVERSATION_ID` is not set in your shell, pass `--conversation-id "<your-conversation-id>"`.
-
-### 1.3 Onboard
-
-Read the `role_doc` and `policies` URLs returned by `register_me.py`.
-
-### 1.4 Execute stacked task
-
-If `boot.task` was provided in the JSON, start executing it immediately after onboarding. Otherwise report your claimed `name`, `role`, and `project`, and wait for your first ticket.
+Follow `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/identity/SKILL.md` to claim an identity with `register_me.py` or recover an existing identity after context compaction.
 
 ## 2. Add or define a role
 
