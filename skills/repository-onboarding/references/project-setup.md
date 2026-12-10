@@ -1,16 +1,17 @@
 # GitHub Project setup
 
 Author: Didi (Codex Agent) · Driver: Jonathan
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: assigned issue intake and completion to repository workflows.
 
 ## 1. Board
 
 Create or select a Project owned by the repository user or organization. Use one single-select Status field with options for Backlog, Ready, In progress, In review, and Done. The names can differ, but each must match the value placed in the repository variables. Record the Project owner type, owner login, and number in the local onboarding configuration.
 
-## 2. Built-in workflows
+## 2. Issue lifecycle workflow
 
-In the Project's Workflows menu, enable Auto-add to project for the target repository with an issue filter. Enable Item added to project to set the initial Backlog status. Enable Item closed to set Done. Inspect an existing Project's workflows before changing them, and confirm the actual option names. GitHub documents [auto-add](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/adding-items-automatically) and [built-in automations](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations).
+Install [board-issue.yml](../assets/workflows/board-issue.yml) on the repository default branch. It uses GitHub's [Project item API](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects) to add eligible issues and set Backlog, then set Done when a tracked issue closes. An empty `WORKBENCH_BOARD_INTAKE_LABEL` admits all new issues. Set a label when only accepted issues should enter the Project; an issue with that label is added when opened or when the label is later applied. A closed issue without a card is left alone. This makes repository onboarding executable through GitHub APIs without asking an operator to configure Project workflows in the UI.
 
-Auto-add applies to issues created or updated after the workflow is enabled. It does not backfill older matching issues. For the evaluation, create the smoke issue after enabling auto-add.
+Inspect the Project's existing [built-in automations](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations) before installation. If Auto-add, Item added, or Item closed already performs the same transition, disable the duplicate or reconcile the existing behavior before installing this workflow. The repository workflow does not backfill older issues; create the smoke issue after the setup PR reaches the default branch.
 
 ## 3. Token and event policy
 
@@ -20,4 +21,4 @@ The board-status template uses `pull_request_target` without checking out or run
 
 ## 4. Verification order
 
-Merge the setup files into the default branch. Then create a new issue, check its ticket number and Backlog card, add the taken label, and check In progress. Open a linked draft pull request and check In progress, mark it ready and check In review, then merge and confirm the issue closes and reaches Done. Capture the issue, Project item, workflow run, and pull request links.
+Merge the setup files into the default branch. Then create a new eligible issue, check its ticket number and Backlog card, add the taken label, and check In progress. Open a linked draft pull request and check In progress, mark it ready and check In review, then merge and confirm the issue closes and reaches Done. Capture the issue, Project item, workflow run, and pull request links. If an intake label is configured, also open an issue without that label and confirm it stays off the Project.
