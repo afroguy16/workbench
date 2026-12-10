@@ -4,6 +4,8 @@ Shared roles, policies and workflows for running projects with AI agents. Writte
 
 This repository is being set up. Content arrives one reviewed pull request at a time.
 
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: added the project onboarding path.
+
 ## 1. Contributions
 
 1.1 This repository is offered as it is. There is no support and no promise of replies.
@@ -12,6 +14,22 @@ This repository is being set up. Content arrives one reviewed pull request at a 
 
 1.3 To report a security problem, follow the steps on the security page, not an issue or a pull request.
 
-## 2. Licence
+## 2. Bring Workbench into a project
+
+Workbench owns shared roles, policies, skills and review rules. A project keeps its own product specification, deployment facts and operating instructions. Start with the [policy trigger table](policies/README.md); read each policy when its work is about to happen.
+
+### 2.1 New project
+
+Choose the roles that will do the work and give the project a short pointer to Workbench in its agent and contributor instructions. Write the project's own product and operating documents in its repository. Set up a place for tickets, a pull request path, automated checks and branch protection using the linked Workbench policies.
+
+### 2.2 Existing project
+
+Inspect the project's current instructions, tickets, branches, checks and release path. Compare its shared work rules with Workbench and resolve conflicts before changing them. Replace duplicated shared rules with links to Workbench. Keep project-specific product, test and deployment information in the project.
+
+### 2.3 Verify the workflow
+
+Create one small, real work item in the project's chosen tracker. Take it through a focused branch, linked draft pull request, automated checks, review and merge. Confirm that branch protection and the project's work board behaved as intended. Use the verified path for later work.
+
+## 3. Licence
 
 Licensed under the MIT licence (see LICENSE).
