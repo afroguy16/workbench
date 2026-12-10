@@ -30,6 +30,7 @@ jobs:
             const all = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "all", per_page: 100 });
             let max = 0;
             for (const i of all) {
+              if (i.pull_request) continue;
               const m = new RegExp(`^${prefix}-(\\d+)\\b`).exec(i.title);
               if (m) max = Math.max(max, Number(m[1]));
             }
