@@ -35,11 +35,11 @@ def load_config(path):
     missing = VARIABLES.keys() - data.keys()
     if missing:
         raise ValueError(f"missing configuration: {', '.join(sorted(missing))}")
-    if not re.fullmatch(r"[A-Z][A-Z0-9]*", data["ticket_prefix"]):
+    if not isinstance(data["ticket_prefix"], str) or not re.fullmatch(r"[A-Z][A-Z0-9]*", data["ticket_prefix"]):
         raise ValueError("ticket_prefix must be uppercase letters or digits, starting with a letter")
     if data["board_owner_type"] not in ("user", "organization"):
         raise ValueError("board_owner_type must be user or organization")
-    if not isinstance(data["board_number"], int) or data["board_number"] < 1:
+    if type(data["board_number"]) is not int or data["board_number"] < 1:
         raise ValueError("board_number must be a positive integer")
     for key in VARIABLES.keys() - {"ticket_prefix", "board_number"}:
         if not isinstance(data[key], str) or not data[key].strip():
@@ -50,25 +50,20 @@ def load_config(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", type=Path, help="local checkout of the target repository")
-    parser.add_argument("--config", type=Path, help="JSON with ticket and Project values")
+    parser.add_argument("--config", type=Path, required=True, help="JSON with ticket and Project values")
     parser.add_argument("--apply", action="store_true", help="copy missing files")
     parser.add_argument("--set-variables", action="store_true", help="set GitHub repository variables using gh")
     args = parser.parse_args()
     repo = args.repo.resolve()
     if not (repo / ".git").exists():
         parser.error("target must be a Git checkout")
-    if (args.apply or args.set_variables) and not args.config:
-        parser.error("--apply and --set-variables require --config")
-    config = load_config(args.config) if args.config else None
+    config = load_config(args.config)
     for source_name, target_name in FILES.items():
         source = ROOT / source_name
         target = repo / target_name
         content = source.read_text()
         if "{{TICKET_PREFIX}}" in content:
-            if config:
-                content = content.replace("{{TICKET_PREFIX}}", config["ticket_prefix"])
-            elif target.exists():
-                content = target.read_text() if "{{TICKET_PREFIX}}" not in target.read_text() else content
+            content = content.replace("{{TICKET_PREFIX}}", config["ticket_prefix"])
         if target.exists():
             state = "current" if target.read_text() == content else "review existing"
         elif args.apply:

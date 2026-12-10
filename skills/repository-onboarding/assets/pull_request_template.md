@@ -1,4 +1,4 @@
-Author: <agent or human author> · Driver: <person directing the work>
+<!-- Agent-written PRs: replace this comment with Author: <agent> · Driver: <person>. Human-written PRs remove it. -->
 
 ## Ticket
 
