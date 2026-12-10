@@ -2,6 +2,8 @@
 
 Author: Didi (Codex Agent) · Driver: Jonathan
 
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: clarified that the smoke issue verifies onboarding setup, not the blind onboarding evaluation.
+
 ## 1. Board
 
 Create or select a Project owned by the repository user or organization. Use one single-select Status field with options for Backlog, Ready, In progress, In review, and Done. The names can differ, but each must match the value placed in the repository variables. Record the Project owner type, owner login, and number in the local onboarding configuration.
@@ -10,7 +12,7 @@ Create or select a Project owned by the repository user or organization. Use one
 
 In the Project's Workflows menu, enable Auto-add to project for the target repository with an issue filter. Enable Item added to project to set the initial Backlog status. Enable Item closed to set Done. Inspect an existing Project's workflows before changing them, and confirm the actual option names. GitHub documents [auto-add](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/adding-items-automatically) and [built-in automations](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations).
 
-Auto-add applies to issues created or updated after the workflow is enabled. It does not backfill older matching issues. For the evaluation, create the smoke issue after enabling auto-add.
+Auto-add applies to issues created or updated after the workflow is enabled. It does not backfill older matching issues. For onboarding smoke verification, create the smoke issue after enabling auto-add.
 
 ## 3. Token and event policy
 
