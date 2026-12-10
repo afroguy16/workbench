@@ -67,7 +67,7 @@ The tests in `agents/tests/` check the registration and role tools. Keep these t
 
 ## 6. Ovue external message router
 
-The [Ovue sidecar](../sidecars/ovue/README.md) accepts messages from outside an Antigravity session and routes them to active agents. Its source, protocol documentation, example config, and tests live in Workbench. The [Ovue skill](../skills/ovue/SKILL.md) guides installation and configuration; its [README](../skills/ovue/README.md) explains how to make the skill available to Antigravity sessions.
+The [Ovue sidecar](../sidecars/ovue/README.md) accepts messages from outside an Antigravity session and routes them to active agents. Its [architecture and protocol](../sidecars/ovue/ARCHITECTURE.md), source, example config, and tests live in Workbench. The [Ovue skill](../skills/ovue/SKILL.md) guides installation and configuration; its [README](../skills/ovue/README.md) explains how to make the skill available to Antigravity sessions.
 
 Use Ovue only when a project needs an external caller such as GitHub Actions, CI, a scheduled job, Postman, or another harness to message an agent. Onboarding should install the sidecar into the host runtime, configure a fresh secret and the correct project ID there, and verify its health endpoint. For Antigravity agents, install the complete Ovue skill directory where Antigravity discovers skills; for other runtimes, link the skill documentation or provide an equivalent setup guide. Keep the service source and tests in Workbench; keep the configured secret and live runtime files outside the project repository. Projects that do not need external agent messaging should leave Ovue unused.
 
