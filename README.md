@@ -18,7 +18,7 @@ Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: connected onboard
 
 ## 2. Bring Workbench into a project
 
-Use the [repository onboarding skill](skills/repository-onboarding/SKILL.md) as the procedure for a new or existing project. It guides the agent through all applicable Workbench resources and distinguishes what to install, link, configure, or leave here. Use the [resource map](docs/workbench-resource-map.md) as the inventory and the [policy trigger table](policies/README.md) to find which shared policy applies to each action.
+Use the [repository onboarding skill](skills/repository-onboarding/SKILL.md) as the procedure for a new or existing project. It guides the agent through all applicable Workbench resources and distinguishes what to install, link, configure, or leave here. Use the [resource map](https://github.com/afroguy16/workbench/blob/main/docs/workbench-resource-map.md) as the inventory and the [policy trigger table](policies/README.md) to find which shared policy applies to each action.
 
 The reusable repository and Project automations in this path are for GitHub. Public-repository onboarding is not supported. Workbench's own public issue form is a Workbench-specific exception and is not a pattern for other projects.
 
