@@ -84,7 +84,16 @@ def main():
         if not match:
             parser.error("origin must be a github.com repository")
         for key, name in VARIABLES.items():
-            subprocess.run(["gh", "variable", "set", name, "--repo", match.group(1), "--body", str(config.get(key, ""))], check=True)
+            if key == "intake_label" and not config.get(key):
+                result = subprocess.run(
+                    ["gh", "variable", "list", "--repo", match.group(1), "--json", "name", "--jq", ".[].name"],
+                    capture_output=True, text=True, check=True,
+                )
+                if name in result.stdout.splitlines():
+                    subprocess.run(["gh", "variable", "delete", name, "--repo", match.group(1)], check=True)
+                print(f"{name}: unset (all new issues eligible)")
+                continue
+            subprocess.run(["gh", "variable", "set", name, "--repo", match.group(1), "--body", str(config[key])], check=True)
             print(f"{name}: set")
 
 
