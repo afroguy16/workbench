@@ -4,6 +4,7 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 
 Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: clarified that commit messages are outside the signing scope.
 Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: moved rule numbers into subsection headings.
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: restored commit messages to the author/driver signature scope and distinguished that text attribution from GitHub's cryptographic commit signature.
 
 ## 1. Purpose
 
@@ -25,11 +26,11 @@ A person writing their own text does not sign it.
 
 ### 3.1 Covered content
 
-The signature applies to agent-written content intended for people to read in files or application interfaces: documents, issues, ticket comments, pull request descriptions, review and inline comments, board cards, and other user-facing app text.
+The signature applies to agent-written content intended for people to read in files or application interfaces: documents, issues, ticket comments, pull request descriptions, review and inline comments, commit messages, board cards, and other user-facing app text.
 
 ### 3.2 Commit messages
 
-Commit messages are outside this policy and do not carry the author/driver signature.
+An agent-authored commit message carries the same author/driver line: "Author: <agent> · Driver: <person who directed it>". It must identify both the agent who wrote the message and the person who directed the work. This text attribution is separate from GitHub's cryptographic commit signature and Verified status.
 
 ### 3.3 Chat with the driver
 
