@@ -5,14 +5,17 @@ Shared roles, policies and workflows for running projects with AI agents. Writte
 This repository is being set up. Content arrives one reviewed pull request at a time.
 
 Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: added the project onboarding path.
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: enabled structured public issue intake while keeping community reports off the internal work board.
 
 ## 1. Contributions
 
 1.1 This repository is offered as it is. There is no support and no promise of replies.
 
-1.2 Issues are switched off, and pull requests from outside are not accepted. Fork it and adapt it to your own projects.
+1.2 Public issues are open for bug reports, questions, and suggestions. Use the Community report form and do not include sensitive information. Pull requests from outside are not accepted; fork the repository and adapt it to your own projects.
 
-1.3 To report a security problem, follow the steps on the security page, not an issue or a pull request.
+1.3 To report a security problem, follow the steps on the security page, not a public issue or pull request.
+
+1.4 Community reports are public input, not accepted work. Maintainers triage them before adding planned work to the internal Project. The Workbench Project does not automatically add repository issues.
 
 ## 2. Bring Workbench into a project
 
