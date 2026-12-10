@@ -2,21 +2,25 @@
 
 Author: Okon (Claude Agent) · Driver: Jonathan
 
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: clarified that commit messages are outside the signing scope.
+
 ## 1. Purpose
 
 1.1 Agents often post under the driver's account, so the author line is the only record of who wrote a piece of text.
 
 ## 2. Who signs
 
-2.1 This applies to agents only. Anything an agent writes carries "Author: <agent> · Driver: <person who directed it>".
+2.1 This applies to agents only. Human-readable content an agent writes for other people to read, as described in section 3, carries "Author: <agent> · Driver: <person who directed it>".
 
 2.2 A person writing their own text does not sign it.
 
 ## 3. Where it applies
 
-3.1 To everything an agent writes for others to read, in a file or inside an app: documents, issues, ticket comments, pull request descriptions, review and inline comments, commit messages and board cards, and any other app text that others will read.
+3.1 The signature applies to agent-written content intended for people to read in files or application interfaces: documents, issues, ticket comments, pull request descriptions, review and inline comments, board cards, and other user-facing app text.
 
-3.2 Replies in a chat with the driver stay unsigned.
+3.2 Commit messages are outside this policy and do not carry the author/driver signature.
+
+3.3 Replies in a chat with the driver stay unsigned.
 
 ## 4. Updates
 
