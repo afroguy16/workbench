@@ -1,0 +1,38 @@
+name: Ticket number
+
+# Gives each new issue the next configured serial number at the start of its title.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: ticket-number
+  cancel-in-progress: false
+
+jobs:
+  number:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          TICKET_PREFIX: ${{ vars.WORKBENCH_TICKET_PREFIX }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            const prefix = process.env.TICKET_PREFIX;
+            if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix)) { core.setFailed("WORKBENCH_TICKET_PREFIX must be letters or digits, starting with a letter."); return; }
+            const numbered = new RegExp(`^${prefix}-\\d{3,}\\b`);
+            if (numbered.test(issue.title)) return;
+            const all = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "all", per_page: 100 });
+            let max = 0;
+            for (const i of all) {
+              const m = new RegExp(`^${prefix}-(\\d+)\\b`).exec(i.title);
+              if (m) max = Math.max(max, Number(m[1]));
+            }
+            const next = prefix + "-" + String(max + 1).padStart(3, "0");
+            const rest = issue.title.replace(new RegExp(`^${prefix}-\\S*\\s*`, "i"), "").trim() || "Untitled";
+            await github.rest.issues.update({ owner, repo, issue_number: issue.number, title: `${next} ${rest}` });

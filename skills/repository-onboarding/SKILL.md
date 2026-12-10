@@ -1,0 +1,22 @@
+---
+name: repository-onboarding
+description: Bring a new or existing GitHub repository under Workbench policies and shared issue, pull request, and Project automations; use when asked to set up or audit a repository's Workbench workflow.
+---
+
+# Repository onboarding
+
+Author: Didi (Codex Agent) · Driver: Jonathan
+
+## 1. Inspect
+
+Read the [Workbench onboarding path](https://github.com/afroguy16/workbench/blob/main/README.md) and [policy trigger table](https://github.com/afroguy16/workbench/blob/main/policies/README.md) from the current Workbench repository. The skill must work when installed without a full Workbench checkout. Inspect the target repository's instructions, issue and pull request templates, workflows, Project, branch rules, checks, and existing credentials. Identify what already works and what is missing. Do not copy application-specific CI or deployment steps from another repository.
+
+## 2. Configure
+
+The shared workflow templates are in [assets/workflows](assets/workflows). They need the repository variables `WORKBENCH_TICKET_PREFIX`, `WORKBENCH_BOARD_OWNER`, `WORKBENCH_BOARD_OWNER_TYPE`, `WORKBENCH_BOARD_NUMBER`, `WORKBENCH_BOARD_BACKLOG`, `WORKBENCH_BOARD_READY`, `WORKBENCH_BOARD_IN_PROGRESS`, and `WORKBENCH_BOARD_IN_REVIEW`. Board workflows need a `BOARD_TOKEN` secret authorized to read issues and update the chosen Project. Find these values from the actual repository and Project. Never put the token in a file or response.
+
+Create a local JSON configuration with `ticket_prefix`, `board_owner`, `board_owner_type` (`user` or `organization`), `board_number`, `backlog`, `ready`, `in_progress`, and `in_review`. Run `python3 scripts/onboard.py <repo> --config <config.json>` to inspect, then add `--apply` to copy missing files. Add `--set-variables` when the `gh` login can administer repository variables. The script never overwrites an existing file; inspect any `review existing` result before changing it. The JSON file contains no credential. Existing workflows require inspection before replacement. Configure the secret, issue-to-Project auto-add, the Project's Done-on-close rule, required checks, and branch rules through the available GitHub interface. Install the files through a reviewed pull request into the repository default branch. GitHub event workflows become active from that branch, so run the smoke issue only after the setup pull request merges. For a new repository, create or select its Project first; use its actual owner, number, and Status options in the JSON configuration. For an existing repository, retain project-specific CI and deployment workflows, and compare existing shared workflows before replacing them. Report any setting that the available account cannot change, with the exact owner action needed.
+
+## 3. Verify
+
+Use a real issue and linked pull request. Confirm ticket number, Project card, `taken` move, draft PR status, review status, checks, merge, issue closure, and Done. Record evidence for each step. For a disposable evaluation repository, delete it after evidence is captured and the requested evaluation is complete. A local file-copy check is a preflight only; the evaluation passes only when the GitHub events and Project transitions are observed.
