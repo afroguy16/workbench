@@ -1,0 +1,23 @@
+# GitHub Project setup
+
+Author: Didi (Codex Agent) · Driver: Jonathan
+
+## 1. Board
+
+Create or select a Project owned by the repository user or organization. Use one single-select Status field with options for Backlog, Ready, In progress, In review, and Done. The names can differ, but each must match the value placed in the repository variables. Record the Project owner type, owner login, and number in the local onboarding configuration.
+
+## 2. Built-in workflows
+
+In the Project's Workflows menu, enable Auto-add to project for the target repository with an issue filter. Enable Item added to project to set the initial Backlog status. Enable Item closed to set Done. Inspect an existing Project's workflows before changing them, and confirm the actual option names. GitHub documents [auto-add](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/adding-items-automatically) and [built-in automations](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations).
+
+Auto-add applies to issues created or updated after the workflow is enabled. It does not backfill older matching issues. For the evaluation, create the smoke issue after enabling auto-add.
+
+## 3. Token and event policy
+
+Store a token with Project write access and repository issue read access as the repository secret `BOARD_TOKEN`. GitHub's [Actions Project guide](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/automating-projects-using-actions) describes a classic personal access token with `project` and `repo` scopes as one supported option. Never store the token in the configuration JSON or a commit.
+
+The board-status template uses `pull_request_target` without checking out or running pull request code. For a public repository, inspect its Actions event policy before relying on this trigger: GitHub's [event policy documentation](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution) describes restrictions on `pull_request_target`. If the event is blocked, the setup is incomplete and the evaluation fails until the repository owner enables a suitable event policy or the board workflow is adapted to an allowed trigger.
+
+## 4. Verification order
+
+Merge the setup files into the default branch. Then create a new issue, check its ticket number and Backlog card, add the taken label, and check In progress. Open a linked draft pull request and check In progress, mark it ready and check In review, then merge and confirm the issue closes and reaches Done. Capture the issue, Project item, workflow run, and pull request links.
