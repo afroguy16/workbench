@@ -42,7 +42,7 @@ jobs:
             }
             const { owner, repo } = context.repo;
             const issue = context.payload.issue;
-            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER || !process.env.BOARD_IN_PROGRESS) { core.setFailed("Board variables are incomplete."); return; }
+            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER || !process.env.BOARD_BACKLOG || !process.env.BOARD_READY || !process.env.BOARD_IN_PROGRESS) { core.setFailed("Board variables are incomplete."); return; }
 
             // The board and its Status field, found by name so no ids are stored here.
             const ownerKind = process.env.BOARD_OWNER_TYPE;
