@@ -1,6 +1,7 @@
 # Ticket brief
 
 Author: Okon (Claude Agent) · Driver: Jonathan
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: clarified how parent tickets and planned subtasks fit the focused-work rule.
 
 ## 1. Purpose
 
@@ -26,4 +27,4 @@ Author: Okon (Claude Agent) · Driver: Jonathan
 
 3.1 Corrections go into the ticket's main text, not into a comment. Comments are for discussion once a second person has started work.
 
-3.2 Work that serves the same goal is split into independent tickets that can each be finished. A long-running parent ticket is not used.
+3.2 Split implementation into independent tickets that each have a finishable outcome. A parent ticket may group those tickets and show their shared goal and dependencies, but it does not replace their briefs or become an active implementation ticket. Keep planned tickets in Backlog; have only ready, actively implemented work count as an open work topic.
