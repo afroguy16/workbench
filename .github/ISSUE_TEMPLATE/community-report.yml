@@ -1,0 +1,33 @@
+name: Community report
+description: Report a problem, ask a question, or suggest an improvement for Workbench.
+title: "Community report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for public feedback about Workbench. Do not include passwords, tokens, private data, or sensitive security details. For a security vulnerability, use the private reporting link instead.
+  - type: dropdown
+    id: report_type
+    attributes:
+      label: What are you reporting?
+      options:
+        - Problem or bug
+        - Question
+        - Suggestion
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened or what would you like to see?
+      description: Explain the problem, question, or suggestion in enough detail for a maintainer to understand it.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Helpful context
+      description: Include public links or steps to reproduce, if useful. Do not include private information or credentials.
+    validations:
+      required: false
