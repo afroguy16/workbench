@@ -47,19 +47,29 @@ Use the resource map to decide which rows apply. These are the main resource fam
 | Roles | When the project assigns Workbench roles to agents. | Select only the needed descriptions from [Workbench roles](../../roles/) and link them. Keep project-specific responsibilities in the project. |
 | Agent schemas and registration tools | When the agent runtime uses Workbench's registration model. | Use the schemas and examples in [agents](../../agents/) as needed. `register_me.py`, `add_role.py`, and the [Agents](../agents/SKILL.md) and [Identity](../identity/SKILL.md) procedures are for Antigravity. Install them only in that runtime. Other runtimes may use role descriptions and schemas as reference material, but copying these scripts does not make them compatible. Keep profiles and rosters outside the product repository. |
 | Ovue | When an external system needs to message Antigravity agents. | Install the complete [Ovue skill directory](../ovue/) and the [sidecar](../../sidecars/ovue/) in the Antigravity runtime. Follow the skill to configure its secret and project, then verify it. Leave Ovue unused when the project does not need external agent messaging. |
-| GitHub issue and pull request files | When the project uses GitHub issues and pull requests. | Use the complete repository-onboarding skill directory, including its `assets/` and `scripts/`. Run `scripts/onboard.py` first without `--apply`; add missing files only after review. A file marked `review existing` differs from the template, not necessarily that it is wrong. |
+| GitHub issue and pull request files | When the project uses GitHub issues and pull requests. | Use the complete repository-onboarding skill directory, including its `assets/` and `scripts/`. Follow section 3.1 to inspect files, install missing files, and optionally set repository variables. |
 | GitHub Project automations | When the project uses GitHub Projects. | Create or select the Project, configure its Status options and built-in workflows, then set the required repository variables and `BOARD_TOKEN` secret. Use the [Project setup guide](references/project-setup.md). Never put secret values in files or responses. |
 | Rulesets and checks | When the project uses GitHub branch or tag protections. | Adapt Workbench's [ruleset examples](../../rulesets/README.md) after identifying checks that actually run. Preserve existing protections that are stronger or project-specific. |
 | Workbench tests, examples, and implementation source | When maintaining the shared Workbench resource itself. | Leave these in Workbench. Do not copy tests or server source into an adopting product repository unless that project has a separate reason to own them. |
 
-The installer copies the GitHub issue and pull request files. It does not install roles, policies, skills, Ovue, or rulesets. Apply those separately only when the resource map says they fit the project.
+### 3.1 Install GitHub issue and pull request files
+
+The installer copies issue templates, the pull request template, and three workflows. It does not install roles, policies, skills, Ovue, or rulesets. Apply those separately only when the resource map says they fit the project.
+
+Create a local JSON configuration with `ticket_prefix`, `board_owner`, `board_owner_type`, `board_number`, `backlog`, `ready`, `in_progress`, and `in_review`. Use the real values from the target repository and Project. Never put credentials in this JSON file.
+
+First inspect the target without changing it:
+
+`python3 <installed-skill-dir>/scripts/onboard.py <target-repo> --config <config.json>`
+
+Review each result. A `review existing` result means the file differs from the template; inspect its behavior before deciding what to change. To copy missing files, run the same command with `--apply`. Add `--set-variables` only when the available `gh` login can administer variables in the target repository. Configure `BOARD_TOKEN` separately as a repository secret, following the [Project setup guide](references/project-setup.md).
 
 ## 4. Greenfield path
 
 1. Confirm the repository's visibility, agent runtime, and work tracker. Public-repository onboarding is unsupported.
 2. Use the resource map to choose the roles, policies, skills, and optional runtime tools the project needs.
 3. Add a short pointer to Workbench policies in the project's agent instructions. Write project-specific product, test, deployment, and operating instructions in the repository.
-4. If using GitHub issues and Projects, create or select the Project and confirm its Status options. Prepare the required configuration, then run `scripts/onboard.py` without `--apply` to inspect the proposed issue and pull request files. Review the output before applying missing files.
+4. If using GitHub issues and Projects, create or select the Project and confirm its Status options. Prepare the required configuration, then follow section 3.1 to inspect the proposed issue and pull request files. Review the output before applying missing files.
 5. Configure the Project variables, `BOARD_TOKEN`, built-in workflows, required checks, and branch rules. Use the actual Project owner, owner type, number, and Status values. Do not use example values in a real project.
 6. Submit the setup through a pull request to the default branch. Workflows that listen for repository events must be on the branch GitHub uses for those events before they can be verified.
 
@@ -67,7 +77,7 @@ The installer copies the GitHub issue and pull request files. It does not instal
 
 1. Read the current agent instructions and record the working issue, pull request, CI, deployment, Project, and branch-protection behavior.
 2. Compare each applicable Workbench resource with what the project already has. Identify which behavior is missing and which local behavior must remain.
-3. Run `scripts/onboard.py` without `--apply`. Review every `review existing` result. Add missing behavior to existing files where possible; do not replace a working local file just because it differs from a Workbench template.
+3. Follow section 3.1 to inspect proposed files. Review every `review existing` result. Add missing behavior to existing files where possible; do not replace a working local file just because it differs from a Workbench template.
 4. Configure only missing Project settings, variables, and secrets. Preserve existing labels, Status names, workflow triggers, and parent-issue behavior unless an agreed change requires otherwise.
 5. Submit the changes through a pull request. Confirm the existing project workflow still works after the changes reach the default branch.
 
