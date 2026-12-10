@@ -23,6 +23,7 @@ jobs:
           BOARD_OWNER_TYPE: ${{ vars.WORKBENCH_BOARD_OWNER_TYPE }}
           BOARD_NUMBER: ${{ vars.WORKBENCH_BOARD_NUMBER }}
           BOARD_BACKLOG: ${{ vars.WORKBENCH_BOARD_BACKLOG }}
+          BOARD_IN_PROGRESS: ${{ vars.WORKBENCH_BOARD_IN_PROGRESS }}
           BOARD_DONE: ${{ vars.WORKBENCH_BOARD_DONE }}
           BOARD_INTAKE_LABEL: ${{ vars.WORKBENCH_BOARD_INTAKE_LABEL }}
         with:
@@ -39,7 +40,7 @@ jobs:
 
             const ownerKind = process.env.BOARD_OWNER_TYPE;
             if (!['user', 'organization'].includes(ownerKind)) { core.setFailed('Board owner type must be user or organization.'); return; }
-            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER || !process.env.BOARD_BACKLOG || !process.env.BOARD_DONE) {
+            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER || !process.env.BOARD_BACKLOG || !process.env.BOARD_IN_PROGRESS || !process.env.BOARD_DONE) {
               core.setFailed('Board variables are incomplete.'); return;
             }
             const result = await github.graphql(
@@ -55,10 +56,6 @@ jobs:
             );
             const project = result.boardOwner?.projectV2;
             if (!project?.field) { core.setFailed('Configured Project or Status field was not found.'); return; }
-            const statusName = event === 'closed' ? process.env.BOARD_DONE : process.env.BOARD_BACKLOG;
-            const option = project.field.options.find((item) => item.name === statusName);
-            if (!option) { core.setFailed(`The board has no Status called "${statusName}".`); return; }
-
             const found = await github.graphql(
               `query($id: ID!) {
                 node(id: $id) {
@@ -84,6 +81,14 @@ jobs:
               );
               item = added.addProjectV2ItemById.item;
             }
+            const latest = await github.rest.issues.get({
+              ...context.repo, issue_number: issue.number
+            });
+            const statusName = latest.data.state === 'closed' ? process.env.BOARD_DONE
+              : latest.data.labels.some((label) => label.name === 'taken') ? process.env.BOARD_IN_PROGRESS
+              : process.env.BOARD_BACKLOG;
+            const option = project.field.options.find((candidate) => candidate.name === statusName);
+            if (!option) { core.setFailed(`The board has no Status called "${statusName}".`); return; }
             await github.graphql(
               `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
                 updateProjectV2ItemFieldValue(input: {
