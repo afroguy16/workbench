@@ -21,4 +21,4 @@ Create a local JSON configuration with `ticket_prefix`, `board_owner`, `board_ow
 
 ## 3. Verify
 
-Use a real issue and linked pull request. Confirm ticket number, Project card, `taken` move, draft PR status, review status, checks, merge, issue closure, and Done. Record evidence for each step. For a disposable evaluation repository, delete it after evidence is captured and the requested evaluation is complete. A local file-copy check is a preflight only; the evaluation passes only when the GitHub events and Project transitions are observed.
+Use a real issue and linked pull request. Confirm ticket number, Project card, `taken` move, draft PR status, review status, checks, merge, issue closure, and Done. Record evidence for each step. For a disposable evaluation, use an isolated test account or repository-scoped access. Do not request broad deletion permission for an account that owns unrelated repositories. Record the evidence before cleanup; the repository owner can delete the test repo if the agent has no narrow deletion access. A local file-copy check is a preflight only; the evaluation passes only when the GitHub events and Project transitions are observed.
