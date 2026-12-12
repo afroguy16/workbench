@@ -75,8 +75,13 @@ jobs:
             }
 
             const latest = await github.rest.issues.get({ owner, repo, issue_number: issue.number });
+            const hasTaken = latest.data.labels.some((label) => label.name === 'taken');
+            if (event === 'opened' && hasTaken) {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: 'taken' });
+              core.notice(`Removed the pre-applied taken label from new issue #${issue.number}; a reviewer must move it to Ready before work starts.`);
+            }
             const statusName = latest.data.state === 'closed' ? 'Done'
-              : latest.data.labels.some((label) => label.name === 'taken') ? 'In progress'
+              : event === 'reopened' && hasTaken ? 'In progress'
               : 'Backlog';
             const option = project.field.options.find((candidate) => candidate.name === statusName);
             if (!option) { core.setFailed(`The Project Status field must contain "${statusName}".`); return; }
