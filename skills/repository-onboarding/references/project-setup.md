@@ -2,6 +2,7 @@
 
 Author: Didi (Codex Agent) · Driver: Jonathan
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: fixed the complete lifecycle, configuration inputs, and credential naming.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented exact event triggers and transition owners.
 
 ## 1. Adoption rule
 
@@ -37,6 +38,17 @@ The package tracks every issue opened in the repository. New issues are numbered
 A linked draft pull request keeps its issue in `In progress`. Marking it ready for review moves the issue to `In review`; converting it back to draft moves it to `In progress`. Closing a pull request without merging leaves the issue's current status unchanged. All pull requests must target the repository default branch. A merged pull request must include a GitHub closing keyword for its linked issue. GitHub closes that issue, and the issue-close workflow moves its card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
 The pull request workflow never checks out or runs pull request code. A closed issue is terminal for pull request status events, so an open or draft pull request cannot move its card out of `Done`.
+
+
+### 3.1 Event triggers and transition owners
+
+- `issues.opened`: `ticket-number.yml` numbers the issue, and `board-issue.yml` adds its Project card and sets its initial status.
+- `issues.labeled`, when the label name is `taken`: `board-taken.yml` moves the issue and, when applicable, its parent from `Backlog` or `Ready` to `In progress`.
+- `issues.reopened`: `board-issue.yml` restores `In progress` when `taken` is present, otherwise `Backlog`.
+- `issues.closed`: `board-issue.yml` is the sole owner of the `Done` transition. A merge closes the linked issue through its GitHub closing keyword; manual issue closure uses the same transition.
+- `pull_request_target.opened`, `reopened`, `edited`, `ready_for_review`, and `converted_to_draft`: `board-status.yml` maps linked open issues to the status for the PR's draft/review state. The `edited` event handles a closing keyword added after PR creation. Edits to closed PRs are ignored. This workflow never checks out or runs PR code.
+
+There is no status transition for closing a PR without merging. The issue's current status stays in place. A merged PR does not directly set `Done`; GitHub closes its linked issue, then the issue-close workflow sets `Done`.
 
 ## 4. Install the complete package
 
