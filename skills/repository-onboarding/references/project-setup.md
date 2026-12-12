@@ -32,7 +32,7 @@ Do not rename, remove, reorder to imply different meanings, or add alternative l
 
 ## 3. Canonical issue and pull request lifecycle
 
-The package tracks every issue opened in the repository. New issues are numbered and added to the Project in `Backlog`. The `taken` label is the work-start signal and moves a card from `Backlog` or `Ready` to `In progress`. Removing the label does not move it back. A parent issue also moves to `In progress` when its first sub-issue is taken.
+The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. This stable ID avoids collisions when issue events run concurrently. The `taken` label is the work-start signal and moves a card from `Backlog` or `Ready` to `In progress`. Removing the label does not move it back. A parent issue also moves to `In progress` when its first sub-issue is taken.
 
 A linked draft pull request keeps its issue in `In progress`. Marking it ready for review moves the issue to `In review`; converting it back to draft moves it to `In progress`. Closing a pull request without merging leaves the issue's current status unchanged. Merging a pull request into the repository default branch moves linked issue cards to `Done`; GitHub closes issues named by a closing keyword in the pull request body. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
