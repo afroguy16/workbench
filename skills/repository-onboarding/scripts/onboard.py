@@ -29,8 +29,11 @@ FILES = {
 def load_config(path):
     data = json.loads(path.read_text())
     missing = VARIABLES.keys() - data.keys()
+    extra = data.keys() - VARIABLES.keys()
     if missing:
         raise ValueError(f"missing configuration: {', '.join(sorted(missing))}")
+    if extra:
+        raise ValueError(f"unsupported configuration: {', '.join(sorted(extra))}")
     if not isinstance(data["ticket_prefix"], str) or not re.fullmatch(r"[A-Z][A-Z0-9]*", data["ticket_prefix"]):
         raise ValueError("ticket_prefix must be uppercase letters or digits, starting with a letter")
     if data["board_owner_type"] not in ("user", "organization"):
