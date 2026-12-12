@@ -58,7 +58,19 @@ jobs:
             const project = board.boardOwner?.projectV2;
             if (!project?.field) { core.setFailed("Configured Project or Status field was not found."); return; }
             const target = project.field.options.find((o) => o.name === "In progress");
-            if (!target) { core.setFailed('The board has no configured in-progress status.'); return; }
+            const done = project.field.options.find((o) => o.name === "Done");
+            if (!target || !done) { core.setFailed('The board must have the canonical In progress and Done statuses.'); return; }
+
+            async function setStatus(item, option) {
+              await github.graphql(
+                `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+                   updateProjectV2ItemFieldValue(input: {
+                     projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option }
+                   }) { projectV2Item { id } }
+                 }`,
+                { project: project.id, item: item.id, field: project.field.id, option: option.id }
+              );
+            }
 
             // Move one issue card from a configured starting status.
             async function start(number) {
@@ -66,6 +78,7 @@ jobs:
                 `query($owner: String!, $repo: String!, $number: Int!) {
                    repository(owner: $owner, name: $repo) {
                      issue(number: $number) {
+                       state
                        projectItems(first: 100) {
                          nodes {
                            id
@@ -79,8 +92,13 @@ jobs:
                  }`,
                 { owner, repo, number }
               );
-              const projectItems = found.repository.issue?.projectItems;
+              const issueData = found.repository.issue;
+              const projectItems = issueData?.projectItems;
               if (!projectItems) { core.warning(`Issue #${number} was not found or its Project cards could not be read.`); return; }
+              if (issueData.state === "CLOSED") {
+                core.notice(`Issue #${number} is closed; its card was not moved to In progress.`);
+                return;
+              }
               if (projectItems.pageInfo.hasNextPage) { core.setFailed(`Issue #${number} has more than 100 Project cards; inspect before continuing.`); return; }
               const item = projectItems.nodes.find((n) => n.project.id === project.id);
               if (!item) { core.warning(`Issue #${number} is not on the board.`); return; }
@@ -89,14 +107,13 @@ jobs:
                 core.notice(`Issue #${number} is already ${current}, so its card was not moved.`);
                 return;
               }
-              await github.graphql(
-                `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-                   updateProjectV2ItemFieldValue(input: {
-                     projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option }
-                   }) { projectV2Item { id } }
-                 }`,
-                { project: project.id, item: item.id, field: project.field.id, option: target.id }
-              );
+              await setStatus(item, target);
+              const latest = await github.rest.issues.get({ owner, repo, issue_number: number });
+              if (latest.data.state === "closed") {
+                await setStatus(item, done);
+                core.notice(`Issue #${number} closed while the label event ran; its card is Done.`);
+                return;
+              }
               core.notice(`Issue #${number} moved to In progress.`);
             }
 
