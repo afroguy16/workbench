@@ -3,6 +3,7 @@
 Author: Didi (Codex Agent) · Driver: Jonathan
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: fixed the complete lifecycle, configuration inputs, and credential naming.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented exact event triggers and transition owners.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified driver-authorized merges and the free-plan fallback.
 
 ## 1. Adoption rule
 
@@ -78,7 +79,7 @@ The installer adds all seven package files under `.github` and sets these reposi
 - `WORKBENCH_BOARD_NUMBER`: the Project number.
 - `WORKBENCH_BOARD_SECRET_NAME`: derived from the repository name. Convert the repository name to uppercase, replace every character outside `A-Z` and `0-9` with `_`, trim leading and trailing underscores, prepend `REPO_` if the result does not begin with a letter, and append `_BOARD_TOKEN`.
 
-Commit the seven files on the onboarding branch and open a pull request targeting the default branch. Preserve unrelated application CI and deployment files. Do not merge until required checks and an independent approval pass. Configure the Project, credential, branch protection, Actions policy, and merged-branch deletion below. GitHub event workflows become active from the default branch, so run the smoke test only after the setup pull request merges.
+Commit the seven files on the onboarding branch and open a pull request targeting the default branch. Preserve unrelated application CI and deployment files. Do not merge until required checks pass and the driver explicitly approves the merge. Where the GitHub plan supports native required approvals for that repository, the driver must approve through GitHub's review control. If native approval enforcement is unavailable, the driver must record explicit merge approval in the pull request conversation before anyone merges. A separate reviewer approval or passing checks alone does not replace the driver's authorization. Configure the Project, credential, branch protection where available, Actions policy, and merged-branch deletion below. GitHub event workflows become active from the default branch, so run the smoke test only after the setup pull request merges.
 
 ## 5. Credential and Actions setup
 
@@ -94,9 +95,9 @@ The lifecycle is identical for public and private repositories. Public repositor
 
 ## 6. Repository protections and branch behavior
 
-Apply the [default-branch ruleset template](../../../rulesets/protect-default-branch.json). Add every CI check required to validate changes, using the exact check names shown in the repository's runs. The ruleset requires pull requests, one independent approval, approval of the latest push by someone other than the pusher, resolved review conversations, and blocks default-branch deletion and force pushes. Do not weaken stronger existing rules. Check names are repository-specific identifiers, not permission to omit a failing required check. Do not treat an empty check list as protected CI.
+Apply the [default-branch ruleset template](../../../rulesets/protect-default-branch.json) where the repository's GitHub plan supports rulesets. Add every CI check required to validate changes, using the exact check names shown in the repository's runs. The ruleset requires pull requests, one approving review, approval of the latest push by someone other than the pusher, resolved review conversations, and blocks default-branch deletion and force pushes. For Workbench, the driver must provide the approving review; another person's approval does not authorize the merge. If native approval enforcement is unavailable on the repository's plan, the driver must record explicit merge approval in the pull request conversation before anyone merges. Passing checks or a separate review alone never replaces driver authorization. Record whether the driver approved through GitHub's review control or an explicit pull request comment. Check names are repository-specific identifiers, not permission to omit a failing required check. Do not treat an empty check list as protected CI.
 
-In repository settings, keep the default workflow token read-only and enable automatic deletion of merged branches. Set the default branch as the only integration target. Preserve existing Actions allowlists and add only what these workflows require. If the account plan or organization policy cannot enforce a required protection, record that as an adoption blocker; do not describe the repository as fully adopted until the owner resolves it.
+In repository settings, keep the default workflow token read-only and enable automatic deletion of merged branches. Set the default branch as the only integration target. Preserve existing Actions allowlists and add only what these workflows require. If the plan prevents GitHub from enforcing the driver's approval, use the explicit approval fallback above and state that the gate is process-enforced rather than GitHub-enforced; do not claim that an unavailable protection is active.
 
 ## 7. Verification and failure diagnosis
 
@@ -109,6 +110,6 @@ Merge the complete setup through the required pull request process before smoke 
 5. Converting it to draft returns the card to `In progress`.
 6. Merging into the default branch closes the linked issue and moves the card to `Done`.
 7. Manually closing an issue moves it to `Done`; reopening it restores `Backlog` or `In progress` based on `taken`.
-8. Required CI checks pass, and the merged head branch is deleted.
+8. The driver's merge approval is recorded, required CI checks pass, and the merged head branch is deleted. When native approval enforcement is unavailable, retain the driver's explicit pull request approval as evidence.
 
 Record issue, pull request, Project item, workflow run, and branch-deletion evidence. Check each run's event, workflow file from the default branch, permissions, and logs. A missing Project or Status field, missing secret, insufficient token permission, blocked event policy, or non-default PR base must fail visibly or be called out as an incomplete setup. Do not log or publish secret values. A file-copy check alone does not prove adoption.
