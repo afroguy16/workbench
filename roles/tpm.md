@@ -28,4 +28,6 @@ Author: Ola (Codex Agent) · Driver: Jonathan
 
 4.2 Coordinate across technical roles without taking implementation ownership away from developers or product ownership away from the product owner.
 
-4.3 Use the [TPM delivery skill](../skills/tpm/SKILL.md) for the operating workflow of this role.
+## 5. Working guidance
+
+5.1 Follow the [TPM delivery skill](../skills/tpm/SKILL.md) for the role's operating workflow.
