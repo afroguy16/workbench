@@ -1,6 +1,8 @@
 # GitHub Project setup
 
 Author: Didi (Codex Agent) · Driver: Jonathan
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: blocked pull request events from bypassing the Ready and taken gate.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified that GitHub may not expose every default Project workflow on every Project.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: removed the broad CLI credential request and added the signed-in browser configuration path.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: fixed the complete lifecycle, configuration inputs, and credential naming.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented exact event triggers and transition owners.
@@ -36,7 +38,7 @@ Do not rename, remove, or add alternative lifecycle options. The status meanings
 - `In review`: a linked ticket pull request is marked ready for review.
 - `Done`: the issue is closed. The issue-close workflow owns this status transition.
 
-The `Backlog` to `Ready` decision is manual and belongs to the reviewer. Disable these built-in Project workflows so they do not compete with repository workflows:
+The `Backlog` to `Ready` decision is manual and belongs to the reviewer. Disable every built-in Project workflow that appears in the Project's Workflows list so it does not compete with repository workflows. GitHub may not expose every default workflow on every Project; if one of the following is absent, record it as unavailable and disable the others that are present:
 
 - Auto-add to Project
 - Item added to project
@@ -53,7 +55,7 @@ Also turn off **Sync with issue status**. Repository workflows own every automat
 
 The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. If a new issue arrives with a pre-applied `taken` label, the workflow removes it so the Ready gate cannot be bypassed. The `taken` label is the work-start signal and moves a card from `Ready` to `In progress`. When the first sub-issue is taken, its parent moves from `Backlog` or `Ready` to `In progress`. Removing the label does not move the card back.
 
-A ticket pull request must target the configured `WORKBENCH_INTEGRATION_BRANCH` and include a GitHub closing keyword for its linked issue, as shown in the pull request template. A draft keeps its issue in `In progress`; marking it ready moves the issue to `In review`; converting it back to draft moves it to `In progress`. A ticket pull request without a closing keyword fails visibly and leaves the Project unchanged. Pull requests targeting other branches, such as a release or promotion branch, are outside the ticket lifecycle and do not change ticket cards. Closing a ticket pull request without merging leaves the issue's current status unchanged. After a ticket pull request is merged into the configured integration branch, `board-status.yml` closes each linked issue that is still open; GitHub may already have closed it when the integration branch is the default branch. The issue-close workflow then moves the card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
+A ticket pull request must target the configured `WORKBENCH_INTEGRATION_BRANCH` and include a GitHub closing keyword for its linked issue, as shown in the pull request template. A draft keeps its issue in `In progress`; marking the pull request ready moves the issue to `In review`; converting it back to draft moves the issue to `In progress`. These pull request transitions apply only after the issue is already `In progress` or `In review`. If a pull request is linked while the issue is still in `Backlog`, `Ready`, or has no Status, the workflow fails visibly and leaves the Project unchanged; the reviewer must move the issue to `Ready`, then a contributor must take it before pull request status can change. A ticket pull request without a closing keyword also fails visibly and leaves the Project unchanged. Pull requests targeting other branches, such as a release or promotion branch, are outside the ticket lifecycle and do not change ticket cards. Closing a ticket pull request without merging leaves the issue's current status unchanged. After a ticket pull request is merged into the configured integration branch, `board-status.yml` closes each linked issue that is still open; GitHub may already have closed it when the integration branch is the default branch. The issue-close workflow then moves the card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
 The pull request workflow never checks out or runs pull request code. A closed issue is terminal for pull request status events, so an open or draft pull request cannot move its card out of `Done`.
 
@@ -64,7 +66,7 @@ The pull request workflow never checks out or runs pull request code. A closed i
 - `issues.labeled`, when the label name is `taken`: `board-taken.yml` moves a ticket from `Ready` to `In progress`. If a contributor tries to take a ticket still in `Backlog`, it removes the `taken` label and fails so the ticket can be taken again after review. When the first sub-issue is taken, its parent can move from `Backlog` or `Ready` to `In progress`.
 - `issues.reopened`: `board-issue.yml` restores `In progress` when `taken` is present, otherwise `Backlog`.
 - `issues.closed`: `board-issue.yml` is the sole owner of the `Done` transition. A merged ticket pull request closes a still-open linked issue through `board-status.yml`; a manual issue closure uses the same transition.
-- `pull_request_target.opened`, `pull_request_target.reopened`, `pull_request_target.edited`, `pull_request_target.ready_for_review`, `pull_request_target.converted_to_draft`, and `pull_request_target.closed`: `board-status.yml` handles ticket PRs targeting the configured integration branch. It maps open linked issues to the draft/review status, handles closing keywords added after creation, and closes linked issues on every merged ticket PR. PRs targeting other branches are skipped. This workflow never checks out or runs PR code.
+- `pull_request_target.opened`, `pull_request_target.reopened`, `pull_request_target.edited`, `pull_request_target.ready_for_review`, `pull_request_target.converted_to_draft`, and `pull_request_target.closed`: `board-status.yml` handles ticket PRs targeting the configured integration branch. It maps linked issues already in `In progress` or `In review` to the draft/review status, rejects a linked PR that would bypass the Ready/taken gate, handles closing keywords added after creation, and closes linked issues on every merged ticket PR. PRs targeting other branches are skipped. This workflow never checks out or runs PR code.
 
 There is no status transition for closing a PR without merging. The issue's current status stays in place. A merged ticket PR does not directly set `Done`; the linked issue closes, then the issue-close workflow sets `Done`.
 
@@ -126,7 +128,7 @@ In repository settings, keep the default workflow token read-only and enable aut
 Merge the complete setup through the required pull request process before smoke testing. Confirm all of the following in a real issue and linked pull request:
 
 - Opening an issue adds its canonical ticket prefix and creates a `Backlog` card.
-- Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`; applying `taken` then moves the card to `In progress`.
+- Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`. Opening a linked draft PR before the ticket is taken fails visibly and leaves it in `Ready`; close that PR without merging. Applying `taken` then moves the card to `In progress`.
 - Opening a linked draft pull request leaves the card `In progress`.
 - Marking the pull request ready moves the card to `In review`.
 - Converting it to draft returns the card to `In progress`.
