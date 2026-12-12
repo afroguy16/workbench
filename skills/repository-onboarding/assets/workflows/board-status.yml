@@ -38,7 +38,7 @@ jobs:
             const defaultBranch = context.payload.repository?.default_branch;
             if (!defaultBranch) { core.setFailed("The repository default branch is missing from the event payload."); return; }
             if (pr.base.ref !== defaultBranch) {
-              core.warning(`Pull request #${pr.number} targets "${pr.base.ref}", not the default branch "${defaultBranch}"; the canonical lifecycle requires the default branch.`);
+              core.setFailed(`Pull request #${pr.number} targets "${pr.base.ref}", not the default branch "${defaultBranch}"; the canonical lifecycle requires the default branch.`);
               return;
             }
 
@@ -50,7 +50,7 @@ jobs:
               numbers.add(Number(match[1]));
             }
             if (numbers.size === 0) {
-              core.warning(`Pull request #${pr.number} has no GitHub closing keyword; no Project card was moved.`);
+              core.setFailed(`Pull request #${pr.number} must include a GitHub closing keyword such as "Closes #<issue number>".`);
               return;
             }
 
