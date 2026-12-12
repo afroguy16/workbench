@@ -39,7 +39,7 @@ Author: Ola (Codex Agent) · Driver: Jonathan
 
 4.2 For user-facing changes, run the pull request's **How to test** steps in the browser when the required environment is available. Cover every listed item and record what was actually tested. For backend, API, scripts, and documentation, use checks that match the changed behavior. Follow the [pull request and review policy](../../policies/pull-requests-and-review.md).
 
-4.3 A developer marks completed work ready for review and notifies the assigned reviewer. If a failing check can be fixed by the author, the author continues working; a genuine blocker is reported promptly. The shared policy owns this requirement, so do not restate it differently here.
+4.3 Confirm that the pull request meets the review-entry requirements in the shared policy. If it is not ready for review, record who owns the next action.
 
 4.4 State clearly which acceptance criteria are verified, which are not, and what evidence supports each claim. Passing automation alone does not establish a browser acceptance result.
 
