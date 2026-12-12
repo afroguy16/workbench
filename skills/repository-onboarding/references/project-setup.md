@@ -58,7 +58,9 @@ Read GitHub's [secure use guidance for pull_request_target](https://docs.github.
 
 ## 6. Repository protections and branch behavior
 
-Set the default branch as the only integration target. Require pull requests to merge into it, at least one independent approval, resolved review conversations, and all repository CI checks that validate the change. Do not weaken a stronger existing rule. Select the actual CI check names shown by the repository's runs; names are identifiers, not permission to omit a failing required check.
+Apply the [default-branch ruleset template](../../../rulesets/protect-default-branch.json). Add every CI check required to validate changes, using the exact check names shown in the repository's runs. The ruleset requires pull requests, one independent approval, approval of the latest push by someone other than the pusher, resolved review conversations, and blocks default-branch deletion and force pushes. Do not weaken stronger existing rules. Names are repository-specific identifiers, not permission to omit a failing required check.
+
+In repository settings, keep the default workflow token read-only and enable automatic deletion of merged branches. Set the default branch as the only integration target. Preserve existing Actions allowlists and add only what these workflows require. If the repository is public, explicitly permit `pull_request_target` in the Actions event policy as described in section 5.
 
 Keep the default workflow token read-only, allow only the Actions required by the repository, and enable automatic deletion of merged branches. If account plan or organization policy cannot enforce any required protection, record that as an adoption blocker; do not describe the repository as fully adopted until the owner resolves it.
 
