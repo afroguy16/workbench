@@ -102,7 +102,14 @@ jobs:
                   repository(owner: $owner, name: $repo) {
                     issue(number: $number) {
                       state
-                      projectItems(first: 100) { nodes { id project { id } } pageInfo { hasNextPage } }
+                      projectItems(first: 100) {
+                        nodes {
+                          id
+                          project { id }
+                          fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+                        }
+                        pageInfo { hasNextPage }
+                      }
                     }
                   }
                 }`,
@@ -120,6 +127,11 @@ jobs:
               }
               const item = issue.projectItems.nodes.find((node) => node.project.id === project.id);
               if (!item) { core.setFailed(`Issue #${number} is not on the configured Project.`); return; }
+              const current = item.fieldValueByName?.name;
+              if (!['In progress', 'In review'].includes(current)) {
+                core.setFailed(`Issue #${number} is ${current || 'without a Status'}; a reviewer must move it to Ready and a contributor must take it before pull request status changes.`);
+                return;
+              }
               await github.graphql(
                 `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
                   updateProjectV2ItemFieldValue(input: {
