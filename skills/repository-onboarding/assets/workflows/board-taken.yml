@@ -94,14 +94,14 @@ jobs:
               );
               const issueData = found.repository.issue;
               const projectItems = issueData?.projectItems;
-              if (!projectItems) { core.warning(`Issue #${number} was not found or its Project cards could not be read.`); return; }
+              if (!projectItems) { core.setFailed(`Issue #${number} was not found or its Project cards could not be read.`); return; }
               if (issueData.state === "CLOSED") {
                 core.notice(`Issue #${number} is closed; its card was not moved to In progress.`);
                 return;
               }
               if (projectItems.pageInfo.hasNextPage) { core.setFailed(`Issue #${number} has more than 100 Project cards; inspect before continuing.`); return; }
               const item = projectItems.nodes.find((n) => n.project.id === project.id);
-              if (!item) { core.warning(`Issue #${number} is not on the board.`); return; }
+              if (!item) { core.setFailed(`Issue #${number} is not on the configured Project.`); return; }
               const current = item.fieldValueByName?.name;
               if (current && current !== "Backlog" && current !== "Ready") {
                 core.notice(`Issue #${number} is already ${current}, so its card was not moved.`);
