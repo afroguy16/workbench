@@ -81,6 +81,19 @@ def main():
         for key, name in VARIABLES.items():
             subprocess.run(["gh", "variable", "set", name, "--repo", match.group(1), "--body", str(config[key])], check=True)
             print(f"{name}: set")
+        repository_name = match.group(1).split("/", 1)[1]
+        secret_prefix = re.sub(r"[^A-Z0-9_]", "_", repository_name.upper()).strip("_")
+        if not secret_prefix:
+            parser.error("repository name cannot be normalized into a secret prefix")
+        if not re.match(r"^[A-Z_]", secret_prefix):
+            secret_prefix = "REPO_" + secret_prefix
+        secret_name = f"{secret_prefix}_BOARD_TOKEN"
+        subprocess.run(
+            ["gh", "variable", "set", "WORKBENCH_BOARD_SECRET_NAME", "--repo", match.group(1), "--body", secret_name],
+            check=True,
+        )
+        print("WORKBENCH_BOARD_SECRET_NAME: set")
+        print(f"Create the Actions secret named {secret_name}")
 
 
 if __name__ == "__main__":
