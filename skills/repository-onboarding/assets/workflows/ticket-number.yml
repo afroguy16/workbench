@@ -3,7 +3,7 @@ name: Ticket number
 # Gives each eligible issue the next configured serial number at the start of its title.
 on:
   issues:
-    types: [opened, labeled]
+    types: [opened]
 
 permissions:
   issues: write
@@ -19,15 +19,11 @@ jobs:
       - uses: actions/github-script@v7
         env:
           TICKET_PREFIX: ${{ vars.WORKBENCH_TICKET_PREFIX }}
-          BOARD_INTAKE_LABEL: ${{ vars.WORKBENCH_BOARD_INTAKE_LABEL }}
         with:
           script: |
             const { owner, repo } = context.repo;
             const issue = context.payload.issue;
-            const intakeLabel = process.env.BOARD_INTAKE_LABEL?.trim() || '';
             if (issue.state === 'closed') return;
-            if (context.payload.action === 'opened' && intakeLabel && !issue.labels.some((label) => label.name === intakeLabel)) return;
-            if (context.payload.action === 'labeled' && (!intakeLabel || context.payload.label?.name !== intakeLabel)) return;
             const prefix = process.env.TICKET_PREFIX;
             if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix)) { core.setFailed("WORKBENCH_TICKET_PREFIX must be letters or digits, starting with a letter."); return; }
             const numbered = new RegExp(`^${prefix}-\\d{3,}\\b`);
