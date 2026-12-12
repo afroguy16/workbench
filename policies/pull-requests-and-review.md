@@ -3,6 +3,7 @@
 Author: Okon (Claude Agent) · Driver: Jonathan
 Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 3.2 requiring all review threads to be resolved before merge.
 Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 requiring a How to test checklist on user-facing pull requests.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require completed pull requests to move to ready and notify the reviewer.
 
 ## 1. Pull requests
 
@@ -15,6 +16,10 @@ Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 re
 1.4 The author lists the checks that ran and the checks that did not run. A skipped check counts as not run.
 
 1.5 For any interface or user-facing change, the description includes a **How to test** checklist with item IDs (`T1`, `T2`, `T3`…), preview link, and setup or role needed so a tester can verify it without guessing.
+
+### 1.6 Ready for review
+
+When implementation and its required checks are complete, the author marks the pull request ready for review and notifies the assigned reviewer. If a failed check can be fixed by the author, the author keeps working instead of requesting review. Report a genuine blocker promptly.
 
 ## 2. Review
 

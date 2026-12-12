@@ -23,7 +23,7 @@
           },
           "name": {
             "type": "string",
-            "enum": ["dev", "po", "design", "qa", "ops", "admin"]
+            "enum": ["dev", "po", "design", "qa", "ops", "admin", "tpm"]
           },
           "description": {
             "type": "string",
