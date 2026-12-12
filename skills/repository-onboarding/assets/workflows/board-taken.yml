@@ -104,8 +104,16 @@ jobs:
 
             // The parent ticket moves with its first subtask.
             // Read it from the API, not the event payload, which may not carry the parent.
-            const full = await github.rest.issues.get({ owner, repo, issue_number: issue.number });
-            if (full.data.parent_issue_url) {
-              const parentNumber = Number(full.data.parent_issue_url.split("/").pop());
-              await start(parentNumber);
+            try {
+              const parent = await github.request(
+                "GET /repos/{owner}/{repo}/issues/{issue_number}/parent",
+                { owner, repo, issue_number: issue.number }
+              );
+              await start(parent.data.number);
+            } catch (error) {
+              if (error.status === 404) {
+                core.notice(`Issue #${issue.number} has no parent issue.`);
+              } else {
+                throw error;
+              }
             }
