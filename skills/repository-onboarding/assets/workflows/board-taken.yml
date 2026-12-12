@@ -2,8 +2,8 @@ name: Board taken
 
 # Moves an issue card to the canonical In progress status when the `taken` label is added to the ticket.
 #   The taken label is the work-start signal.
-#   The card moves only from the canonical Backlog or Ready status.
-#   A parent issue moves with its first subtask under the same rule.
+#   A reviewer moves a clear ticket from Backlog to Ready; contributors take only Ready tickets.
+#   The first taken sub-issue may move its parent from Backlog or Ready to In progress.
 #   Removing the label moves nothing.
 # Pull request transitions are handled by board-status.yml.
 #
@@ -73,7 +73,7 @@ jobs:
             }
 
             // Move one issue card from a configured starting status.
-            async function start(number) {
+            async function start(number, allowBacklog = false) {
               const found = await github.graphql(
                 `query($owner: String!, $repo: String!, $number: Int!) {
                    repository(owner: $owner, name: $repo) {
@@ -103,21 +103,28 @@ jobs:
               const item = projectItems.nodes.find((n) => n.project.id === project.id);
               if (!item) { core.setFailed(`Issue #${number} is not on the configured Project.`); return; }
               const current = item.fieldValueByName?.name;
-              if (current && current !== "Backlog" && current !== "Ready") {
-                core.notice(`Issue #${number} is already ${current}, so its card was not moved.`);
-                return;
+              if (current === "In progress") return true;
+              if (current === "Backlog" && !allowBacklog) {
+                core.setFailed(`Issue #${number} is still in Backlog; a reviewer must move it to Ready before work is taken.`);
+                return false;
+              }
+              if (current !== "Ready" && !(allowBacklog && current === "Backlog")) {
+                core.notice(`Issue #${number} is ${current || "without a Status"}; it was not moved to In progress.`);
+                return false;
               }
               await setStatus(item, target);
               const latest = await github.rest.issues.get({ owner, repo, issue_number: number });
               if (latest.data.state === "closed") {
                 await setStatus(item, done);
                 core.notice(`Issue #${number} closed while the label event ran; its card is Done.`);
-                return;
+                return false;
               }
               core.notice(`Issue #${number} moved to In progress.`);
+              return true;
             }
 
-            await start(issue.number);
+            const started = await start(issue.number);
+            if (!started) return;
 
             // The parent ticket moves with its first subtask.
             // Read it from the API, not the event payload, which may not carry the parent.
@@ -126,7 +133,7 @@ jobs:
                 "GET /repos/{owner}/{repo}/issues/{issue_number}/parent",
                 { owner, repo, issue_number: issue.number }
               );
-              await start(parent.data.number);
+              await start(parent.data.number, true);
             } catch (error) {
               if (error.status === 404) {
                 core.notice(`Issue #${issue.number} has no parent issue.`);
