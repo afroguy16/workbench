@@ -9,6 +9,7 @@ Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified that onl
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: added the Item reopened workflow to the disabled Project automations and linked GitHub's current automation references.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: made new issues start in Backlog even if they arrive with a pre-applied taken label.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make merged ticket PRs close linked issues regardless of default-branch settings and keep checklist numbering in headings only.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document the bootstrap issue required to link the onboarding pull request.
 
 ## 1. Adoption rule
 
@@ -94,6 +95,8 @@ The installer adds all seven package files under `.github` and sets these reposi
 - `WORKBENCH_BOARD_OWNER_TYPE`: `user` or `organization`.
 - `WORKBENCH_BOARD_NUMBER`: the Project number.
 - `WORKBENCH_BOARD_SECRET_NAME`: derived from the repository name. Convert the repository name to uppercase, replace every character outside `A-Z` and `0-9` with `_`, trim leading and trailing underscores, prepend `REPO_` if the result does not begin with a letter, and append `_BOARD_TOKEN`.
+
+The issue and pull request workflows do not run from the default branch until the onboarding pull request merges. Before opening that pull request, create one onboarding issue for installing the package. Title it with the configured ticket prefix and its GitHub issue number, zero-padded to at least three digits, because the ticket-number workflow is not active yet. Add the issue to the configured Project in `Backlog`. Include a GitHub closing keyword for that issue in the onboarding pull request. After merge, GitHub closes the linked issue and the issue-close workflow moves its card to `Done`.
 
 Commit the seven files on the onboarding branch and open a pull request targeting the default branch. Merge it with squash after required checks pass and the driver authorizes the merge. Preserve unrelated application CI and deployment files. Do not merge until required checks pass and the driver explicitly authorizes the merge. Record that authorization with a native approving review only when GitHub allows the driver to review the pull request. GitHub does not let pull request authors approve their own pull requests, so when the driver is the author, record explicit driver approval in the pull request conversation; any native review required by repository settings must come from another qualified reviewer. If native review enforcement is unavailable, record explicit driver approval in the pull request conversation. A separate reviewer approval or passing checks alone never replaces the driver's authorization. Configure the Project, credential, branch protection where available, Actions policy, and merged-branch deletion below. GitHub event workflows become active from the default branch, so run the smoke test only after the setup pull request merges.
 
