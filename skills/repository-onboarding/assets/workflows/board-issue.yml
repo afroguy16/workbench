@@ -1,15 +1,15 @@
 name: Board issue lifecycle
 
-# Add eligible repository issues to the configured Project and move closed cards to Done.
+# Own issue intake, reopen, and closure transitions for the canonical Project.
 # This workflow runs from the default branch and does not check out issue content.
 on:
   issues:
-    types: [opened, labeled, closed]
+    types: [opened, reopened, closed]
 
 permissions: {}
 
 concurrency:
-  group: board-issue-${{ github.event.issue.number }}
+  group: workbench-board-issue-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:
@@ -18,30 +18,23 @@ jobs:
     steps:
       - uses: actions/github-script@v7
         env:
-          BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+          WORKBENCH_BOARD_TOKEN: ${{ secrets.WORKBENCH_BOARD_TOKEN }}
           BOARD_OWNER: ${{ vars.WORKBENCH_BOARD_OWNER }}
           BOARD_OWNER_TYPE: ${{ vars.WORKBENCH_BOARD_OWNER_TYPE }}
           BOARD_NUMBER: ${{ vars.WORKBENCH_BOARD_NUMBER }}
-          BOARD_BACKLOG: ${{ vars.WORKBENCH_BOARD_BACKLOG }}
-          BOARD_IN_PROGRESS: ${{ vars.WORKBENCH_BOARD_IN_PROGRESS }}
-          BOARD_DONE: ${{ vars.WORKBENCH_BOARD_DONE }}
-          BOARD_INTAKE_LABEL: ${{ vars.WORKBENCH_BOARD_INTAKE_LABEL }}
         with:
-          github-token: ${{ secrets.BOARD_TOKEN }}
+          github-token: ${{ secrets.WORKBENCH_BOARD_TOKEN }}
           script: |
-            if (!process.env.BOARD_TOKEN) { core.setFailed('BOARD_TOKEN is not set.'); return; }
-            const event = context.payload.action;
+            if (!process.env.WORKBENCH_BOARD_TOKEN) { core.setFailed('WORKBENCH_BOARD_TOKEN is not set.'); return; }
+            const { owner, repo } = context.repo;
             const issue = context.payload.issue;
-            const intakeLabel = process.env.BOARD_INTAKE_LABEL?.trim() || '';
-            if (event === 'labeled' && issue.state === 'closed') return;
-            if (event === 'opened' && intakeLabel && !issue.labels.some((label) => label.name === intakeLabel)) return;
-            if (event === 'labeled' && (!intakeLabel || context.payload.label?.name !== intakeLabel)) return;
-            if (!['opened', 'labeled', 'closed'].includes(event)) return;
+            const event = context.payload.action;
+            if (!['opened', 'reopened', 'closed'].includes(event)) return;
 
             const ownerKind = process.env.BOARD_OWNER_TYPE;
             if (!['user', 'organization'].includes(ownerKind)) { core.setFailed('Board owner type must be user or organization.'); return; }
-            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER || !process.env.BOARD_BACKLOG || !process.env.BOARD_IN_PROGRESS || !process.env.BOARD_DONE) {
-              core.setFailed('Board variables are incomplete.'); return;
+            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER) {
+              core.setFailed('Board owner or number is missing.'); return;
             }
             const result = await github.graphql(
               `query($login: String!, $number: Int!) {
@@ -56,6 +49,7 @@ jobs:
             );
             const project = result.boardOwner?.projectV2;
             if (!project?.field) { core.setFailed('Configured Project or Status field was not found.'); return; }
+
             const found = await github.graphql(
               `query($id: ID!) {
                 node(id: $id) {
@@ -70,8 +64,6 @@ jobs:
             if (!items) { core.setFailed('Issue Project items could not be read.'); return; }
             if (items.pageInfo.hasNextPage) { core.setFailed('Issue has more than 100 Project items; inspect before adding a card.'); return; }
             let item = items.nodes.find((node) => node.project.id === project.id);
-            if (event === 'closed' && !item) { core.notice(`Issue #${issue.number} has no card on this Project.`); return; }
-            if (event !== 'closed' && item) { core.notice(`Issue #${issue.number} is already on this Project.`); return; }
             if (!item) {
               const added = await github.graphql(
                 `mutation($project: ID!, $issue: ID!) {
@@ -81,14 +73,13 @@ jobs:
               );
               item = added.addProjectV2ItemById.item;
             }
-            const latest = await github.rest.issues.get({
-              ...context.repo, issue_number: issue.number
-            });
-            const statusName = latest.data.state === 'closed' ? process.env.BOARD_DONE
-              : latest.data.labels.some((label) => label.name === 'taken') ? process.env.BOARD_IN_PROGRESS
-              : process.env.BOARD_BACKLOG;
+
+            const latest = await github.rest.issues.get({ owner, repo, issue_number: issue.number });
+            const statusName = latest.data.state === 'closed' ? 'Done'
+              : latest.data.labels.some((label) => label.name === 'taken') ? 'In progress'
+              : 'Backlog';
             const option = project.field.options.find((candidate) => candidate.name === statusName);
-            if (!option) { core.setFailed(`The board has no Status called "${statusName}".`); return; }
+            if (!option) { core.setFailed(`The Project Status field must contain "${statusName}".`); return; }
             await github.graphql(
               `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
                 updateProjectV2ItemFieldValue(input: {
@@ -98,4 +89,4 @@ jobs:
               }`,
               { project: project.id, item: item.id, field: project.field.id, option: option.id }
             );
-            core.notice(`Issue #${issue.number} moved to ${statusName}.`);
+            core.notice(`Issue #${issue.number} is on the Project in "${statusName}".`);
