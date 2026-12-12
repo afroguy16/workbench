@@ -40,7 +40,7 @@ The pull request workflow never checks out or runs pull request code. A closed i
 
 ## 4. Install the complete package
 
-Prerequisites are a target repository with a default branch and one GitHub Project owned by the repository user or organization. Use an authenticated GitHub CLI session and a local checkout. Check `gh auth status`, then clone the target repository. Use a Workbench checkout that contains this full skill directory.
+Prerequisites are a target repository with a default branch and one GitHub Project owned by the repository user or organization. Use a local checkout and an authenticated GitHub CLI session. Check `gh auth status`. If it is not authenticated, run `gh auth login --hostname github.com --web --scopes repo,project,workflow` and complete the browser authorization in the paired signed-in browser. Never paste the resulting token into chat or a repository file. Then clone the target repository. Use a Workbench checkout that contains this full skill directory.
 
 Create a local JSON configuration with exactly these keys: `ticket_prefix`, `board_owner`, `board_owner_type`, and `board_number`. `board_owner_type` is exactly `user` or `organization`; `board_number` is the positive number in the Project URL. The ticket prefix must be uppercase letters and digits beginning with a letter. The installer rejects missing or extra keys, so status names and behavior cannot be configured.
 
