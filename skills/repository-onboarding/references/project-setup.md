@@ -46,7 +46,7 @@ The pull request workflow never checks out or runs pull request code. A closed i
 - `issues.labeled`, when the label name is `taken`: `board-taken.yml` moves the issue and, when applicable, its parent from `Backlog` or `Ready` to `In progress`.
 - `issues.reopened`: `board-issue.yml` restores `In progress` when `taken` is present, otherwise `Backlog`.
 - `issues.closed`: `board-issue.yml` is the sole owner of the `Done` transition. A merge closes the linked issue through its GitHub closing keyword; manual issue closure uses the same transition.
-- `pull_request_target.opened`, `reopened`, `edited`, `ready_for_review`, and `converted_to_draft`: `board-status.yml` maps linked open issues to the status for the PR's draft/review state. The `edited` event handles a closing keyword added after PR creation. Edits to closed PRs are ignored. This workflow never checks out or runs PR code.
+- `pull_request_target.opened`, `pull_request_target.reopened`, `pull_request_target.edited`, `pull_request_target.ready_for_review`, and `pull_request_target.converted_to_draft`: `board-status.yml` maps linked open issues to the status for the PR's draft/review state. The `edited` event handles a closing keyword added after PR creation. Edits to closed PRs are ignored. This workflow never checks out or runs PR code.
 
 There is no status transition for closing a PR without merging. The issue's current status stays in place. A merged PR does not directly set `Done`; GitHub closes its linked issue, then the issue-close workflow sets `Done`.
 
