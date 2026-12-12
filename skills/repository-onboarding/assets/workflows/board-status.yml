@@ -4,7 +4,7 @@ name: Board status
 # This privileged workflow never checks out or runs pull request code.
 on:
   pull_request_target:
-    types: [opened, reopened, ready_for_review, converted_to_draft, closed]
+    types: [opened, reopened, ready_for_review, converted_to_draft]
 
 permissions: {}
 
@@ -38,13 +38,7 @@ jobs:
               return;
             }
 
-            if (context.payload.action === 'closed' && !pr.merged) {
-              core.notice(`Pull request #${pr.number} closed without merge; linked issue statuses are unchanged.`);
-              return;
-            }
-            const target = context.payload.action === 'closed' && pr.merged
-              ? 'Done'
-              : pr.draft ? 'In progress' : 'In review';
+            const target = pr.draft ? 'In progress' : 'In review';
 
             const body = pr.body || "";
             const numbers = new Set();
@@ -79,13 +73,20 @@ jobs:
               const found = await github.graphql(
                 `query($owner: String!, $repo: String!, $number: Int!) {
                   repository(owner: $owner, name: $repo) {
-                    issue(number: $number) { projectItems(first: 100) { nodes { id project { id } } pageInfo { hasNextPage } } }
+                    issue(number: $number) {
+                      state
+                      projectItems(first: 100) { nodes { id project { id } } pageInfo { hasNextPage } }
+                    }
                   }
                 }`,
                 { owner, repo, number }
               );
               const issue = found.repository.issue;
               if (!issue) { core.warning(`Linked issue #${number} was not found in this repository.`); continue; }
+              if (issue.state === 'CLOSED') {
+                core.notice(`Linked issue #${number} is closed; its terminal Done status is unchanged.`);
+                continue;
+              }
               if (issue.projectItems.pageInfo.hasNextPage) {
                 core.setFailed(`Issue #${number} has more than 100 Project cards; inspect before continuing.`);
                 return;
