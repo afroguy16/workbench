@@ -1,15 +1,18 @@
 # Existing repository reconciliation
 
 Author: Didi (Codex Agent) · Driver: Jonathan
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require full canonical adoption while preserving product-specific workflows.
 
-## 1. Compare behavior
+## 1. Inspect before changing
 
-Run the installer without `--apply` and inspect each `review existing` file. That result means the file differs from the Workbench template; it does not mean the existing file is wrong. Identify what the existing file does, what the Workbench template adds, and whether both behaviors can coexist.
+Run the installer without `--apply`. A `review existing` result means the file differs from the canonical template and requires review. Inspect its actual behavior, current Project automations, branch rules, Actions policy, and recent runs. Keep product CI, deployment, and product-specific instructions.
 
-## 2. Keep project-specific rules
+## 2. Reconcile to the whole standard
 
-Preserve the repository's CI, deployment steps, ticket fields, pull request checks, and product references where they still apply. Add missing Workbench fields and policy links to those files instead of replacing them wholesale. For a board workflow, retain working triggers and parent-issue behavior while moving repository-specific Project numbers, owner details, and Status names into configuration. Compare the resulting event behavior with the Workbench template.
+Adoption is all-or-nothing. Bring every issue, pull request, Project, credential, protection, and branch-deletion behavior into the canonical contract in [GitHub Project setup](project-setup.md). Do not preserve conflicting board behavior, customize the status names, or install only selected workflows. Preserve unrelated product CI and combine files only where their triggers and permissions remain clear and safe. Never replace a working product workflow without reviewing its contents and explaining the migration.
 
-## 3. Check what is active
+If the repository cannot meet a required setting, mark adoption incomplete and identify the specific owner action. Do not report a partial setup as adopted.
 
-Read the repository default branch, existing branch rules, Project workflows, and Actions runs. A workflow file on a feature branch is only a proposal until merged into the branch GitHub uses for that event. If the repository's work branch differs from its default branch, confirm that issue-closing keywords and Project transitions actually work after a merge. Use a real issue and pull request to verify the result.
+## 3. Confirm the live configuration
+
+Check the default branch, exact Project Status options, all Project built-ins, Actions permission and event policies, secret presence without reading its value, required checks, independent review requirement, and merged-branch deletion. Check successful workflow runs and current Project states. Feature-branch files are proposals until merged into the default branch. Smoke-test only after the complete setup reaches that branch.
