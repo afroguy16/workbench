@@ -1,8 +1,11 @@
 # Rulesets
 
+Author: Ola (Codex Agent) · Driver: Jonathan
+
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the description and review evidence gates plus conversation resolution.
 
 Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: enable stale approval dismissal and explain how to verify it.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified native reviewer and driver authorization roles.
 
 ## 1. What these are
 
