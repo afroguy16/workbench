@@ -1,5 +1,8 @@
 # Rulesets
 
+Author: Ola (Codex Agent) · Driver: Jonathan
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified native reviewer and driver authorization roles.
+
 ## 1. What these are
 
 1.1 The exported settings that protect this repository's default branch and tags. They can be imported into another repository from its Rulesets settings page.
