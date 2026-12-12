@@ -14,12 +14,6 @@ VARIABLES = {
     "board_owner": "WORKBENCH_BOARD_OWNER",
     "board_owner_type": "WORKBENCH_BOARD_OWNER_TYPE",
     "board_number": "WORKBENCH_BOARD_NUMBER",
-    "backlog": "WORKBENCH_BOARD_BACKLOG",
-    "ready": "WORKBENCH_BOARD_READY",
-    "in_progress": "WORKBENCH_BOARD_IN_PROGRESS",
-    "in_review": "WORKBENCH_BOARD_IN_REVIEW",
-    "done": "WORKBENCH_BOARD_DONE",
-    "intake_label": "WORKBENCH_BOARD_INTAKE_LABEL",
 }
 FILES = {
     "assets/workflows/board-issue.yml": ".github/workflows/board-issue.yml",
@@ -34,7 +28,7 @@ FILES = {
 
 def load_config(path):
     data = json.loads(path.read_text())
-    missing = VARIABLES.keys() - {"intake_label"} - data.keys()
+    missing = VARIABLES.keys() - data.keys()
     if missing:
         raise ValueError(f"missing configuration: {', '.join(sorted(missing))}")
     if not isinstance(data["ticket_prefix"], str) or not re.fullmatch(r"[A-Z][A-Z0-9]*", data["ticket_prefix"]):
@@ -43,11 +37,9 @@ def load_config(path):
         raise ValueError("board_owner_type must be user or organization")
     if type(data["board_number"]) is not int or data["board_number"] < 1:
         raise ValueError("board_number must be a positive integer")
-    for key in VARIABLES.keys() - {"ticket_prefix", "board_number", "intake_label"}:
+    for key in VARIABLES.keys() - {"ticket_prefix", "board_number"}:
         if not isinstance(data[key], str) or not data[key].strip():
             raise ValueError(f"{key} must be a nonempty string")
-    if not isinstance(data.get("intake_label", ""), str):
-        raise ValueError("intake_label must be a string")
     return data
 
 
@@ -84,15 +76,6 @@ def main():
         if not match:
             parser.error("origin must be a github.com repository")
         for key, name in VARIABLES.items():
-            if key == "intake_label" and not config.get(key):
-                result = subprocess.run(
-                    ["gh", "variable", "list", "--repo", match.group(1), "--json", "name", "--jq", ".[].name"],
-                    capture_output=True, text=True, check=True,
-                )
-                if name in result.stdout.splitlines():
-                    subprocess.run(["gh", "variable", "delete", name, "--repo", match.group(1)], check=True)
-                print(f"{name}: unset (all new issues eligible)")
-                continue
             subprocess.run(["gh", "variable", "set", name, "--repo", match.group(1), "--body", str(config[key])], check=True)
             print(f"{name}: set")
 
