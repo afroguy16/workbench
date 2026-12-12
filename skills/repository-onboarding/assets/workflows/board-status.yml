@@ -38,15 +38,18 @@ jobs:
             if (!integrationBranch) { core.setFailed("WORKBENCH_INTEGRATION_BRANCH is missing."); return; }
             if (!defaultBranch) { core.setFailed("The repository default branch is missing from the event payload."); return; }
 
-            if (pr.base.ref !== integrationBranch) {
-              core.notice(`Pull request #${pr.number} targets "${pr.base.ref}", not the configured ticket integration branch; no ticket card was changed.`);
-              return;
-            }
-
             const body = pr.body || "";
             const numbers = new Set();
             for (const match of body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi)) {
               numbers.add(Number(match[1]));
+            }
+            if (pr.base.ref !== integrationBranch) {
+              if (numbers.size > 0) {
+                core.setFailed(`Ticket-linked pull request #${pr.number} must target the configured integration branch "${integrationBranch}".`);
+              } else {
+                core.notice(`Pull request #${pr.number} targets "${pr.base.ref}" outside the ticket integration branch; release or promotion PR was skipped.`);
+              }
+              return;
             }
             if (numbers.size === 0) {
               core.setFailed(`Ticket pull request #${pr.number} must include a GitHub closing keyword such as "Closes #<issue number>".`);
