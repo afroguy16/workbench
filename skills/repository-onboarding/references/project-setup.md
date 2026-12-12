@@ -7,6 +7,7 @@ Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified driver-a
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: defined status meanings and configured integration-branch behavior.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified that only Ready tickets can be taken and that rejected Backlog take attempts remove the label.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: added the Item reopened workflow to the disabled Project automations and linked GitHub's current automation references.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: made new issues start in Backlog even if they arrive with a pre-applied taken label.
 
 ## 1. Adoption rule
 
@@ -47,7 +48,7 @@ Also turn off **Sync with issue status**. Repository workflows own every automat
 
 ## 3. Canonical issue and pull request lifecycle
 
-The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. The `taken` label is the work-start signal and moves a card from `Ready` to `In progress`. When the first sub-issue is taken, its parent moves from `Backlog` or `Ready` to `In progress`. Removing the label does not move it back. A parent issue also moves to `In progress` when its first sub-issue is taken.
+The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. If a new issue arrives with a pre-applied `taken` label, the workflow removes it so the Ready gate cannot be bypassed. The `taken` label is the work-start signal and moves a card from `Ready` to `In progress`. When the first sub-issue is taken, its parent moves from `Backlog` or `Ready` to `In progress`. Removing the label does not move it back. A parent issue also moves to `In progress` when its first sub-issue is taken.
 
 A ticket pull request must target the configured `WORKBENCH_INTEGRATION_BRANCH` and include a GitHub closing keyword for its linked issue, as shown in the pull request template. A draft keeps its issue in `In progress`; marking it ready moves the issue to `In review`; converting it back to draft moves it to `In progress`. A ticket pull request without a closing keyword fails visibly and leaves the Project unchanged. Pull requests targeting other branches, such as a release or promotion branch, are outside the ticket lifecycle and do not change ticket cards. Closing a ticket pull request without merging leaves the issue's current status unchanged. If the integration branch is the repository default branch, GitHub closes the linked issue on merge. If the integration branch differs from the default, `board-status.yml` closes the linked issue after a merged ticket pull request; the issue-close workflow then moves its card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
@@ -56,7 +57,7 @@ The pull request workflow never checks out or runs pull request code. A closed i
 
 ### 3.1 Event triggers and transition owners
 
-- `issues.opened`: `ticket-number.yml` numbers the issue, and `board-issue.yml` adds its Project card and sets its initial status.
+- `issues.opened`: `ticket-number.yml` numbers the issue, and `board-issue.yml` adds its Project card in `Backlog`. A pre-applied `taken` label is removed.
 - `issues.labeled`, when the label name is `taken`: `board-taken.yml` moves a ticket from `Ready` to `In progress`. If a contributor tries to take a ticket still in `Backlog`, it removes the `taken` label and fails so the ticket can be taken again after review. When the first sub-issue is taken, its parent can move from `Backlog` or `Ready` to `In progress`.
 - `issues.reopened`: `board-issue.yml` restores `In progress` when `taken` is present, otherwise `Backlog`.
 - `issues.closed`: `board-issue.yml` is the sole owner of the `Done` transition. A merge to the default integration branch closes the linked issue through its GitHub closing keyword. A merge to a separate integration branch closes it through `board-status.yml`; manual issue closure uses the same transition.
