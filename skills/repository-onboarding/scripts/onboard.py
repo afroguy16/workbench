@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VARIABLES = {
     "ticket_prefix": "WORKBENCH_TICKET_PREFIX",
+    "integration_branch": "WORKBENCH_INTEGRATION_BRANCH",
     "board_owner": "WORKBENCH_BOARD_OWNER",
     "board_owner_type": "WORKBENCH_BOARD_OWNER_TYPE",
     "board_number": "WORKBENCH_BOARD_NUMBER",
