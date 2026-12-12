@@ -24,7 +24,7 @@ jobs:
     if: github.event.label.name == 'taken'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9
         env:
           WORKBENCH_BOARD_TOKEN: ${{ secrets[vars.WORKBENCH_BOARD_SECRET_NAME] }}
           BOARD_OWNER: ${{ vars.WORKBENCH_BOARD_OWNER }}
