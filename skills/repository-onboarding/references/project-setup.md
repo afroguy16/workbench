@@ -48,7 +48,7 @@ Also turn off **Sync with issue status**. Repository workflows own every automat
 
 ## 3. Canonical issue and pull request lifecycle
 
-The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. If a new issue arrives with a pre-applied `taken` label, the workflow removes it so the Ready gate cannot be bypassed. The `taken` label is the work-start signal and moves a card from `Ready` to `In progress`. When the first sub-issue is taken, its parent moves from `Backlog` or `Ready` to `In progress`. Removing the label does not move it back. A parent issue also moves to `In progress` when its first sub-issue is taken.
+The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. If a new issue arrives with a pre-applied `taken` label, the workflow removes it so the Ready gate cannot be bypassed. The `taken` label is the work-start signal and moves a card from `Ready` to `In progress`. When the first sub-issue is taken, its parent moves from `Backlog` or `Ready` to `In progress`. Removing the label does not move the card back.
 
 A ticket pull request must target the configured `WORKBENCH_INTEGRATION_BRANCH` and include a GitHub closing keyword for its linked issue, as shown in the pull request template. A draft keeps its issue in `In progress`; marking it ready moves the issue to `In review`; converting it back to draft moves it to `In progress`. A ticket pull request without a closing keyword fails visibly and leaves the Project unchanged. Pull requests targeting other branches, such as a release or promotion branch, are outside the ticket lifecycle and do not change ticket cards. Closing a ticket pull request without merging leaves the issue's current status unchanged. If the integration branch is the repository default branch, GitHub closes the linked issue on merge. If the integration branch differs from the default, `board-status.yml` closes the linked issue after a merged ticket pull request; the issue-close workflow then moves its card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
@@ -119,7 +119,7 @@ In repository settings, keep the default workflow token read-only and enable aut
 Merge the complete setup through the required pull request process before smoke testing. Confirm all of the following in a real issue and linked pull request:
 
 1. Opening an issue adds its canonical ticket prefix and creates a `Backlog` card.
-2. The reviewer moves the clear ticket from `Backlog` to `Ready`; applying `taken` then moves the card to `In progress`.
+2. Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`; applying `taken` then moves the card to `In progress`.
 3. Opening a linked draft pull request leaves the card `In progress`.
 4. Marking the pull request ready moves the card to `In review`.
 5. Converting it to draft returns the card to `In progress`.
