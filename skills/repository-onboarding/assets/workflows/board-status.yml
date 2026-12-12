@@ -31,6 +31,10 @@ jobs:
             }
             const { owner, repo } = context.repo;
             const pr = context.payload.pull_request;
+            if (pr.state !== 'open') {
+              core.notice(`Pull request #${pr.number} is closed; its linked issue status is unchanged.`);
+              return;
+            }
             const defaultBranch = context.payload.repository?.default_branch;
             if (!defaultBranch) { core.setFailed("The repository default branch is missing from the event payload."); return; }
             if (pr.base.ref !== defaultBranch) {
