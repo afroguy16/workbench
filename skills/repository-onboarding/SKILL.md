@@ -7,6 +7,7 @@ description: Configure or audit a GitHub repository's complete Workbench ticket,
 
 Author: Didi (Codex Agent) · Driver: Jonathan
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: aligned onboarding instructions with the all-or-nothing lifecycle contract.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified the driver-authorization path when the driver authored the pull request.
 
 ## 1. Inspect
 
