@@ -85,7 +85,7 @@ def main():
         secret_prefix = re.sub(r"[^A-Z0-9_]", "_", repository_name.upper()).strip("_")
         if not secret_prefix:
             parser.error("repository name cannot be normalized into a secret prefix")
-        if not re.match(r"^[A-Z_]", secret_prefix):
+        if not re.match(r"^[A-Z]", secret_prefix):
             secret_prefix = "REPO_" + secret_prefix
         secret_name = f"{secret_prefix}_BOARD_TOKEN"
         subprocess.run(
