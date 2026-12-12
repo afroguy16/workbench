@@ -2,7 +2,9 @@
 
 ## Ticket
 
-Closes #<issue number>
+Ticket pull request into the configured integration branch: `Closes #<issue number>`.
+
+For a release or promotion pull request into another branch, write `Release/promotion` here and do not add closing keywords.
 
 ## Purpose
 
