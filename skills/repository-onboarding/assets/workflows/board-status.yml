@@ -1,21 +1,15 @@
 name: Board status
 
-# Moves the linked issue card on the configured project board from what happens to its pull request.
-#   draft pull request opened, or converted back to draft  -> configured in-progress status
-#   pull request opened ready, or marked ready for review  -> configured review status
-# Merging moves the card to Done through the board's own rule.
-# The ticket is the issue named by "Closes #<number>" in the pull request.
-#
-# Runs from the default branch and never checks out or runs pull request code, so a pull request cannot change what it does.
-# Needs the repo secret BOARD_TOKEN: a token authorized to edit the configured project and read repository issues.
+# Keep linked issue cards aligned with pull request review and merge state.
+# This privileged workflow never checks out or runs pull request code.
 on:
   pull_request_target:
-    types: [opened, reopened, ready_for_review, converted_to_draft]
+    types: [opened, reopened, ready_for_review, converted_to_draft, closed]
 
 permissions: {}
 
 concurrency:
-  group: board-status-${{ github.event.pull_request.number }}
+  group: workbench-board-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
@@ -24,70 +18,88 @@ jobs:
     steps:
       - uses: actions/github-script@v7
         env:
-          BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+          WORKBENCH_BOARD_TOKEN: ${{ secrets.WORKBENCH_BOARD_TOKEN }}
           BOARD_OWNER: ${{ vars.WORKBENCH_BOARD_OWNER }}
           BOARD_OWNER_TYPE: ${{ vars.WORKBENCH_BOARD_OWNER_TYPE }}
           BOARD_NUMBER: ${{ vars.WORKBENCH_BOARD_NUMBER }}
-          BOARD_IN_PROGRESS: ${{ vars.WORKBENCH_BOARD_IN_PROGRESS }}
-          BOARD_IN_REVIEW: ${{ vars.WORKBENCH_BOARD_IN_REVIEW }}
         with:
-          github-token: ${{ secrets.BOARD_TOKEN }}
+          github-token: ${{ secrets.WORKBENCH_BOARD_TOKEN }}
           script: |
-            if (!process.env.BOARD_TOKEN) {
-              core.setFailed("The repo secret BOARD_TOKEN is not set, so the card was not moved.");
+            if (!process.env.WORKBENCH_BOARD_TOKEN) {
+              core.setFailed("The repository secret WORKBENCH_BOARD_TOKEN is not set.");
               return;
             }
             const { owner, repo } = context.repo;
             const pr = context.payload.pull_request;
-            const target = pr.draft ? process.env.BOARD_IN_PROGRESS : process.env.BOARD_IN_REVIEW;
-            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER || !target) { core.setFailed("Board variables are incomplete."); return; }
-
-            // The ticket: the issues this pull request closes.
-            const body = pr.body || "";
-            const numbers = new Set();
-            for (const m of body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi)) numbers.add(Number(m[1]));
-            if (numbers.size === 0) {
-              core.warning(`Pull request #${pr.number} does not say "Closes #<issue number>", so no card was moved.`);
+            const defaultBranch = context.payload.repository?.default_branch;
+            if (!defaultBranch) { core.setFailed("The repository default branch is missing from the event payload."); return; }
+            if (pr.base.ref !== defaultBranch) {
+              core.warning(`Pull request #${pr.number} targets "${pr.base.ref}", not the default branch "${defaultBranch}"; the canonical lifecycle requires the default branch.`);
               return;
             }
 
-            // The board and its Status field, found by name so no ids are stored here.
+            if (context.payload.action === 'closed' && !pr.merged) {
+              core.notice(`Pull request #${pr.number} closed without merge; linked issue statuses are unchanged.`);
+              return;
+            }
+            const target = context.payload.action === 'closed' && pr.merged
+              ? 'Done'
+              : pr.draft ? 'In progress' : 'In review';
+
+            const body = pr.body || "";
+            const numbers = new Set();
+            for (const match of body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi)) {
+              numbers.add(Number(match[1]));
+            }
+            if (numbers.size === 0) {
+              core.warning(`Pull request #${pr.number} has no GitHub closing keyword; no Project card was moved.`);
+              return;
+            }
+
             const ownerKind = process.env.BOARD_OWNER_TYPE;
-            if (!["user", "organization"].includes(ownerKind)) { core.setFailed("Board owner type must be user or organization."); return; }
+            if (!['user', 'organization'].includes(ownerKind)) { core.setFailed('Board owner type must be user or organization.'); return; }
+            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER) { core.setFailed('Board owner or number is missing.'); return; }
             const board = await github.graphql(
               `query($login: String!, $number: Int!) {
-                 boardOwner: ${ownerKind}(login: $login) {
-                   projectV2(number: $number) {
-                     id
-                     field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
-                   }
-                 }
-               }`,
+                boardOwner: ${ownerKind}(login: $login) {
+                  projectV2(number: $number) {
+                    id
+                    field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
+                  }
+                }
+              }`,
               { login: process.env.BOARD_OWNER, number: Number(process.env.BOARD_NUMBER) }
             );
             const project = board.boardOwner?.projectV2;
-            if (!project?.field) { core.setFailed("Configured Project or Status field was not found."); return; }
-            const option = project.field.options.find((o) => o.name === target);
-            if (!option) { core.setFailed(`The board has no Status called "${target}".`); return; }
+            if (!project?.field) { core.setFailed('Configured Project or Status field was not found.'); return; }
+            const option = project.field.options.find((candidate) => candidate.name === target);
+            if (!option) { core.setFailed(`The Project Status field must contain "${target}".`); return; }
 
             for (const number of numbers) {
               const found = await github.graphql(
                 `query($owner: String!, $repo: String!, $number: Int!) {
-                   repository(owner: $owner, name: $repo) {
-                     issue(number: $number) { projectItems(first: 20) { nodes { id project { id } } } }
-                   }
-                 }`,
+                  repository(owner: $owner, name: $repo) {
+                    issue(number: $number) { projectItems(first: 100) { nodes { id project { id } } pageInfo { hasNextPage } } }
+                  }
+                }`,
                 { owner, repo, number }
               );
-              const item = found.repository.issue?.projectItems.nodes.find((n) => n.project.id === project.id);
-              if (!item) { core.warning(`Issue #${number} is not on the board.`); continue; }
+              const issue = found.repository.issue;
+              if (!issue) { core.warning(`Linked issue #${number} was not found in this repository.`); continue; }
+              if (issue.projectItems.pageInfo.hasNextPage) {
+                core.setFailed(`Issue #${number} has more than 100 Project cards; inspect before continuing.`);
+                return;
+              }
+              const item = issue.projectItems.nodes.find((node) => node.project.id === project.id);
+              if (!item) { core.warning(`Issue #${number} is not on the configured Project.`); continue; }
               await github.graphql(
                 `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-                   updateProjectV2ItemFieldValue(input: {
-                     projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option }
-                   }) { projectV2Item { id } }
-                 }`,
+                  updateProjectV2ItemFieldValue(input: {
+                    projectId: $project, itemId: $item, fieldId: $field,
+                    value: { singleSelectOptionId: $option }
+                  }) { projectV2Item { id } }
+                }`,
                 { project: project.id, item: item.id, field: project.field.id, option: option.id }
               );
-              core.notice(`Issue #${number} moved to ${target}.`);
+              core.notice(`Issue #${number} moved to "${target}".`);
             }
