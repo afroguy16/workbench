@@ -1,16 +1,12 @@
 name: Ticket number
 
-# Gives each eligible issue the next configured serial number at the start of its title.
+# Prefixes every repository issue with the configured ticket prefix and its immutable GitHub issue number.
 on:
   issues:
     types: [opened]
 
 permissions:
   issues: write
-
-concurrency:
-  group: ticket-number
-  cancel-in-progress: false
 
 jobs:
   number:
@@ -28,13 +24,6 @@ jobs:
             if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix)) { core.setFailed("WORKBENCH_TICKET_PREFIX must be letters or digits, starting with a letter."); return; }
             const numbered = new RegExp(`^${prefix}-\\d{3,}\\b`);
             if (numbered.test(issue.title)) return;
-            const all = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "all", per_page: 100 });
-            let max = 0;
-            for (const i of all) {
-              if (i.pull_request) continue;
-              const m = new RegExp(`^${prefix}-(\\d+)\\b`).exec(i.title);
-              if (m) max = Math.max(max, Number(m[1]));
-            }
-            const next = prefix + "-" + String(max + 1).padStart(3, "0");
+            const next = prefix + "-" + String(issue.number).padStart(3, "0");
             const rest = issue.title.replace(new RegExp(`^${prefix}-\\S*\\s*`, "i"), "").trim() || "Untitled";
             await github.rest.issues.update({ owner, repo, issue_number: issue.number, title: `${next} ${rest}` });
