@@ -4,7 +4,7 @@ name: Board status
 # This privileged workflow never checks out or runs pull request code.
 on:
   pull_request_target:
-    types: [opened, edited, reopened, ready_for_review, converted_to_draft]
+    types: [opened, edited, reopened, ready_for_review, converted_to_draft, closed]
 
 permissions: {}
 
@@ -22,6 +22,7 @@ jobs:
           BOARD_OWNER: ${{ vars.WORKBENCH_BOARD_OWNER }}
           BOARD_OWNER_TYPE: ${{ vars.WORKBENCH_BOARD_OWNER_TYPE }}
           BOARD_NUMBER: ${{ vars.WORKBENCH_BOARD_NUMBER }}
+          INTEGRATION_BRANCH: ${{ vars.WORKBENCH_INTEGRATION_BRANCH }}
         with:
           github-token: ${{ secrets[vars.WORKBENCH_BOARD_SECRET_NAME] }}
           script: |
@@ -31,28 +32,51 @@ jobs:
             }
             const { owner, repo } = context.repo;
             const pr = context.payload.pull_request;
+            const action = context.payload.action;
+            const integrationBranch = process.env.INTEGRATION_BRANCH;
+            const defaultBranch = context.payload.repository?.default_branch;
+            if (!integrationBranch) { core.setFailed("WORKBENCH_INTEGRATION_BRANCH is missing."); return; }
+            if (!defaultBranch) { core.setFailed("The repository default branch is missing from the event payload."); return; }
+
+            if (pr.base.ref !== integrationBranch) {
+              core.notice(`Pull request #${pr.number} targets "${pr.base.ref}", not the configured ticket integration branch; no ticket card was changed.`);
+              return;
+            }
+
+            const body = pr.body || "";
+            const numbers = new Set();
+            for (const match of body.matchAll(/\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#(\\d+)/gi)) {
+              numbers.add(Number(match[1]));
+            }
+            if (numbers.size === 0) {
+              core.setFailed(`Ticket pull request #${pr.number} must include a GitHub closing keyword such as "Closes #<issue number>".`);
+              return;
+            }
+
+            if (action === 'closed') {
+              if (!pr.merged) {
+                core.notice(`Ticket pull request #${pr.number} closed without merging; issue status is unchanged.`);
+                return;
+              }
+              if (integrationBranch !== defaultBranch) {
+                for (const number of numbers) {
+                  const issue = await github.rest.issues.get({ owner, repo, issue_number: number });
+                  if (issue.data.state === 'open') {
+                    await github.rest.issues.update({
+                      owner, repo, issue_number: number, state: 'closed', state_reason: 'completed'
+                    });
+                    core.notice(`Issue #${number} closed after merge into the integration branch.`);
+                  }
+                }
+              }
+              return;
+            }
+
             if (pr.state !== 'open') {
               core.notice(`Pull request #${pr.number} is closed; its linked issue status is unchanged.`);
               return;
             }
-            const defaultBranch = context.payload.repository?.default_branch;
-            if (!defaultBranch) { core.setFailed("The repository default branch is missing from the event payload."); return; }
-            if (pr.base.ref !== defaultBranch) {
-              core.setFailed(`Pull request #${pr.number} targets "${pr.base.ref}", not the default branch "${defaultBranch}"; the canonical lifecycle requires the default branch.`);
-              return;
-            }
-
             const target = pr.draft ? 'In progress' : 'In review';
-
-            const body = pr.body || "";
-            const numbers = new Set();
-            for (const match of body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi)) {
-              numbers.add(Number(match[1]));
-            }
-            if (numbers.size === 0) {
-              core.setFailed(`Pull request #${pr.number} must include a GitHub closing keyword such as "Closes #<issue number>".`);
-              return;
-            }
 
             const ownerKind = process.env.BOARD_OWNER_TYPE;
             if (!['user', 'organization'].includes(ownerKind)) { core.setFailed('Board owner type must be user or organization.'); return; }
