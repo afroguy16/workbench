@@ -6,6 +6,7 @@ Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented exact e
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified driver-authorized merges and the free-plan fallback.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: defined status meanings and configured integration-branch behavior.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified that only Ready tickets can be taken and that rejected Backlog take attempts remove the label.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: added the Item reopened workflow to the disabled Project automations and linked GitHub's current automation references.
 
 ## 1. Adoption rule
 
@@ -31,16 +32,18 @@ Do not rename, remove, or add alternative lifecycle options. The status meanings
 - `In review`: a linked ticket pull request is marked ready for review.
 - `Done`: the issue is closed. The issue-close workflow owns this status transition.
 
-The `Backlog` to `Ready` decision is manual and belongs to the reviewer. Set each Project built-in automation below to Off. Repository workflows own every automated transition.
+The `Backlog` to `Ready` decision is manual and belongs to the reviewer. Disable these built-in Project workflows so they do not compete with repository workflows:
 
 - Auto-add to Project
-- Item added
+- Item added to project
+- Item reopened
 - Item closed
 - Pull request merged
 - Auto-close issue
 - Pull request linked to issue
 - Auto-add sub-issues
-- Item status sync
+
+Also turn off **Sync with issue status**. Repository workflows own every automated Project transition. Follow GitHub's [built-in automation guidance](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations) and [issue status behavior](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses) when locating these settings.
 
 ## 3. Canonical issue and pull request lifecycle
 
