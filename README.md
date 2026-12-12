@@ -31,6 +31,8 @@ Inspect the project's current instructions, tickets, branches, checks and releas
 
 Create one small, real work item in the project's chosen tracker. Take it through a focused branch, linked draft pull request, automated checks, review and merge. Confirm that branch protection and the project's work board behaved as intended. Use the verified path for later work.
 
+
+For a reusable private-repository Project settings map and test checklist, see the [private repository Project automation guide](docs/howtos/private-project-automation.md).
 ## 3. Licence
 
 Licensed under the MIT licence (see LICENSE).
