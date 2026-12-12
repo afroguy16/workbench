@@ -1,11 +1,11 @@
 # GitHub Project setup
 
 Author: Didi (Codex Agent) · Driver: Jonathan
-Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: made adoption all-or-nothing and fixed the lifecycle contract.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: fixed the complete lifecycle, configuration inputs, and credential naming.
 
 ## 1. Adoption rule
 
-A repository adopts this package as one complete unit. Do not select individual workflows, rename statuses, change transition meanings, keep conflicting board automations, or omit required settings. Repository owner, Project owner type, Project number, and ticket prefix are target identifiers. Credential values are secrets. None of these inputs may change the package behavior.
+A repository adopts this package as one complete unit. Do not select individual workflows, rename statuses, change transition meanings, keep conflicting board automations, or omit required settings. Repository owner, Project owner type, Project number, ticket prefix, and the derived Actions secret name are target-specific identifiers. Credential values are secrets. None of these inputs may change package behavior.
 
 Keep product CI, deployment, and other application-specific workflows. Reconcile conflicting ticket, pull request, or Project automation with this package before calling adoption complete. Do not weaken existing protections to make setup easier.
 
@@ -19,7 +19,7 @@ Use one single-select field named `Status` with these exact options:
 - `In review`
 - `Done`
 
-Do not rename, remove, reorder to imply different meanings, or add alternative lifecycle options. Set each Project built-in automation below to Off. Repository workflows are the sole owner of these transitions.
+Do not rename, remove, or add alternative lifecycle options. Set each Project built-in automation below to Off. Repository workflows are the sole owner of these transitions.
 
 - Auto-add to Project
 - Item added
@@ -32,37 +32,59 @@ Do not rename, remove, reorder to imply different meanings, or add alternative l
 
 ## 3. Canonical issue and pull request lifecycle
 
-The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. This stable ID avoids collisions when issue events run concurrently. The `taken` label is the work-start signal and moves a card from `Backlog` or `Ready` to `In progress`. Removing the label does not move it back. A parent issue also moves to `In progress` when its first sub-issue is taken.
+The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. The `taken` label is the work-start signal and moves a card from `Backlog` or `Ready` to `In progress`. Removing the label does not move it back. A parent issue also moves to `In progress` when its first sub-issue is taken.
 
-A linked draft pull request keeps its issue in `In progress`. Marking it ready for review moves the issue to `In review`; converting it back to draft moves it to `In progress`. Closing a pull request without merging leaves the issue's current status unchanged. Merging a pull request into the repository default branch moves linked issue cards to `Done`; GitHub closes issues named by a closing keyword in the pull request body. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
+A linked draft pull request keeps its issue in `In progress`. Marking it ready for review moves the issue to `In review`; converting it back to draft moves it to `In progress`. Closing a pull request without merging leaves the issue's current status unchanged. All pull requests must target the repository default branch. A merged pull request must include a GitHub closing keyword for its linked issue. GitHub closes that issue, and the issue-close workflow moves its card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
-All pull requests must target the repository default branch. Use a GitHub closing keyword such as `Closes #123` in the pull request body. The pull request template provides this field. Do not use another integration branch for the canonical merge lifecycle.
+The pull request workflow never checks out or runs pull request code. A closed issue is terminal for pull request status events, so an open or draft pull request cannot move its card out of `Done`.
 
-## 4. Install and configure the complete package
+## 4. Install the complete package
 
-Install every file under [assets](../assets) and the installer under [scripts](../scripts). Run the installer in inspect mode first. Resolve every `review existing` conflict by preserving product-specific CI while bringing ticket, pull request, Project, and policy behavior into exact alignment. The installer does not overwrite existing files.
+Prerequisites are a target repository with a default branch and one GitHub Project owned by the repository user or organization. Use an authenticated GitHub CLI session and a local checkout. Check `gh auth status`, then clone the target repository. Use a Workbench checkout that contains this full skill directory.
 
-Create or select one Project, then set the exact Status options in section 2. Supply only these target identifiers to the installer configuration: ticket prefix, Project owner login, whether the owner is a user or organization, and Project number. Do not configure status names or optional intake behavior.
+Create a local JSON configuration with exactly these keys: `ticket_prefix`, `board_owner`, `board_owner_type`, and `board_number`. `board_owner_type` is exactly `user` or `organization`; `board_number` is the positive number in the Project URL. The ticket prefix must be uppercase letters and digits beginning with a letter. The installer rejects missing or extra keys, so status names and behavior cannot be configured.
 
-Set the repository Actions secret `WORKBENCH_BOARD_TOKEN`. For an organization-owned Project, use a fine-grained token limited to the target repository with Issues read and Projects write where the account supports those permissions. For a user-owned Project, GitHub's documented fine-grained Project permissions do not cover the user-owned Project API; use a classic personal access token with `project` plus `repo` for a private repository or `public_repo` for a public repository, and keep it only in this repository secret. Classic-token scopes can reach more of the owner's resources, so prefer an organization-owned Project with a repository-limited fine-grained token when that fits the account. In either case, verify the token can read the issue and perform the Project query and update before declaring setup complete. Never put a credential in configuration, a file, command output, or a commit.
+Run the installer in inspect mode:
 
-Keep the default Actions token permission read-only. The ticket-number workflow explicitly requests only issue write access. Board workflows use the named secret and declare no extra default-token permissions.
+```sh
+python3 <workbench-checkout>/skills/repository-onboarding/scripts/onboard.py <target-checkout> --config <config-file>
+```
 
-## 5. Visibility and Actions security
+Resolve every `review existing` conflict by preserving product-specific CI while bringing ticket, pull request, Project, and policy behavior into exact alignment. The installer never overwrites existing files.
 
-The lifecycle is the same for public and private repositories. Private repositories need a token that can read the private issue. Public repositories still use the same secret and Project permissions.
+Create a branch named `workbench/repository-onboarding`, then run:
 
-The pull request status workflow uses `pull_request_target` because it must read pull request metadata and use the Project secret. It never checks out, builds, or runs pull request code. For a public repository, GitHub's default Actions event policy blocks `pull_request_target` unless an applicable policy permits it. Configure that event policy explicitly, or adoption is incomplete. Keep the workflow's no-checkout/no-untrusted-code boundary. Also verify that any organization or enterprise policy permits the event.
+```sh
+python3 <workbench-checkout>/skills/repository-onboarding/scripts/onboard.py <target-checkout> --config <config-file> --apply --set-variables
+```
 
-Read GitHub's [secure use guidance for pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target), [workflow execution policy guidance](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution), [fine-grained token permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens), and [Project API guidance](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects).
+The installer adds all seven package files under `.github` and sets these repository variables:
+
+- `WORKBENCH_TICKET_PREFIX`: the configured ticket prefix.
+- `WORKBENCH_BOARD_OWNER`: the Project owner's login.
+- `WORKBENCH_BOARD_OWNER_TYPE`: `user` or `organization`.
+- `WORKBENCH_BOARD_NUMBER`: the Project number.
+- `WORKBENCH_BOARD_SECRET_NAME`: derived from the repository name. Convert the repository name to uppercase, replace every character outside `A-Z` and `0-9` with `_`, trim leading and trailing underscores, prepend `REPO_` if the result does not begin with a letter, and append `_BOARD_TOKEN`.
+
+Commit the seven files on the onboarding branch and open a pull request targeting the default branch. Preserve unrelated application CI and deployment files. Do not merge until required checks and an independent approval pass. Configure the Project, credential, branch protection, Actions policy, and merged-branch deletion below. GitHub event workflows become active from the default branch, so run the smoke test only after the setup pull request merges.
+
+## 5. Credential and Actions setup
+
+For an organization-owned Project, create a fine-grained personal access token. Select the organization as resource owner, only the target repository, Issues read on that repository, and Projects write on the organization.
+
+For a user-owned Project, GitHub's documented fine-grained token permissions do not support user-owned Projects. Create a classic personal access token with `project` and `repo` scopes for a private repository, or `project` and `public_repo` scopes for a public repository. Set an expiration and rotate the token before it expires. A classic token can access all of the owner's repositories, so prefer an organization-owned Project with a repository-limited fine-grained token when that fits the account. See GitHub's [token setup and limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+
+Open the repository's Settings, then Secrets and variables, then Actions. Create a repository secret whose name exactly matches the value of `WORKBENCH_BOARD_SECRET_NAME`, then paste the token directly into the secret field. Never print it, put it in configuration or a file, or commit it. Restrict its use to this repository's Actions workflows. If organization SSO authorization is required, authorize the token before testing.
+
+Keep the default Actions token permission read-only. The ticket-number workflow requests only issue write access. Board workflows use the repository-prefixed secret and declare no extra default-token permissions. Verify that the token can read an issue and perform the Project query and update. A missing secret, insufficient token permission, or failed Project query must produce a failed workflow run, not a silent success.
+
+The lifecycle is identical for public and private repositories. Public repositories may have a GitHub Actions event policy that blocks `pull_request_target`. Open Settings > Actions > Policies and explicitly permit that event. The pull request workflow never checks out, builds, or runs untrusted pull request code. Verify that organization or enterprise policy also permits the event. Read GitHub's [secure use guidance for pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target), [workflow execution policy guidance](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution), [fine-grained token permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens), and [Project API guidance](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects).
 
 ## 6. Repository protections and branch behavior
 
-Apply the [default-branch ruleset template](../../../rulesets/protect-default-branch.json). Add every CI check required to validate changes, using the exact check names shown in the repository's runs. The ruleset requires pull requests, one independent approval, approval of the latest push by someone other than the pusher, resolved review conversations, and blocks default-branch deletion and force pushes. Do not weaken stronger existing rules. Names are repository-specific identifiers, not permission to omit a failing required check.
+Apply the [default-branch ruleset template](../../../rulesets/protect-default-branch.json). Add every CI check required to validate changes, using the exact check names shown in the repository's runs. The ruleset requires pull requests, one independent approval, approval of the latest push by someone other than the pusher, resolved review conversations, and blocks default-branch deletion and force pushes. Do not weaken stronger existing rules. Check names are repository-specific identifiers, not permission to omit a failing required check. Do not treat an empty check list as protected CI.
 
-In repository settings, keep the default workflow token read-only and enable automatic deletion of merged branches. Set the default branch as the only integration target. Preserve existing Actions allowlists and add only what these workflows require. For a public repository, open Settings > Actions > Policies and explicitly permit `pull_request_target` in the workflow execution policy as described in section 5.
-
-Keep the default workflow token read-only, allow only the Actions required by the repository, and enable automatic deletion of merged branches. If account plan or organization policy cannot enforce any required protection, record that as an adoption blocker; do not describe the repository as fully adopted until the owner resolves it.
+In repository settings, keep the default workflow token read-only and enable automatic deletion of merged branches. Set the default branch as the only integration target. Preserve existing Actions allowlists and add only what these workflows require. If the account plan or organization policy cannot enforce a required protection, record that as an adoption blocker; do not describe the repository as fully adopted until the owner resolves it.
 
 ## 7. Verification and failure diagnosis
 
