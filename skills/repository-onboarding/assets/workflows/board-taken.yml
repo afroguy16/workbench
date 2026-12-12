@@ -1,0 +1,144 @@
+name: Board taken
+
+# Moves an issue card to the canonical In progress status when the `taken` label is added to the ticket.
+#   The taken label is the work-start signal.
+#   A reviewer moves a clear ticket from Backlog to Ready; contributors take only Ready tickets.
+#   The first taken sub-issue may move its parent from Backlog or Ready to In progress.
+#   Removing the label moves nothing.
+# Pull request transitions are handled by board-status.yml.
+#
+# Runs from the default branch and never checks out or runs pull request code.
+# Needs the repository-named Actions secret: a token authorized to edit the configured project and read repository issues.
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: board-taken-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  move:
+    if: github.event.label.name == 'taken'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          WORKBENCH_BOARD_TOKEN: ${{ secrets[vars.WORKBENCH_BOARD_SECRET_NAME] }}
+          BOARD_OWNER: ${{ vars.WORKBENCH_BOARD_OWNER }}
+          BOARD_OWNER_TYPE: ${{ vars.WORKBENCH_BOARD_OWNER_TYPE }}
+          BOARD_NUMBER: ${{ vars.WORKBENCH_BOARD_NUMBER }}
+        with:
+          github-token: ${{ secrets[vars.WORKBENCH_BOARD_SECRET_NAME] }}
+          script: |
+            if (!process.env.WORKBENCH_BOARD_TOKEN) {
+              core.setFailed("The repository secret named by WORKBENCH_BOARD_SECRET_NAME is not set, so the card was not moved.");
+              return;
+            }
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER) { core.setFailed("Board owner or number is missing."); return; }
+
+            // The board and its Status field, found by name so no ids are stored here.
+            const ownerKind = process.env.BOARD_OWNER_TYPE;
+            if (!["user", "organization"].includes(ownerKind)) { core.setFailed("Board owner type must be user or organization."); return; }
+            const board = await github.graphql(
+              `query($login: String!, $number: Int!) {
+                 boardOwner: ${ownerKind}(login: $login) {
+                   projectV2(number: $number) {
+                     id
+                     field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
+                   }
+                 }
+               }`,
+              { login: process.env.BOARD_OWNER, number: Number(process.env.BOARD_NUMBER) }
+            );
+            const project = board.boardOwner?.projectV2;
+            if (!project?.field) { core.setFailed("Configured Project or Status field was not found."); return; }
+            const target = project.field.options.find((o) => o.name === "In progress");
+            const done = project.field.options.find((o) => o.name === "Done");
+            if (!target || !done) { core.setFailed('The board must have the canonical In progress and Done statuses.'); return; }
+
+            async function setStatus(item, option) {
+              await github.graphql(
+                `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+                   updateProjectV2ItemFieldValue(input: {
+                     projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option }
+                   }) { projectV2Item { id } }
+                 }`,
+                { project: project.id, item: item.id, field: project.field.id, option: option.id }
+              );
+            }
+
+            // Move one issue card from a configured starting status.
+            async function start(number, allowBacklog = false) {
+              const found = await github.graphql(
+                `query($owner: String!, $repo: String!, $number: Int!) {
+                   repository(owner: $owner, name: $repo) {
+                     issue(number: $number) {
+                       state
+                       projectItems(first: 100) {
+                         nodes {
+                           id
+                           project { id }
+                           fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+                         }
+                         pageInfo { hasNextPage }
+                       }
+                     }
+                   }
+                 }`,
+                { owner, repo, number }
+              );
+              const issueData = found.repository.issue;
+              const projectItems = issueData?.projectItems;
+              if (!projectItems) { core.setFailed(`Issue #${number} was not found or its Project cards could not be read.`); return; }
+              if (issueData.state === "CLOSED") {
+                core.notice(`Issue #${number} is closed; its card was not moved to In progress.`);
+                return;
+              }
+              if (projectItems.pageInfo.hasNextPage) { core.setFailed(`Issue #${number} has more than 100 Project cards; inspect before continuing.`); return; }
+              const item = projectItems.nodes.find((n) => n.project.id === project.id);
+              if (!item) { core.setFailed(`Issue #${number} is not on the configured Project.`); return; }
+              const current = item.fieldValueByName?.name;
+              if (current === "In progress") return true;
+              if (current === "Backlog" && !allowBacklog) {
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: "taken" });
+                core.setFailed(`Issue #${number} is still in Backlog; the taken label was removed. A reviewer must move it to Ready before work is taken.`);
+                return false;
+              }
+              if (current !== "Ready" && !(allowBacklog && current === "Backlog")) {
+                core.notice(`Issue #${number} is ${current || "without a Status"}; it was not moved to In progress.`);
+                return false;
+              }
+              await setStatus(item, target);
+              const latest = await github.rest.issues.get({ owner, repo, issue_number: number });
+              if (latest.data.state === "closed") {
+                await setStatus(item, done);
+                core.notice(`Issue #${number} closed while the label event ran; its card is Done.`);
+                return false;
+              }
+              core.notice(`Issue #${number} moved to In progress.`);
+              return true;
+            }
+
+            const started = await start(issue.number);
+            if (!started) return;
+
+            // The parent ticket moves with its first subtask.
+            // Read it from the API, not the event payload, which may not carry the parent.
+            try {
+              const parent = await github.request(
+                "GET /repos/{owner}/{repo}/issues/{issue_number}/parent",
+                { owner, repo, issue_number: issue.number }
+              );
+              await start(parent.data.number, true);
+            } catch (error) {
+              if (error.status === 404) {
+                core.notice(`Issue #${issue.number} has no parent issue.`);
+              } else {
+                throw error;
+              }
+            }

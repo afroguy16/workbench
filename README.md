@@ -5,6 +5,7 @@ Shared roles, policies and workflows for running projects with AI agents. Writte
 This repository is being set up. Content arrives one reviewed pull request at a time.
 
 Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: added the project onboarding path.
+Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: linked the reusable repository onboarding skill.
 
 ## 1. Contributions
 
@@ -16,7 +17,7 @@ Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: added the project
 
 ## 2. Bring Workbench into a project
 
-Workbench owns shared roles, policies, skills and review rules. A project keeps its own product specification, deployment facts and operating instructions. Start with the [policy trigger table](policies/README.md); read each policy when its work is about to happen.
+Workbench owns shared roles, policies, skills and review rules. A project keeps its own product specification, deployment facts and operating instructions. Start with the [repository onboarding skill](skills/repository-onboarding/SKILL.md) to inspect, configure, and verify a new or existing project. Read the [policy trigger table](policies/README.md) when its work is about to happen.
 
 ### 2.1 New project
 
