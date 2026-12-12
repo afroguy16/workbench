@@ -3,6 +3,7 @@
 Author: Didi (Codex Agent) · Driver: Jonathan
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require full canonical adoption while preserving product-specific workflows.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align review evidence with explicit driver merge authorization.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require inspection of the configured ticket integration branch.
 
 ## 1. Inspect before changing
 
@@ -16,4 +17,4 @@ If the repository cannot meet a required behavior, including the driver's explic
 
 ## 3. Confirm the live configuration
 
-Check the default branch, exact Project Status options, all Project built-ins, Actions permission and event policies, secret presence without reading its value, required checks, the driver approval gate (native review where supported or explicit PR approval where not), and merged-branch deletion. Check successful workflow runs and current Project states. Feature-branch files are proposals until merged into the default branch. Smoke-test only after the complete setup reaches that branch.
+Check the default and configured ticket integration branches, exact Project Status options, all Project built-ins, Actions permission and event policies, secret presence without reading its value, required checks, the driver approval gate (native review where supported or explicit PR approval where not), and merged-branch deletion. Check successful workflow runs and current Project states. Feature-branch files are proposals until merged into the default branch. Smoke-test only after the complete setup reaches that branch.
