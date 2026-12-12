@@ -1,8 +1,8 @@
 name: Board taken
 
-# Moves an issue card to the configured in-progress status when the `taken` label is added to the ticket.
+# Moves an issue card to the canonical In progress status when the `taken` label is added to the ticket.
 #   The taken label is the work-start signal.
-#   The card moves only from the configured Backlog or Ready status.
+#   The card moves only from the canonical Backlog or Ready status.
 #   A parent issue moves with its first subtask under the same rule.
 #   Removing the label moves nothing.
 # Pull request transitions are handled by board-status.yml.
@@ -66,19 +66,23 @@ jobs:
                 `query($owner: String!, $repo: String!, $number: Int!) {
                    repository(owner: $owner, name: $repo) {
                      issue(number: $number) {
-                       projectItems(first: 20) {
+                       projectItems(first: 100) {
                          nodes {
                            id
                            project { id }
                            fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
                          }
+                         pageInfo { hasNextPage }
                        }
                      }
                    }
                  }`,
                 { owner, repo, number }
               );
-              const item = found.repository.issue?.projectItems.nodes.find((n) => n.project.id === project.id);
+              const projectItems = found.repository.issue?.projectItems;
+              if (!projectItems) { core.warning(`Issue #${number} was not found or its Project cards could not be read.`); return; }
+              if (projectItems.pageInfo.hasNextPage) { core.setFailed(`Issue #${number} has more than 100 Project cards; inspect before continuing.`); return; }
+              const item = projectItems.nodes.find((n) => n.project.id === project.id);
               if (!item) { core.warning(`Issue #${number} is not on the board.`); return; }
               const current = item.fieldValueByName?.name;
               if (current && current !== "Backlog" && current !== "Ready") {
