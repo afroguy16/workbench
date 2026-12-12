@@ -34,9 +34,7 @@ jobs:
             const pr = context.payload.pull_request;
             const action = context.payload.action;
             const integrationBranch = process.env.INTEGRATION_BRANCH;
-            const defaultBranch = context.payload.repository?.default_branch;
             if (!integrationBranch) { core.setFailed("WORKBENCH_INTEGRATION_BRANCH is missing."); return; }
-            if (!defaultBranch) { core.setFailed("The repository default branch is missing from the event payload."); return; }
 
             const body = pr.body || "";
             const numbers = new Set();
@@ -61,15 +59,13 @@ jobs:
                 core.notice(`Ticket pull request #${pr.number} closed without merging; issue status is unchanged.`);
                 return;
               }
-              if (integrationBranch !== defaultBranch) {
-                for (const number of numbers) {
-                  const issue = await github.rest.issues.get({ owner, repo, issue_number: number });
-                  if (issue.data.state === 'open') {
-                    await github.rest.issues.update({
-                      owner, repo, issue_number: number, state: 'closed', state_reason: 'completed'
-                    });
-                    core.notice(`Issue #${number} closed after merge into the integration branch.`);
-                  }
+              for (const number of numbers) {
+                const issue = await github.rest.issues.get({ owner, repo, issue_number: number });
+                if (issue.data.state === 'open') {
+                  await github.rest.issues.update({
+                    owner, repo, issue_number: number, state: 'closed', state_reason: 'completed'
+                  });
+                  core.notice(`Issue #${number} closed after merge into the integration branch.`);
                 }
               }
               return;
