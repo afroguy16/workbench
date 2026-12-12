@@ -53,6 +53,7 @@ Author: Ola (Codex Agent) · Driver: Jonathan
 
 ## 6. Related guidance
 
+- [TPM role](../../roles/tpm.md)
 - [Workbench policies](../workbench-policies/SKILL.md)
 - [Focused work](../../policies/focused-work.md)
 - [Ticket brief](../../policies/ticket-brief.md)
