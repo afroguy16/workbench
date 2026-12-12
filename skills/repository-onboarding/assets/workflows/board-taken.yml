@@ -8,7 +8,7 @@ name: Board taken
 # Pull request transitions are handled by board-status.yml.
 #
 # Runs from the default branch and never checks out or runs pull request code.
-# Needs the repo secret WORKBENCH_BOARD_TOKEN: a token authorized to edit the configured project and read repository issues.
+# Needs the repository-named Actions secret: a token authorized to edit the configured project and read repository issues.
 on:
   issues:
     types: [labeled]
@@ -26,15 +26,15 @@ jobs:
     steps:
       - uses: actions/github-script@v7
         env:
-          WORKBENCH_BOARD_TOKEN: ${{ secrets.WORKBENCH_BOARD_TOKEN }}
+          WORKBENCH_BOARD_TOKEN: ${{ secrets[vars.WORKBENCH_BOARD_SECRET_NAME] }}
           BOARD_OWNER: ${{ vars.WORKBENCH_BOARD_OWNER }}
           BOARD_OWNER_TYPE: ${{ vars.WORKBENCH_BOARD_OWNER_TYPE }}
           BOARD_NUMBER: ${{ vars.WORKBENCH_BOARD_NUMBER }}
         with:
-          github-token: ${{ secrets.WORKBENCH_BOARD_TOKEN }}
+          github-token: ${{ secrets[vars.WORKBENCH_BOARD_SECRET_NAME] }}
           script: |
             if (!process.env.WORKBENCH_BOARD_TOKEN) {
-              core.setFailed("The repo secret WORKBENCH_BOARD_TOKEN is not set, so the card was not moved.");
+              core.setFailed("The repository secret named by WORKBENCH_BOARD_SECRET_NAME is not set, so the card was not moved.");
               return;
             }
             const { owner, repo } = context.repo;
