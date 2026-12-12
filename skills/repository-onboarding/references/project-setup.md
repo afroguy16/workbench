@@ -1,6 +1,7 @@
 # GitHub Project setup
 
 Author: Didi (Codex Agent) · Driver: Jonathan
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: removed the broad CLI credential request and added the signed-in browser configuration path.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: fixed the complete lifecycle, configuration inputs, and credential naming.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented exact event triggers and transition owners.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified driver-authorized merges and the free-plan fallback.
@@ -69,7 +70,7 @@ There is no status transition for closing a PR without merging. The issue's curr
 
 ## 4. Install the complete package
 
-Prerequisites are a target repository with a default branch, a ticket integration branch (which may be the default branch), and one GitHub Project owned by the repository user or organization. Use a local checkout and an authenticated GitHub CLI session. Check `gh auth status`. If it is not authenticated, run `gh auth login --hostname github.com --web --scopes repo,project,workflow` and complete the browser authorization in the paired signed-in browser. Never paste the resulting token into chat or a repository file. Then clone the target repository. Use a Workbench checkout that contains this full skill directory.
+Prerequisites are a target repository with a default branch, a ticket integration branch (which may be the default branch), and one GitHub Project owned by the repository user or organization. Use a local checkout and the existing Git transport for the repository. If GitHub CLI is already authenticated with permission to set repository variables, check `gh auth status` and use it. Do not ask an agent to create or persist a broad account-level CLI credential for onboarding. If CLI API access is unavailable, use the owner's paired signed-in browser for GitHub repository and Project settings, and use the repository's existing SSH access for code changes. If neither path is available, stop and ask the repository owner to grant the required access. Never copy a credential into chat, a file, or command output. Use a Workbench checkout that contains this full skill directory.
 
 Create a local JSON configuration with exactly these keys: `ticket_prefix`, `integration_branch`, `board_owner`, `board_owner_type`, and `board_number`. The integration branch must exist and is where ticket pull requests target. `board_owner_type` is exactly `user` or `organization`; `board_number` is the positive number in the Project URL. The ticket prefix must be uppercase letters and digits beginning with a letter. The installer rejects missing or extra keys, so status names and behavior cannot be configured.
 
@@ -86,6 +87,8 @@ Create a branch named `workbench/repository-onboarding`, then run:
 ```sh
 python3 <workbench-checkout>/skills/repository-onboarding/scripts/onboard.py <target-checkout> --config <config-file> --apply --set-variables
 ```
+
+Use `--set-variables` only when the existing GitHub CLI session is authorized to manage repository variables. Otherwise omit that flag and create the six variables in the repository owner's signed-in browser under Settings > Secrets and variables > Actions > Variables. Use the exact names below and the corresponding configured value. The derived secret name is a variable, not a credential; the token itself belongs only in the repository Actions secret.
 
 The installer adds all seven package files under `.github` and sets these repository variables:
 
