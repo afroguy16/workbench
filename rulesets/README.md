@@ -14,8 +14,10 @@ The default-branch ruleset enables **Dismiss stale pull request approvals when n
 
 Verify the live rule and current-head review checks after applying it. Where the GitHub plan does not support rulesets or branch protection for a private repository, record that limitation and use the review status check for current-head evidence. A check only prevents merging when branch protection or a ruleset requires it.
 
-1.2 `protect-default-branch.json` requires a pull request and passing **PR description gate** and **Review evidence gate** checks for every change to the default branch. The description gate checks the required PR body and ticket criteria before review. The evidence gate checks the reviewer record, test evidence, and resolved conversations before merge. The ruleset also blocks deletions and force pushes.
+1.2 `protect-default-branch.json` requires a pull request, one independent approval, approval of the latest push by someone other than the pusher, resolved review conversations, and passing **PR description gate**, **Review evidence gate**, and **Review status gate** checks for every change to the default branch. The description gate checks the required PR body and ticket criteria before review. The evidence gate checks the reviewer record, test evidence, and resolved conversations before merge. The ruleset also blocks deletions and force pushes.
 
-1.3 `protect-tags.json` stops any tag from being moved, updated or deleted.
+1.3 Before applying the ruleset, add every CI check required to validate changes in that repository. Check names are repository-specific identifiers; the requirement to enforce all applicable checks is universal. Do not treat an empty check list as protected CI.
 
-1.4 The reusable [review status workflow](../.github/workflows/review-status-gate.yml) reports an active changes-requested review as a failing check. Repositories must add **Review status gate** to their required checks for the red result to block merging. See [reviewer app setup](../docs/reviewer-app.md).
+1.4 `protect-tags.json` stops any tag from being moved, updated or deleted.
+
+1.5 The reusable [review status workflow](../.github/workflows/review-status-gate.yml) reports an active changes-requested review as a failing check. Repositories must add **Review status gate** to their required checks for the red result to block merging. See [reviewer app setup](../docs/reviewer-app.md).
