@@ -6,6 +6,7 @@ description: Configure or audit a GitHub repository's complete Workbench ticket,
 # Repository onboarding
 
 Author: Didi (Codex Agent) · Driver: Jonathan
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented the signed-in browser fallback when CLI access is unavailable.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: aligned onboarding instructions with the all-or-nothing lifecycle contract.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified the driver-authorization path when the driver authored the pull request.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: added the configured ticket integration branch and Ready status owner.
@@ -20,7 +21,7 @@ Follow [GitHub Project setup](references/project-setup.md) for the canonical con
 
 Adoption is all-or-nothing. Install the entire package and configure every required setting. The only installer inputs that vary are the ticket prefix, ticket integration branch, Project owner login, owner type (`user` or `organization`), and Project number. Status names and intake behavior are fixed by the contract. The required credential is the repository Actions secret whose name is derived from the repository name as described in GitHub Project setup; never put its value in a file or response.
 
-Create a local JSON configuration with `ticket_prefix`, `integration_branch`, `board_owner`, `board_owner_type`, and `board_number`. Run `python3 <installed-skill-dir>/scripts/onboard.py <repo> --config <config.json>` to inspect. Add `--apply` to copy missing files. Add `--set-variables` when the `gh` login can administer repository variables. The installer never overwrites existing files; reconcile every `review existing` result to the complete package. Configure the required Project credential, branch protection, Actions policy, and merged-branch deletion through the available GitHub interface. Install all files through a reviewed pull request into the default branch before smoke testing.
+Create a local JSON configuration with `ticket_prefix`, `integration_branch`, `board_owner`, `board_owner_type`, and `board_number`. Run `python3 <installed-skill-dir>/scripts/onboard.py <repo> --config <config.json>` to inspect. Add `--apply` to copy missing files. Add `--set-variables` only when the existing `gh` login can administer repository variables; otherwise set them in the owner's signed-in browser. Do not request or create a broad account-level CLI credential for setup. The installer never overwrites existing files; reconcile every `review existing` result to the complete package. Configure the required Project credential, branch protection, Actions policy, and merged-branch deletion through the available GitHub interface. Install all files through a reviewed pull request into the default branch before smoke testing.
 
 ## 3. Verify
 
