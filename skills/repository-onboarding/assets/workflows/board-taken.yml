@@ -105,7 +105,8 @@ jobs:
               const current = item.fieldValueByName?.name;
               if (current === "In progress") return true;
               if (current === "Backlog" && !allowBacklog) {
-                core.setFailed(`Issue #${number} is still in Backlog; a reviewer must move it to Ready before work is taken.`);
+                await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: "taken" });
+                core.setFailed(`Issue #${number} is still in Backlog; the taken label was removed. A reviewer must move it to Ready before work is taken.`);
                 return false;
               }
               if (current !== "Ready" && !(allowBacklog && current === "Backlog")) {
