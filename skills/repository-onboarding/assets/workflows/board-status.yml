@@ -86,7 +86,7 @@ jobs:
                 { owner, repo, number }
               );
               const issue = found.repository.issue;
-              if (!issue) { core.warning(`Linked issue #${number} was not found in this repository.`); continue; }
+              if (!issue) { core.setFailed(`Linked issue #${number} was not found in this repository.`); return; }
               if (issue.state === 'CLOSED') {
                 core.notice(`Linked issue #${number} is closed; its terminal Done status is unchanged.`);
                 continue;
@@ -96,7 +96,7 @@ jobs:
                 return;
               }
               const item = issue.projectItems.nodes.find((node) => node.project.id === project.id);
-              if (!item) { core.warning(`Issue #${number} is not on the configured Project.`); continue; }
+              if (!item) { core.setFailed(`Issue #${number} is not on the configured Project.`); return; }
               await github.graphql(
                 `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
                   updateProjectV2ItemFieldValue(input: {
