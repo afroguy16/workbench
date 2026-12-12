@@ -8,6 +8,7 @@ Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: defined status mea
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified that only Ready tickets can be taken and that rejected Backlog take attempts remove the label.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: added the Item reopened workflow to the disabled Project automations and linked GitHub's current automation references.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: made new issues start in Backlog even if they arrive with a pre-applied taken label.
+Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make merged ticket PRs close linked issues regardless of default-branch settings and keep checklist numbering in headings only.
 
 ## 1. Adoption rule
 
@@ -50,7 +51,7 @@ Also turn off **Sync with issue status**. Repository workflows own every automat
 
 The package tracks every issue opened in the repository. New issues are numbered with the fixed ticket prefix followed by the issue's immutable GitHub issue number, zero-padded to at least three digits, and added to the Project in `Backlog`. If a new issue arrives with a pre-applied `taken` label, the workflow removes it so the Ready gate cannot be bypassed. The `taken` label is the work-start signal and moves a card from `Ready` to `In progress`. When the first sub-issue is taken, its parent moves from `Backlog` or `Ready` to `In progress`. Removing the label does not move the card back.
 
-A ticket pull request must target the configured `WORKBENCH_INTEGRATION_BRANCH` and include a GitHub closing keyword for its linked issue, as shown in the pull request template. A draft keeps its issue in `In progress`; marking it ready moves the issue to `In review`; converting it back to draft moves it to `In progress`. A ticket pull request without a closing keyword fails visibly and leaves the Project unchanged. Pull requests targeting other branches, such as a release or promotion branch, are outside the ticket lifecycle and do not change ticket cards. Closing a ticket pull request without merging leaves the issue's current status unchanged. If the integration branch is the repository default branch, GitHub closes the linked issue on merge. If the integration branch differs from the default, `board-status.yml` closes the linked issue after a merged ticket pull request; the issue-close workflow then moves its card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
+A ticket pull request must target the configured `WORKBENCH_INTEGRATION_BRANCH` and include a GitHub closing keyword for its linked issue, as shown in the pull request template. A draft keeps its issue in `In progress`; marking it ready moves the issue to `In review`; converting it back to draft moves it to `In progress`. A ticket pull request without a closing keyword fails visibly and leaves the Project unchanged. Pull requests targeting other branches, such as a release or promotion branch, are outside the ticket lifecycle and do not change ticket cards. Closing a ticket pull request without merging leaves the issue's current status unchanged. After a ticket pull request is merged into the configured integration branch, `board-status.yml` closes each linked issue that is still open; GitHub may already have closed it when the integration branch is the default branch. The issue-close workflow then moves the card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
 The pull request workflow never checks out or runs pull request code. A closed issue is terminal for pull request status events, so an open or draft pull request cannot move its card out of `Done`.
 
@@ -60,8 +61,8 @@ The pull request workflow never checks out or runs pull request code. A closed i
 - `issues.opened`: `ticket-number.yml` numbers the issue, and `board-issue.yml` adds its Project card in `Backlog`. A pre-applied `taken` label is removed.
 - `issues.labeled`, when the label name is `taken`: `board-taken.yml` moves a ticket from `Ready` to `In progress`. If a contributor tries to take a ticket still in `Backlog`, it removes the `taken` label and fails so the ticket can be taken again after review. When the first sub-issue is taken, its parent can move from `Backlog` or `Ready` to `In progress`.
 - `issues.reopened`: `board-issue.yml` restores `In progress` when `taken` is present, otherwise `Backlog`.
-- `issues.closed`: `board-issue.yml` is the sole owner of the `Done` transition. A merge to the default integration branch closes the linked issue through its GitHub closing keyword. A merge to a separate integration branch closes it through `board-status.yml`; manual issue closure uses the same transition.
-- `pull_request_target.opened`, `pull_request_target.reopened`, `pull_request_target.edited`, `pull_request_target.ready_for_review`, `pull_request_target.converted_to_draft`, and `pull_request_target.closed`: `board-status.yml` handles ticket PRs targeting the configured integration branch. It maps open linked issues to the draft/review status, handles closing keywords added after creation, and closes linked issues on merged PRs when the integration branch differs from the default. PRs targeting other branches are skipped. This workflow never checks out or runs PR code.
+- `issues.closed`: `board-issue.yml` is the sole owner of the `Done` transition. A merged ticket pull request closes a still-open linked issue through `board-status.yml`; a manual issue closure uses the same transition.
+- `pull_request_target.opened`, `pull_request_target.reopened`, `pull_request_target.edited`, `pull_request_target.ready_for_review`, `pull_request_target.converted_to_draft`, and `pull_request_target.closed`: `board-status.yml` handles ticket PRs targeting the configured integration branch. It maps open linked issues to the draft/review status, handles closing keywords added after creation, and closes linked issues on every merged ticket PR. PRs targeting other branches are skipped. This workflow never checks out or runs PR code.
 
 There is no status transition for closing a PR without merging. The issue's current status stays in place. A merged ticket PR does not directly set `Done`; the linked issue closes, then the issue-close workflow sets `Done`.
 
@@ -98,7 +99,7 @@ Commit the seven files on the onboarding branch and open a pull request targetin
 
 ## 5. Credential and Actions setup
 
-For an organization-owned Project, create a fine-grained personal access token. Select the organization as resource owner, only the target repository, Issues write on that repository, and Projects write on the organization. Issue write is needed when a ticket pull request merges into a non-default integration branch.
+For an organization-owned Project, create a fine-grained personal access token. Select the organization as resource owner, only the target repository, Issues write on that repository, and Projects write on the organization. Issues write is needed so the merge workflow can close linked issues when GitHub has not already closed them.
 
 For a user-owned Project, GitHub's documented fine-grained token permissions do not support user-owned Projects. Create a classic personal access token with `project` and `repo` scopes for a private repository, or `project` and `public_repo` scopes for a public repository. Set an expiration and rotate the token before it expires. A classic token can access all of the owner's repositories, so prefer an organization-owned Project with a repository-limited fine-grained token when that fits the account. See GitHub's [token setup and limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
 
@@ -118,13 +119,13 @@ In repository settings, keep the default workflow token read-only and enable aut
 
 Merge the complete setup through the required pull request process before smoke testing. Confirm all of the following in a real issue and linked pull request:
 
-1. Opening an issue adds its canonical ticket prefix and creates a `Backlog` card.
-2. Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`; applying `taken` then moves the card to `In progress`.
-3. Opening a linked draft pull request leaves the card `In progress`.
-4. Marking the pull request ready moves the card to `In review`.
-5. Converting it to draft returns the card to `In progress`.
-6. Squash-merging into the configured integration branch closes the linked issue and moves the card to `Done`. If the integration branch is not the default branch, verify that `board-status.yml` closes the issue and `board-issue.yml` moves its card to `Done`.
-7. Manually closing an issue moves it to `Done`; reopening it restores `Backlog` or `In progress` based on `taken`.
-8. The driver's merge authorization is recorded, required CI checks pass, and the merged head branch is deleted. Use a native approving review only when GitHub allows the driver to review the pull request; otherwise retain explicit driver approval in the pull request conversation. Satisfy and record any separate native review requirement.
+- Opening an issue adds its canonical ticket prefix and creates a `Backlog` card.
+- Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`; applying `taken` then moves the card to `In progress`.
+- Opening a linked draft pull request leaves the card `In progress`.
+- Marking the pull request ready moves the card to `In review`.
+- Converting it to draft returns the card to `In progress`.
+- Squash-merging into the configured integration branch closes the linked issue and moves the card to `Done`, whether or not GitHub auto-closes linked issues on the default branch.
+- Manually closing an issue moves it to `Done`; reopening it restores `Backlog` or `In progress` based on `taken`.
+- The driver's merge authorization is recorded, required CI checks pass, and the merged head branch is deleted. Use a native approving review only when GitHub allows the driver to review the pull request; otherwise retain explicit driver approval in the pull request conversation. Satisfy and record any separate native review requirement.
 
 Record issue, pull request, Project item, workflow run, and branch-deletion evidence. Check each run's event, workflow file from the default branch, permissions, and logs. A missing Project or Status field, missing issue card, missing secret, insufficient token permission, blocked event policy, missing closing keyword on a ticket PR, or ticket PR targeting another branch must fail visibly or be called out as an incomplete setup. A PR targeting a non-integration branch without a ticket link is a release/promotion PR and is skipped by ticket-board automation. Do not log or publish secret values. A file-copy check alone does not prove adoption.
