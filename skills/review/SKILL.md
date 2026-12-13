@@ -29,7 +29,7 @@ For user-facing tests, post a standalone signed test comment listing the exact i
 
 Put findings on the pull request. Anchor code-specific findings to the relevant line, state the consequence, and mark each finding blocking or nice-to-have. Request changes when a blocking finding remains; approve when the change meets its brief and the required evidence is complete.
 
-Resolve or verify resolution of every review thread. Record any missing required-check configuration. Do not interpret a successful review, a positive comment, or passing checks as authorization to merge; follow the explicit user-approval rule in the shared policy.
+Resolve or verify resolution of every review thread. Record any missing required-check configuration. Do not interpret a successful review, a positive comment, or passing checks as authorization to merge; follow the explicit driver-authorization rule in the shared policy.
 
 ## 5. Related guidance
 
