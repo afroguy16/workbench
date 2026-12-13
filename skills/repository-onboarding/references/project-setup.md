@@ -13,7 +13,7 @@ Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: added the Item reo
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: made new issues start in Backlog even if they arrive with a pre-applied taken label.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make merged ticket PRs close linked issues regardless of default-branch settings and keep checklist numbering in headings only.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document the bootstrap issue required to link the onboarding pull request.
-Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document exact repository setting paths and immutable ticket numbering, and guard against issue workflows changing pull requests.
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document exact repository setting paths and immutable ticket numbering, guard against issue workflows changing pull requests, and fix bootstrap issue closure timing.
 
 ## 1. Adoption rule
 
@@ -102,7 +102,7 @@ The installer adds all seven package files under `.github` and sets these reposi
 - `WORKBENCH_BOARD_NUMBER`: the Project number.
 - `WORKBENCH_BOARD_SECRET_NAME`: derived from the repository name. Convert the repository name to uppercase, replace every character outside `A-Z` and `0-9` with `_`, trim leading and trailing underscores, prepend `REPO_` if the result does not begin with a letter, and append `_BOARD_TOKEN`.
 
-The issue and pull request workflows do not run from the default branch until the onboarding pull request merges. Before opening that pull request, create one onboarding issue for installing the package. Title it with the configured ticket prefix and its GitHub issue number, zero-padded to at least three digits, because the ticket-number workflow is not active yet. Add the issue to the configured Project in `Backlog`. Include a GitHub closing keyword for that issue in the onboarding pull request. After merge, GitHub closes the linked issue and the issue-close workflow moves its card to `Done`.
+The issue and pull request workflows do not run from the default branch until the onboarding pull request merges. Before opening that pull request, create one onboarding issue for installing the package. Title it with the configured ticket prefix and its GitHub issue number, zero-padded to at least three digits, because the ticket-number workflow is not active yet. Add the issue to the configured Project in `Backlog`. Reference the onboarding issue in the pull request without a closing keyword. `pull_request_target` runs the workflow from the base repository's default branch, not from the pull request branch ([GitHub event security guidance](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)). The new workflows are not on the base branch yet, so they cannot process the merge event that installs them. After the onboarding pull request merges, close the onboarding issue; the now-active issue-close workflow moves its card to `Done`. Then create a separate issue for the full lifecycle smoke test.
 
 Commit the seven files on the onboarding branch and open a pull request targeting the default branch. Merge it with squash after required checks pass and the driver authorizes the merge. Preserve unrelated application CI and deployment files. Do not merge until required checks pass and the driver explicitly authorizes the merge. Record that authorization with a native approving review only when GitHub allows the driver to review the pull request. GitHub does not let pull request authors approve their own pull requests, so when the driver is the author, record explicit driver approval in the pull request conversation; any native review required by repository settings must come from another qualified reviewer. If native review enforcement is unavailable, record explicit driver approval in the pull request conversation. A separate reviewer approval or passing checks alone never replaces the driver's authorization. Configure the Project, credential, branch protection where available, Actions policy, and merged-branch deletion below. GitHub event workflows become active from the default branch, so run the smoke test only after the setup pull request merges.
 
@@ -128,7 +128,7 @@ Under Settings > General > Pull Requests, allow squash merging only, disable mer
 
 Merge the complete setup through the required pull request process before smoke testing. Confirm all of the following in a real issue and linked pull request:
 
-- Opening an issue adds its canonical ticket prefix and creates a `Backlog` card.
+- After the onboarding pull request merges, closing the bootstrap issue moves its card from `Backlog` to `Done`. Opening a separate test issue adds its canonical ticket prefix and creates a `Backlog` card.
 - Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`. Opening a linked draft PR before the ticket is taken fails visibly and leaves it in `Ready`; close that PR without merging. Applying `taken` then moves the card to `In progress`.
 - Opening a linked draft pull request leaves the card `In progress`. Adding the `taken` label to that pull request leaves the ticket card unchanged.
 - Marking the pull request ready moves the card to `In review`.
