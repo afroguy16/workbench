@@ -15,9 +15,15 @@ Follow `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/identi
 
 ### 2.1 Write the role doc
 
-Create `roles/<role-name>.md` in `workbench` following `policies/documentation-style.md` (Section 2.2: why the role exists, responsibilities, authority, and what it takes).
+Create `roles/<role-name>.md` in `workbench` following [documentation style](../../policies/documentation-style.md). Use the same four sections: why the role exists, responsibilities, authority, and what it takes. Write the role's purpose as a short paragraph, then use bullets for responsibilities, authority, and required capabilities. Keep the page high level. Do not copy policy rules or step-by-step procedures into it.
 
-### 2.2 Register the role with `add_role.py`
+Add a **Working guidance** section only when the role has a dedicated skill; use it to link to that skill. A role without a dedicated skill is valid.
+
+### 2.2 Decide whether to add a skill
+
+Create a dedicated skill only when the role owns a cohesive, repeatable workflow that benefits from reusable steps or a record template. The skill explains how to do the work and links to the policies that own its requirements. Do not restate policy rules in the skill. Follow [skill authoring](../../policies/skill-authoring.md).
+
+### 2.3 Register the role with `add_role.py`
 
 Run `add_role.py` with the role's short name and concise definition:
 

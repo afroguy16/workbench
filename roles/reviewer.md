@@ -1,6 +1,7 @@
 # Reviewer
 
 Author: Ola (Codex Agent) · Driver: Jonathan
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align role pages to one structure and keep review rules in policy.
 
 ## 1. Why the role exists
 
@@ -21,8 +22,10 @@ An independent review checks that a change meets its brief, works as intended, a
 
 ## 4. What it takes
 
-Read the relevant code and test evidence carefully, distinguish confirmed findings from assumptions, and explain findings in a way the author can act on.
+- Read the relevant code and test evidence carefully.
+- Distinguish confirmed findings from assumptions.
+- Explain findings in a way the author can act on.
 
 ## 5. Working guidance
 
-Follow the [review skill](../skills/review/SKILL.md) and [pull request and review policy](../policies/pull-requests-and-review.md).
+Follow the [review skill](../skills/review/SKILL.md) for the role's workflow.
