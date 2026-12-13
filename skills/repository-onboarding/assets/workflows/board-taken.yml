@@ -39,6 +39,10 @@ jobs:
             }
             const { owner, repo } = context.repo;
             const issue = context.payload.issue;
+            if (issue.pull_request) {
+              core.notice(`Pull request #${issue.number} is not a ticket issue; the taken label was ignored.`);
+              return;
+            }
             if (!process.env.BOARD_OWNER || !process.env.BOARD_NUMBER) { core.setFailed("Board owner or number is missing."); return; }
 
             // The board and its Status field, found by name so no ids are stored here.
