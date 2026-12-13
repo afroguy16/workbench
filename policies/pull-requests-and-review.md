@@ -5,6 +5,7 @@ Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 3.2 re
 Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 requiring a How to test checklist on user-facing pull requests.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require completed pull requests to move to ready and notify the reviewer.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarify explicit user merge approval and required-check gates.
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make the driver the explicit merge authorizer.
 
 ## 1. Pull requests
 
@@ -36,11 +37,11 @@ When implementation and its required checks are complete, the author marks the p
 
 ### 3.1 Approval and merge
 
-The owner may merge when the user has explicitly approved the merge in the active task conversation (for example, “merge it”), no blocking findings are open, and all review threads are resolved. A separate GitHub “Approve” review is not required unless repository branch protection requires it. Requests to review, comments that the PR looks good, or approval of the work without explicit merge authorization do not authorize a merge.
+The owner may merge after the driver explicitly authorizes the merge in the active task conversation (for example, by saying “merge it”), no blocking findings are open, and all review threads are resolved. A separate GitHub “Approve” review is not required unless repository branch protection requires it. Requests to review, comments that the PR looks good, or approval of the work without explicit merge authorization do not authorize a merge.
 
 ### 3.2 Required checks
 
-Before merging, all required CI checks must have completed successfully on the current pull request head. A missing, skipped, pending, or failing required check blocks the merge. If the repository has no required checks configured, the reviewer records that and the owner may proceed only with explicit user approval.
+Before merging, all required CI checks must have completed successfully on the current pull request head. A missing, skipped, pending, or failing required check blocks the merge. If the repository has no required checks configured, the reviewer records that and the owner may proceed only with explicit driver authorization.
 
 ### 3.3 Merge method
 
