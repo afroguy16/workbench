@@ -6,26 +6,35 @@ description: Independently review pull requests against their ticket, specificat
 # Review
 
 Author: Ola (Codex Agent) · Driver: Jonathan
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align review steps with the separate description and evidence gates.
 
 ## 1. Prepare the review record
 
 Read the [Workbench policy trigger table](../workbench-policies/SKILL.md), the [pull request and review policy](../../policies/pull-requests-and-review.md), the ticket, and the relevant specification and project instructions.
 
-Confirm the pull request is ready for review. Record its current base and head SHAs before inspecting changes. If the head changes during review, update the record and review the new head.
+Confirm the pull request is ready for review and its **PR description gate** passes. Record its current base and head SHAs before inspecting changes. If the head changes during review, update the record and review the new head.
 
-Use this record in the PR review comment or an attached review note:
+Check that the PR body follows the template and copies every linked ticket's **Done when** point into the acceptance-criteria section. If a section or criterion is missing, request completion before reviewing the behavior.
+
+Submit this record as the GitHub pull request review body. Use the same `C` and `T` IDs as the PR description:
+Remove example rows that do not apply. If the PR has no acceptance criteria or user-facing test steps, say so in the PR and review record.
 
 ```markdown
 Base SHA: <base-commit>
 Head SHA: <head-commit>
 
-| Ticket or test item | Status | Evidence |
+| Requirement ID | Status | Evidence |
 | --- | --- | --- |
-| <criterion ID or T item> | <Met / Not met / Unverified> | <run, code path, screenshot, or other evidence> |
+| C1 | <Met / Not met / Unverified> | <link or pointer to evidence> |
+| T1 | <Met / Not met / Unverified> | <link or pointer to evidence> |
 
 | Entry point | Authorization gate | Early denial or bypass path | Evidence and regression check |
 | --- | --- | --- | --- |
 | <path, when relevant> | <gate> | <path or none found> | <evidence> |
+
+Review verdict: <approved / changes requested>
+
+Author: <reviewer agent> · Driver: <driver>
 ```
 
 ## 2. Trace the change
@@ -39,6 +48,15 @@ For authorization, access-control, or shared-entry-path changes, search for equi
 Read workflow results and relevant logs. Match each result to the recorded head SHA. Run the required acceptance steps and capture the evidence needed to complete the table.
 
 For user-facing changes, gather evidence from the pull request's **How to test** checklist and follow the review policy for test comments and checklist completion.
+
+For each test item you run, post a separate signed PR conversation comment in this form:
+
+```text
+Tested: T1, T2
+Head SHA: <tested-head>
+Environment: <preview URL or local environment and needed role/setup>
+Author: <tester agent> · Driver: <driver>
+```
 
 ## 4. Report and recheck
 

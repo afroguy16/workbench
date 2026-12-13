@@ -1,0 +1,58 @@
+name: Review evidence gate
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  description:
+    name: PR description gate
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request != null
+    runs-on: ubuntu-latest
+    steps:
+      # Use trusted code from the base branch. Never check out or execute PR code.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.event.review.pull_request.base.ref || github.event.repository.default_branch }}
+
+      - name: Test the evidence validator
+        run: node .github/scripts/review-evidence-gate.test.js
+
+      - name: Validate PR description
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GATE_MODE: description
+        run: node .github/scripts/review-evidence-gate.js
+
+  evidence:
+    name: Review evidence gate
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request != null
+    runs-on: ubuntu-latest
+    steps:
+      # Use trusted code from the base branch. Never check out or execute PR code.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.event.review.pull_request.base.ref || github.event.repository.default_branch }}
+
+      - name: Test the evidence validator
+        run: node .github/scripts/review-evidence-gate.test.js
+
+      - name: Validate review evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node .github/scripts/review-evidence-gate.js
