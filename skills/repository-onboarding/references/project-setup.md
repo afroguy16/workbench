@@ -1,6 +1,7 @@
 # GitHub Project setup
 
 Author: Didi (Codex Agent) · Driver: Jonathan
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: split live verification into atomic checks and defined the full timed-evaluation boundary.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: blocked pull request events from bypassing the Ready and taken gate.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarified that GitHub may not expose every default Project workflow on every Project.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: removed the broad CLI credential request and added the signed-in browser configuration path.
@@ -127,15 +128,56 @@ Under Settings > General > Pull Requests, allow squash merging only, disable mer
 
 ## 7. Verification and failure diagnosis
 
-Merge the complete setup through the required pull request process before smoke testing. Confirm all of the following in a real issue and linked pull request:
+Merge the complete setup through the required pull request process before smoke testing. Complete each check separately and save evidence as you go. Do not infer a transition from a green run alone: verify the Project card's Status after the event.
 
-- After the onboarding pull request merges, its no-closing-keyword event is skipped; closing the bootstrap issue then moves its card from `Backlog` to `Done`. Opening a separate test issue adds its canonical ticket prefix and creates a `Backlog` card.
-- Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`. Opening a linked draft PR before the ticket is taken fails visibly and leaves it in `Ready`; close that PR without merging. Applying `taken` then moves the card to `In progress`.
-- Opening a linked draft pull request leaves the card `In progress`. Adding the `taken` label to that pull request leaves the ticket card unchanged.
-- Marking the pull request ready moves the card to `In review`.
-- Converting it to draft returns the card to `In progress`.
-- Squash-merging into the configured integration branch closes the linked issue and moves the card to `Done`, whether or not GitHub auto-closes linked issues on the default branch.
-- Manually closing an issue moves it to `Done`; reopening it restores `Backlog` or `In progress` based on `taken`.
-- The driver's merge authorization is recorded, required CI checks pass, and the merged head branch is deleted. Use a native approving review only when GitHub allows the driver to review the pull request; otherwise retain explicit driver approval in the pull request conversation. Satisfy and record any separate native review requirement.
+### 7.1 Configuration checks
 
-Record issue, pull request, Project item, workflow run, and branch-deletion evidence. Check each run's event, workflow file from the default branch, permissions, and logs. A missing Project or Status field, missing issue card, missing secret, insufficient token permission, blocked event policy, missing closing keyword on a ticket PR, or ticket PR targeting another branch must fail visibly or be called out as an incomplete setup. A PR targeting a non-integration branch without a ticket link is a release/promotion PR and is skipped by ticket-board automation. Do not log or publish secret values. A file-copy check alone does not prove adoption.
+- [ ] The Project has one single-select `Status` field with exactly `Backlog`, `Ready`, `In progress`, `In review`, and `Done`.
+- [ ] Issue-status synchronization is off.
+- [ ] Every built-in Project workflow shown in the Project's Workflows list is disabled. Record absent workflows as unavailable; do not assume they are off.
+- [ ] All six repository variables have the exact package names and target values, and the derived secret name matches the secret that is present.
+- [ ] The Actions secret is present without reading, printing, or copying its value.
+- [ ] The complete workflow/template package is merged into the default branch, all required CI checks pass, and the default-branch workflow event policy allows the required events.
+- [ ] Squash is the only allowed merge method; automatic deletion of merged head branches is on.
+- [ ] Where the GitHub plan supports rulesets, required checks and review rules cover both the default and integration branches. Where it does not, record the exact limitation; the driver still authorizes each merge explicitly.
+
+### 7.2 Bootstrap checks
+
+- [ ] The onboarding issue has its manually assigned canonical ticket title and a `Backlog` Project card.
+- [ ] The onboarding pull request references the onboarding issue without a closing keyword.
+- [ ] After merge, the onboarding pull request's no-ticket event succeeds as a no-op and makes no Project transition.
+- [ ] Closing the onboarding issue moves its card to `Done`.
+
+### 7.3 Ticket intake and take checks
+
+- [ ] A separate new issue receives the canonical ticket prefix and immutable GitHub issue number, and enters `Backlog`.
+- [ ] A new issue created with `taken` does not bypass review: the label is removed and the card remains in `Backlog`.
+- [ ] Applying `taken` while the test issue is in `Backlog` fails visibly, removes the label, and leaves the card in `Backlog`.
+- [ ] The reviewer moves the ticket to `Ready`.
+- [ ] Opening a linked draft pull request before the ticket is taken fails visibly and leaves the card in `Ready`; closing that pull request without merging leaves the card unchanged.
+- [ ] Applying `taken` to the `Ready` issue moves its card to `In progress`.
+
+### 7.4 Pull request lifecycle checks
+
+- [ ] Opening a linked draft pull request after the ticket is taken leaves its card in `In progress`.
+- [ ] Applying the `taken` label to the pull request itself leaves the issue card in `In progress`.
+- [ ] Marking the pull request ready for review moves its card to `In review`.
+- [ ] Converting the pull request back to draft moves its card to `In progress`.
+- [ ] Marking it ready again moves its card to `In review`.
+- [ ] Closing it without merging leaves the issue's current status unchanged.
+- [ ] Driver authorization is recorded, every configured required check passes, and squash-merging into the configured integration branch closes the linked issue and moves its card to `Done`.
+- [ ] The merged head branch is deleted automatically.
+
+### 7.5 Closure, reopen, and evidence checks
+
+- [ ] Manually closing a test issue moves its card to `Done`.
+- [ ] Reopening an untaken issue moves its card to `Backlog`; reopening an issue that still has `taken` moves its card to `In progress`.
+- [ ] Every check above has evidence for the issue, pull request, Project card, relevant workflow run, driver authorization, required checks, and branch deletion where applicable.
+- [ ] Each workflow run's event, workflow file from the default branch, permissions, result, and relevant log output were inspected.
+- [ ] No credential value was printed, copied into a file, or included in evidence.
+
+### 7.6 Timed onboarding evaluation
+
+For a fresh-agent evaluation, prepare only the target-specific input values and access prerequisites before timing. Do not preconfigure the target repository or Project. Start the clock immediately before the agent's first guide step. Include Project configuration, variables, secret setup, workflow installation and merge, the full lifecycle above, evidence capture, and cleanup. Stop the clock only after cleanup is verified. Do not pause timing for a failed run, owner-only input, diagnosis, or coaching. A valid pass must finish in under 10 minutes with no coaching; if a check is missed or the timing target is exceeded, improve the guide or package and repeat from a clean fixture.
+
+Record issue, pull request, Project item, workflow run, and branch-deletion evidence. A missing Project or Status field, missing issue card, missing secret, insufficient token permission, blocked event policy, missing closing keyword on a ticket PR, or ticket PR targeting another branch must fail visibly or be called out as an incomplete setup. A PR targeting a non-integration branch without a ticket link is a release/promotion PR and is skipped by ticket-board automation. Do not log or publish secret values. A file-copy check alone does not prove adoption.
