@@ -13,7 +13,7 @@ Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: added the Item reo
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: made new issues start in Backlog even if they arrive with a pre-applied taken label.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make merged ticket PRs close linked issues regardless of default-branch settings and keep checklist numbering in headings only.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document the bootstrap issue required to link the onboarding pull request.
-Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document exact repository setting paths for squash-only merges, read-only Actions permissions, and branch deletion; explain immutable ticket numbering.
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document exact repository setting paths and immutable ticket numbering, and guard against issue workflows changing pull requests.
 
 ## 1. Adoption rule
 
@@ -58,7 +58,7 @@ The package tracks every issue opened in the repository. New issues are numbered
 
 A ticket pull request must target the configured `WORKBENCH_INTEGRATION_BRANCH` and include a GitHub closing keyword for its linked issue, as shown in the pull request template. A draft keeps its issue in `In progress`; marking the pull request ready moves the issue to `In review`; converting it back to draft moves the issue to `In progress`. These pull request transitions apply only after the issue is already `In progress` or `In review`. If a pull request is linked while the issue is still in `Backlog`, `Ready`, or has no Status, the workflow fails visibly and leaves the Project unchanged; the reviewer must move the issue to `Ready`, then a contributor must take it before pull request status can change. A ticket pull request without a closing keyword also fails visibly and leaves the Project unchanged. Pull requests targeting other branches, such as a release or promotion branch, are outside the ticket lifecycle and do not change ticket cards. Closing a ticket pull request without merging leaves the issue's current status unchanged. After a ticket pull request is merged into the configured integration branch, `board-status.yml` closes each linked issue that is still open; GitHub may already have closed it when the integration branch is the default branch. The issue-close workflow then moves the card to `Done`. Manually closing an issue also moves it to `Done`. Reopening an issue moves it to `In progress` if it still has the `taken` label, otherwise to `Backlog`.
 
-The pull request workflow never checks out or runs pull request code. A closed issue is terminal for pull request status events, so an open or draft pull request cannot move its card out of `Done`.
+GitHub `issues` events can include pull request payloads ([event reference](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues)), so issue workflows ignore events where `issue.pull_request` is present. Pull requests are never numbered or treated as tickets. A closing keyword that resolves to a pull request fails visibly instead of closing that pull request. The pull request workflow never checks out or runs pull request code. A closed issue is terminal for pull request status events, so an open or draft pull request cannot move its card out of `Done`.
 
 
 ### 3.1 Event triggers and transition owners
@@ -130,7 +130,7 @@ Merge the complete setup through the required pull request process before smoke 
 
 - Opening an issue adds its canonical ticket prefix and creates a `Backlog` card.
 - Attempting to add `taken` while a ticket is in `Backlog` fails and removes the label. The reviewer moves the clear ticket to `Ready`. Opening a linked draft PR before the ticket is taken fails visibly and leaves it in `Ready`; close that PR without merging. Applying `taken` then moves the card to `In progress`.
-- Opening a linked draft pull request leaves the card `In progress`.
+- Opening a linked draft pull request leaves the card `In progress`. Adding the `taken` label to that pull request leaves the ticket card unchanged.
 - Marking the pull request ready moves the card to `In review`.
 - Converting it to draft returns the card to `In progress`.
 - Squash-merging into the configured integration branch closes the linked issue and moves the card to `Done`, whether or not GitHub auto-closes linked issues on the default branch.

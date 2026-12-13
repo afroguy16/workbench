@@ -28,6 +28,10 @@ jobs:
             if (!process.env.WORKBENCH_BOARD_TOKEN) { core.setFailed('The repository secret named by WORKBENCH_BOARD_SECRET_NAME is not set.'); return; }
             const { owner, repo } = context.repo;
             const issue = context.payload.issue;
+            if (issue.pull_request) {
+              core.notice(`Pull request #${issue.number} is not a ticket issue; no Project transition was made.`);
+              return;
+            }
             const event = context.payload.action;
             if (!['opened', 'reopened', 'closed'].includes(event)) return;
 

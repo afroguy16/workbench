@@ -19,6 +19,10 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const issue = context.payload.issue;
+            if (issue.pull_request) {
+              core.notice(`Pull request #${issue.number} is not a ticket issue; its title was not changed.`);
+              return;
+            }
             if (issue.state === 'closed') return;
             const prefix = process.env.TICKET_PREFIX;
             if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix)) { core.setFailed("WORKBENCH_TICKET_PREFIX must be letters or digits, starting with a letter."); return; }

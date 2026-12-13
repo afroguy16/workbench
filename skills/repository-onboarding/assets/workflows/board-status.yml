@@ -61,6 +61,10 @@ jobs:
               }
               for (const number of numbers) {
                 const issue = await github.rest.issues.get({ owner, repo, issue_number: number });
+                if (issue.data.pull_request) {
+                  core.setFailed(`Closing reference #${number} points to a pull request, not a ticket issue.`);
+                  return;
+                }
                 if (issue.data.state === 'open') {
                   await github.rest.issues.update({
                     owner, repo, issue_number: number, state: 'closed', state_reason: 'completed'
