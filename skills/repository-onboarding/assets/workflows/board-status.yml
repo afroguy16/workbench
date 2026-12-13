@@ -50,6 +50,10 @@ jobs:
               return;
             }
             if (numbers.size === 0) {
+              if (action === 'closed' && pr.merged) {
+                core.notice(`Merged pull request #${pr.number} has no linked ticket; no Project transition was needed.`);
+                return;
+              }
               core.setFailed(`Ticket pull request #${pr.number} must include a GitHub closing keyword such as "Closes #<issue number>".`);
               return;
             }
