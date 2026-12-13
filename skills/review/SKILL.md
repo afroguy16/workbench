@@ -7,32 +7,48 @@ description: Independently review pull requests against their ticket, specificat
 
 Author: Ola (Codex Agent) · Driver: Jonathan
 
-## 1. Prepare
+## 1. Prepare the review record
 
-Read the [Workbench policy trigger table](../workbench-policies/SKILL.md) and the [pull request and review policy](../../policies/pull-requests-and-review.md). Read the ticket, specification, contributor instructions, and other policies that apply to the change.
+Read the [Workbench policy trigger table](../workbench-policies/SKILL.md), the [pull request and review policy](../../policies/pull-requests-and-review.md), the ticket, and the relevant specification and project instructions.
 
-Confirm the pull request is ready for review and identify its current head commit. Review that commit, not an earlier diff or a summary. If the author is still fixing a failure or the pull request is still a draft, record the current state and return it to the author rather than treating it as ready.
+Confirm the pull request is ready for review. Record its current base and head SHAs before inspecting changes. If the head changes during review, update the record and review the new head.
 
-## 2. Check the change
+Use this record in the PR review comment or an attached review note:
 
-Read the full diff and trace affected behavior through its callers, data boundaries, and failure paths. Compare each completion criterion with the implementation and identify behavior that is missing, inconsistent, unsafe, or outside the agreed scope.
+```markdown
+Base SHA: <base-commit>
+Head SHA: <head-commit>
 
-Read the actual CI results and relevant logs. Distinguish passed, failed, skipped, and pending checks. Confirm every required check completed successfully on the current head. A skipped or missing check is not a pass.
+| Ticket or test item | Status | Evidence |
+| --- | --- | --- |
+| <criterion ID or T item> | <Met / Not met / Unverified> | <run, code path, screenshot, or other evidence> |
 
-## 3. Verify behavior
+| Entry point | Authorization gate | Early denial or bypass path | Evidence and regression check |
+| --- | --- | --- | --- |
+| <path, when relevant> | <gate> | <path or none found> | <evidence> |
+```
 
-Go through the ticket's completion criteria one by one and record the evidence for each. For user-facing changes, run the **How to test** checklist by default and verify the actual browser flow when the required environment is available. If an environment or test cannot be used, say exactly which item remains unverified and why.
+## 2. Trace the change
 
-For user-facing tests, post a standalone signed test comment listing the exact item IDs verified. Keep that comment separate from the review verdict. Tick an item in **How to test** only after evidence covers it.
+Read the full diff and follow each changed behavior through its callers, data boundaries, and failure paths. Use the ticket and specification to identify the expected result for each criterion and T item.
 
-## 4. Report findings and verdict
+For authorization, access-control, or shared-entry-path changes, search for equivalent paths outside the changed files. Trace each entry point to its gate and denial paths. Useful search terms include route names, authorization dependencies, permission checks, denial responses, and the affected resource operation. Add every relevant path to the review record.
 
-Put findings on the pull request. Anchor code-specific findings to the relevant line, state the consequence, and mark each finding blocking or nice-to-have. Request changes when a blocking finding remains; approve when the change meets its brief and the required evidence is complete.
+## 3. Gather verification evidence
 
-Resolve or verify resolution of every review thread. Record any missing required-check configuration. Do not interpret a successful review, a positive comment, or passing checks as authorization to merge; follow the explicit driver-authorization rule in the shared policy.
+Read workflow results and relevant logs. Match each result to the recorded head SHA. Run the required acceptance steps and capture the evidence needed to complete the table.
+
+For user-facing changes, gather evidence from the pull request's **How to test** checklist and follow the review policy for test comments and checklist completion.
+
+## 4. Report and recheck
+
+Use the shared policy when recording and classifying findings. Keep the evidence table current and link every finding to the code or behavior it concerns.
+
+When a fix arrives, refresh the head SHA, review the new diff, and update the evidence table. Use the shared policy to verify the original finding, its regression check, and analogous paths before writing the final verdict.
+
+Use the shared policy for verdict, required-check, review-thread, and driver-authorization decisions. The skill supplies the record and review sequence; it does not define separate merge rules.
 
 ## 5. Related guidance
 
 - [Reviewer role](../../roles/reviewer.md)
 - [Pull requests and review](../../policies/pull-requests-and-review.md)
-- [Workbench policies](../workbench-policies/SKILL.md)

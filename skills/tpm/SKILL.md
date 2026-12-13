@@ -35,15 +35,9 @@ Look for independent, ready work that can proceed while another task is blocked,
 
 ## 4. Review and verify completion
 
-Review the current pull request head and its changes, not an earlier commit or summary. Read the ticket's completion criteria and inspect the actual CI results and relevant logs.
+Coordinate the review after the author marks the pull request ready. Use the [review skill](../review/SKILL.md) for the reviewer's evidence record and test workflow.
 
-For user-facing changes, run the pull request's **How to test** steps in the browser when the required environment is available. Cover every listed item and record what was actually tested. For backend, API, scripts, and documentation, use checks that match the changed behavior. Follow the [pull request and review policy](../../policies/pull-requests-and-review.md).
-
-Confirm that the pull request meets the review-entry requirements in the shared policy. If it is not ready for review, record who owns the next action.
-
-State clearly which acceptance criteria are verified, which are not, and what evidence supports each claim. Passing automation alone does not establish a browser acceptance result.
-
-Merge only when the required review, checks, test evidence, and driver authorization are in place. Follow the shared pull request policy rather than making a separate merge rule here.
+Track the review outcome and any remaining action in the pull request or project board. Follow the [pull request and review policy](../../policies/pull-requests-and-review.md) for acceptance evidence, required checks, verdicts, and merge authorization; do not define a separate merge rule in the TPM workflow.
 
 ## 5. Report and continue
 
