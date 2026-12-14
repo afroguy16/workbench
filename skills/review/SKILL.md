@@ -9,6 +9,7 @@ Author: Ola (Codex Agent) · Driver: Jonathan
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require direct source checks, discrepancy escalation, full PR structure checks, and route-level inventories.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require qualified C evidence, source/version fields, and examples for reviewer judgment.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require one row per affected route and reconcile inventory counts against the route registry.
 
 ## 1. Prepare the review
 
@@ -26,7 +27,7 @@ Read the full diff and trace each change through callers, data boundaries, and f
 
 For architecture-boundary changes, inspect imports and dependencies against the owning layer and exclusions named in the ticket. Inspect and run the repository's applicable automated boundary guard when present. Record the paths, result, and exact head SHA.
 
-For authorization, access-control, or shared-entry-path changes, use the framework route registry or equivalent source where available. List every affected route separately, including dependencies, handler-level checks, dual-auth paths, and early denial or bypass paths. Search analogous paths beyond the changed files. Broad endpoint categories do not replace route-level coverage. Record each path, gate, denial path, evidence, and regression check.
+For authorization, access-control, or shared-entry-path changes, derive the inventory from the framework route registry or an equivalent authoritative source, not only from changed files. Record exactly one row for every affected route, keyed by HTTP method and path. Never group routes in one row, even when they share the same gate. Each row records its source, dependencies and authorization gates, handler-level checks, dual-auth behavior, early denial or bypass paths, evidence, and regression check. Record the affected-route count from the authoritative source and reconcile it with the table row count. A missing, duplicated, or grouped route, or a count mismatch, means the inventory is incomplete and blocks approval. Search analogous paths beyond the changed files and cite the source used to establish the count.
 
 ## 3. Gather verification evidence
 
@@ -45,9 +46,12 @@ PR template compliance: <Met / Not met> — <template path, required sections/co
 | C1 (#123) | <Met / Not met / Unverified> | Source: <direct link or artifact>; Version: head:<full SHA> or baseline:<full immutable SHA> |
 | T1 | <Met / Not met / Unverified> | Source: <direct test/CI evidence>; Version: head:<full reviewed SHA> |
 
-| Entry point | Authorization gate | Early denial or bypass path | Evidence and regression check |
+Affected routes found in registry: <count> — <registry/source>
+Route inventory rows: <count> — <must match affected routes found>
+
+| HTTP method + route path | Authorization gate and handler checks | Early denial or bypass path | Evidence and regression check |
 | --- | --- | --- | --- |
-| <one route or entry point> | <gate> | <denial path or none found> | <evidence and check> |
+| <one route only> | <gate and checks> | <denial path or none found> | <evidence and check> |
 
 Review verdict: <approved / changes requested>
 
@@ -61,7 +65,7 @@ If a criterion conflicts with its source, record both values or behaviors, mark 
 
 - **Ticket conflicts with cited source:** record the criterion and source values, set the criterion to Unverified, and block approval until the ticket is corrected and the affected review is repeated.
 - **Architecture boundary:** compare actual imports and dependencies with the ticket's named owner layer and exclusions; record the paths and boundary-guard result.
-- **Authorization paths:** list each affected route separately with its gate, early denial or bypass path, evidence, and regression check. A grouped label such as “admin routes” is not a route inventory.
+- **Authorization paths:** list each affected route in its own method-and-path row, then reconcile the row count with the authoritative route registry. A grouped label such as “admin routes,” or an unexplained count mismatch, is incomplete and blocks approval.
 
 ## 5. Report and re-review
 
