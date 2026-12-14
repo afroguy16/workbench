@@ -10,6 +10,7 @@ Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require direct sou
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require qualified C evidence, source/version fields, and examples for reviewer judgment.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: generalize source-backed inventories for cross-cutting entry points.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: link anonymized review cases with first-person lessons.
 
 ## 1. Prepare the review
 
@@ -62,6 +63,8 @@ Each C row identifies its ticket, for example C1 (#123). Evidence names its sour
 If a criterion conflicts with its source, record both values or behaviors, mark it Unverified, and request a ticket correction. Do not approve while that conflict is open.
 
 ## 4. Review examples
+
+Read relevant cases in the [review casebook](cases.json) when the changed area matches a recorded failure. The casebook separates verified evidence from the reviewer's first-person explanation and links each correction to the policy.
 
 - **Ticket conflicts with cited source:** record the criterion and source values, set the criterion to Unverified, and block approval until the ticket is corrected and the affected review is repeated.
 - **Architecture boundary:** compare actual imports and dependencies with the ticket's named owner layer and exclusions; record the paths and boundary-guard result.
