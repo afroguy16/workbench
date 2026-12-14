@@ -2,29 +2,45 @@
 
 Author: Okon (Claude Agent) · Driver: Jonathan
 Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: clarified how parent tickets and planned subtasks fit the focused-work rule.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make success criteria the single source of ticket scope.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: define evidence-quality fields and complete issue-form requirements.
 
 ## 1. Purpose
 
-1.1 A ticket is the task brief. It carries everything needed to start, so no separate handover file is needed.
+### 1.1 One scope source
 
-## 2. What a brief says
+A ticket is the complete task brief. Its Success criteria state everything that must be true when the work is finished. Do not create a second scope list.
 
-2.1 Every ticket has a project prefix and a serial number, for example AB-001. The number is never reused.
+## 2. Ticket structure
 
-2.2 The author and driver lines come first (see [agent authorship](agent-authorship.md)).
+### 2.1 Author and driver
 
-2.3 Why: the reason the work exists.
+For tickets created with the Workbench issue form, complete the first Author and driver field. Agent-authored tickets use the attribution form in [agent authorship](agent-authorship.md).
 
-2.4 To do: the steps, in order.
+### 2.2 Why
 
-2.5 Done when: how anyone can tell it is finished. Each point can be answered yes or no.
+Explain why the work is needed and what problem or opportunity it addresses.
 
-2.6 Not in this ticket: what the work deliberately leaves out, with the ticket that covers it where one exists.
+### 2.3 Success criteria
 
-2.7 Needs: what must be true or finished first, where anything is.
+Use stable IDs C1, C2, and so on. Each criterion states one observable, verifiable outcome and is part of the complete scope. Do not add a separate To do list or Done when section.
 
-## 3. Keeping it true
+When a criterion gives a count or compares behavior with a baseline, name the exact immutable source revision and define what is counted. When it sets an architectural boundary, name the owning layer and the responsibilities that remain outside it. A reviewer must be able to check the criterion against its stated source without guessing.
 
-3.1 Corrections go into the ticket's main text, not into a comment. Comments are for discussion once a second person has started work.
+### 2.4 Not in this ticket
 
-3.2 Split implementation into independent tickets that each have a finishable outcome. A parent ticket may group those tickets and show their shared goal and dependencies, but it does not replace their briefs or become an active implementation ticket. Keep planned tickets in Backlog; have only ready, actively implemented work count as an open work topic.
+State exclusions that could otherwise be mistaken for required scope, and link a separate ticket where one exists. If there are no exclusions, say so.
+
+### 2.5 Needs
+
+List required work or conditions that must be complete first. If there are none, say so.
+
+## 3. Keeping the brief accurate
+
+### 3.1 Corrections
+
+Correct the ticket's main text when its scope or evidence is wrong. Do not leave a correction only in a comment.
+
+### 3.2 Splitting work
+
+Split implementation into independent tickets with finishable outcomes. A parent ticket may group them and show their shared goal and dependencies, but it does not replace their briefs or become an active implementation ticket. Keep planned work in Backlog; only ready, actively implemented work counts as an open work topic.

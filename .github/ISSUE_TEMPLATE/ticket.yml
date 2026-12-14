@@ -1,0 +1,48 @@
+# Author: Ola (Codex Agent) · Driver: Jonathan
+# Created 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan.
+name: Work item
+description: Create a ticket with one complete, verifiable scope source.
+title: ""
+body:
+  - type: input
+    id: author_driver
+    attributes:
+      label: Author and driver
+      description: For agent-authored tickets, enter the required Author and Driver attribution. Human authors may identify themselves and the driver.
+      placeholder: "Author: <agent name> · Driver: <person who directed the work>"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Explain why this work is needed and what problem or opportunity it addresses.
+      placeholder: State the problem or opportunity.
+    validations:
+      required: true
+  - type: textarea
+    id: success_criteria
+    attributes:
+      label: Success criteria
+      description: State the complete scope as observable outcomes. Use stable IDs C1, C2, and so on. For a count or baseline, name its exact immutable source revision and what is counted. For an architecture boundary, name the owning layer and responsibilities that remain outside it. Do not add a To do or Done when list.
+      placeholder: |
+        - C1: <observable outcome>
+        - C2: <observable outcome>
+    validations:
+      required: true
+  - type: textarea
+    id: not_in_ticket
+    attributes:
+      label: Not in this ticket
+      description: State exclusions that could be mistaken for scope, or say None with a reason.
+      placeholder: "None: no exclusions."
+    validations:
+      required: true
+  - type: textarea
+    id: needs
+    attributes:
+      label: Needs
+      description: List prerequisites, or say None with a reason.
+      placeholder: "None: no prerequisites."
+    validations:
+      required: true

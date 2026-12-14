@@ -1,13 +1,13 @@
 # Pull requests and review
 
 Author: Okon (Claude Agent) · Driver: Jonathan
-Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 3.2 requiring all review threads to be resolved before merge.
-Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: added rule 1.5 requiring a How to test checklist on user-facing pull requests.
+Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: require review threads to be resolved before merge.
+Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: require a How to test checklist on user-facing pull requests.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require completed pull requests to move to ready and notify the reviewer.
-Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarify explicit user merge approval and required-check gates.
-Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make the driver the explicit merge authorizer.
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarify explicit driver merge authorization and required-check gates.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require an evidence table, authorization-path inventory, and regression retest.
-Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: define separate PR description and review evidence checks, and clarify readiness.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align ticket Success criteria, PR test procedures, evidence, and discrepancy handling.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the complete PR template and source-version evidence from linked ticket criteria.
 
 ## 1. Pull requests
 
@@ -19,63 +19,69 @@ Stage specific files, never everything at once. Keep credentials, local environm
 
 ### 1.2 Pull request description
 
-The description names the ticket, says the problem and result, names the spec that changed, and carries the author and driver lines. Complete every section of the template or mark it none.
+Use every required section in the repository's PR template. Keep the ticket's Success criteria as the sole source of scope: link the ticket and describe the problem and result, but do not copy the criteria into a second checklist. State the changed specification or why none changed. Record checks run and not run, with results and reasons. Keep every section present; when one does not apply, state that explicitly with a reason.
 
-The author lists checks that ran and checks that did not run. A skipped check counts as not run.
-
-For an interface or user-facing change, the description includes a **How to test** checklist with item IDs (`T1`, `T2`, `T3`…), preview link, and setup or role needed so a tester can verify it without guessing.
-
-Copy each ticket's **Done when** point into **Acceptance criteria** exactly, including its ticket number, and give it an ID (`C1`, `C2`, `C3`…). List each user-facing test step as a checkbox with a stable `T` ID, environment, and required setup or role. For a section that does not apply, state why.
+For user-facing work, list How to test steps with stable T IDs, environment or preview, and setup or role. Each T item names the C criteria it verifies when applicable, using the IDs from the linked ticket, for example: T1 covers C1 and C3 from #123. Do not make a T item a deliverable or use T IDs as a substitute for ticket criteria. For non-user-facing work, state: None: no user-facing behavior.
 
 ### 1.3 Ready for review
 
-Keep the pull request in draft until implementation is complete, author-run checks pass on the current head, and the **PR description gate** passes. That gate checks that the template is complete, every linked ticket's **Done when** point is copied into **Acceptance criteria** with a `C` ID, each user-facing test step has a `T` ID plus environment and setup or role, and every inapplicable section has a reason. The reviewer record and acceptance tests are completed after the PR is marked ready, so they are not prerequisites for readiness. Then mark the pull request ready for review and notify the assigned reviewer. If a failed author check can be fixed, keep working instead of requesting review. Report a genuine blocker promptly.
+Keep the PR in draft until implementation is complete, author-run checks pass on the current head, and the PR description gate passes. Then mark it ready for review and notify the assigned reviewer. The reviewer record and acceptance checks happen after readiness and are required before merge. If an author check can be fixed, keep working instead of requesting review. Report a genuine blocker promptly.
 
 ## 2. Review
 
 ### 2.1 Review record
 
-Record the exact base and head commit SHAs reviewed. Build a table with one row for every linked ticket's **Done when** criterion and every **How to test** item. Each row has its ID or criterion, a status of **Met**, **Not met**, or **Unverified**, and a link or pointer to the evidence.
+Record the exact base and head commit SHAs reviewed. Build a table with one row for every Success criterion from each linked ticket and every How to test item. Identify a ticket criterion as Cn (#issue), such as C1 (#123); identify test procedures by their T ID. Each row has a status of Met, Not met, or Unverified, and a direct evidence link or pointer.
 
-Check that the PR description follows the template and reproduces every linked ticket's **Done when** point. Missing sections or omitted, changed, or untraceable criteria are blocking findings.
+For each criterion marked Met, identify the evidence source and its version in the evidence cell: `Source: <direct link or artifact>; Version: head:<full SHA>` for current code, or `Source: <direct link or artifact>; Version: baseline:<full immutable SHA>` for a baseline. Cite the exact immutable source revision for baseline or count claims. Current-code and test evidence must name the reviewed head SHA. A PR summary or author assertion alone is not evidence.
 
-Mark a criterion **Met** only when evidence demonstrates it. A required criterion marked **Not met** or **Unverified** is blocking.
+Inspect the repository's PR template and compare every required section with the PR body. Inspect each cited source revision directly; do not rely on the PR summary as proof of a count, route set, or behavior. Mark a criterion Met only when the evidence demonstrates the literal criterion.
+
+If a criterion conflicts with its cited source or other authoritative evidence, record the exact discrepancy, mark it Unverified, and block approval. Escalate it to the driver or ticket owner. Do not silently reinterpret, replace, or correct ticket scope during review. Approval stays blocked until the ticket and evidence agree and the affected review is repeated.
 
 ### 2.2 Automation and checks
 
-Read what automation actually did, not only its colour. A step marked skipped means that check did not happen. Inspect relevant logs and confirm results belong to the exact head SHA in the review record.
+Read what automation actually did, not only its color. A skipped step means that check did not happen. Inspect relevant logs and confirm results belong to the exact head SHA in the review record.
 
-The **PR description gate** validates the PR template and confirms that every linked ticket's **Done when** point is represented. It can pass before review. The **Review evidence gate** validates that the review record matches the current base and head, every declared `C` and `T` item has a met evidence row, every user-facing test item has a standalone signed record for the current head, and review threads are resolved. It checks record structure and links; it does not judge whether evidence proves the behavior. The reviewer remains responsible for that judgment.
+The PR description gate checks the required body structure, linked ticket Success criteria, and T references. The Review evidence gate checks the current base and head, one evidence row for every qualified C item (`C1 (#123)`) and T item, source/version fields, current-head signed test comments, the review verdict, and resolved review threads. Current-code evidence must match the reviewed head; baseline evidence must name a full immutable SHA. These gates check structure and references; they do not judge whether evidence semantically proves behavior. The reviewer owns that judgment.
+
+The validator does not fall back to legacy To do or Done when sections. Before requiring the gate for a repository, update its open tickets to the Success criteria format or close tickets that are no longer active. Do not copy legacy scope into the PR to bypass a ticket that has not been migrated.
 
 ### 2.3 Acceptance testing
 
-For an interface or user-facing change, the reviewer owns seeing that testing happens and runs **How to test** by default without waiting for a separate tester. Other testers may also verify all or part of the checklist.
+For user-facing changes, the reviewer is accountable for ensuring How to test is performed by default when no tester is assigned. A separate tester may perform all or part of it. Reviewers do not rerun checks already passed in CI.
 
-Each tester posts a **standalone** signed test comment, separate from review or verdict text, listing the exact item IDs verified (for example, `Tested: T1, T2`), the tested head SHA, and the environment. Every item (`T1`…`Tn`) must be covered by at least one signed test comment for the current head and ticked (`[x]`) in **How to test** before merging.
+Each tester posts a standalone signed test comment, separate from the review or verdict, with exact T IDs, tested head SHA, and environment. Every required T item must have a signed current-head test record and be checked in How to test before merge.
 
 ### 2.4 Authorization and cross-cutting changes
 
-For changes to authorization, access control, or shared entry paths, inventory every affected entry point, authorization gate, and early denial path. Search analogous paths beyond the changed files, verify each path against the intended access rules, and record its evidence and regression check.
+For authorization, access-control, or shared-entry-path changes, identify every affected entry point, dependency or authorization gate, handler-level check, dual-auth path, and early denial or bypass path. Use the framework route registry or equivalent source when available. List paths individually; broad endpoint categories are not enough. Search analogous paths beyond the changed files, verify each against intended access rules, and record its evidence and regression check.
 
-### 2.5 Findings and re-review
+For an architectural boundary change, check actual imports and dependencies against the owning layer and exclusions named in the ticket. Inspect and run the repository's applicable automated boundary guard when present. If a stated boundary is mechanically enforceable but has no guard, record that gap and keep approval blocked until the owner decides how to verify it.
 
-Write findings on the pull request. Mark each finding blocking or nice-to-have. Anchor a code-specific finding to its line and state the regression check needed to close it.
+### 2.5 Primary reviewer and specialist review
+
+One assigned primary reviewer owns the complete review, checks every C and T item, and gives the final verdict. A second reviewer may provide a focused independent check for high-risk or specialist areas, such as authorization or architecture. This does not transfer or divide the primary reviewer's accountability.
+
+### 2.6 Findings and re-review
+
+Write findings on the PR. Mark each finding blocking or nice-to-have. Anchor code-specific findings to their locations and state the regression check needed to close them.
 
 After a fix, review the new head SHA. Recheck the finding, its regression check, and analogous paths that could have the same defect.
 
-### 2.6 Verdict
+### 2.7 Verdict
 
-Write the verdict on the pull request: **approved** or **changes requested**. Any blocking finding, or any required acceptance criterion that is **Not met** or **Unverified**, requires changes. Resolve or verify resolution of every review thread before merge.
+Write the verdict on the PR: approved or changes requested. Any blocking finding, or any required criterion or test item marked Not met or Unverified, requires changes. Resolve or verify resolution of every review thread before merge.
 
 ## 3. Merge
 
 ### 3.1 Approval and merge
 
-The owner may merge after the driver explicitly authorizes the merge in the active task conversation (for example, by saying “merge it”), no blocking findings or required acceptance gaps are open, and all review threads are resolved. A separate GitHub “Approve” review is not required unless repository branch protection requires it. Requests to review, comments that the PR looks good, or approval of the work without explicit merge authorization do not authorize a merge.
+The owner may merge after the driver explicitly authorizes it in the active task conversation, no blocking findings or required evidence gaps remain, and all review threads are resolved. A separate GitHub Approve review is not required unless repository branch protection requires it. Requests to review, comments that the PR looks good, or approval of work without explicit merge authorization do not authorize a merge.
 
 ### 3.2 Required checks
 
-Before merging, all required CI checks must have completed successfully on the current pull request head, including the **PR description gate** and **Review evidence gate**. A missing, skipped, pending, or failing required check blocks the merge. Workbench's exported default-branch ruleset requires both gates and resolved review conversations; repositories adopting Workbench must apply equivalent protections before claiming compliance. If a repository has no required checks configured, the reviewer records that and the owner may proceed only with explicit driver authorization.
+Before merge, all required CI checks must pass on the current PR head, including the PR description and Review evidence gates when configured. Missing, skipped, pending, or failing required checks block merge. The reviewer records if no checks are configured; the owner may proceed only with explicit driver authorization.
 
 ### 3.3 Merge method
 

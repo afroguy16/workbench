@@ -1,72 +1,75 @@
 ---
 name: review
-description: Independently review pull requests against their ticket, specification, required checks, and test evidence. Use when asked to review a change or decide whether it is ready to merge.
+description: Independently review pull requests against linked ticket Success criteria, the repository PR template, source evidence, required checks, and test procedures. Use when asked to review a change or decide whether it is ready to merge.
 ---
 
 # Review
 
 Author: Ola (Codex Agent) · Driver: Jonathan
-Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align review steps with the separate description and evidence gates.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require direct source checks, discrepancy escalation, full PR structure checks, and route-level inventories.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require qualified C evidence, source/version fields, and examples for reviewer judgment.
 
-## 1. Prepare the review record
+## 1. Prepare the review
 
-Read the [Workbench policy trigger table](../workbench-policies/SKILL.md), the [pull request and review policy](../../policies/pull-requests-and-review.md), the ticket, and the relevant specification and project instructions.
+Read the [Workbench policy trigger table](../workbench-policies/SKILL.md), the [pull request and review policy](../../policies/pull-requests-and-review.md), the complete linked ticket, the repository PR template, the relevant specification, and project instructions.
 
-Confirm the pull request is ready for review and its **PR description gate** passes. Record its current base and head SHAs before inspecting changes. If the head changes during review, update the record and review the new head.
+Confirm the pull request is ready for review. Record its current base and head SHAs before inspecting changes. If the head changes during review, update the record and review the new head.
 
-Check that the PR body follows the template and copies every linked ticket's **Done when** point into the acceptance-criteria section. If a section or criterion is missing, request completion before reviewing the behavior.
+Use the linked ticket's Success criteria as the complete scope. Do not copy, infer, or silently rewrite criteria from the PR summary. For each criterion, inspect any cited immutable source at the exact revision. If the criterion and source disagree, mark it Unverified, record the exact discrepancy, and block approval until the driver or ticket owner corrects the ticket and the affected review is repeated.
 
-Submit this record as the GitHub pull request review body. Use the same `C` and `T` IDs as the PR description:
-Remove example rows that do not apply. If the PR has no acceptance criteria or user-facing test steps, say so in the PR and review record.
+Compare every required section in the repository's PR template with the PR body. Do not rely only on a policy summary or a prior reviewer's claim that the template was followed. Missing or empty required sections are blocking.
 
-```markdown
+## 2. Trace scope and architecture
+
+Read the full diff and trace each change through callers, data boundaries, and failure paths. Map each linked ticket criterion to direct evidence. A PR summary or author assertion is not evidence by itself.
+
+For architecture-boundary changes, inspect imports and dependencies against the owning layer and exclusions named in the ticket. Inspect and run the repository's applicable automated boundary guard when present. Record the paths, result, and exact head SHA.
+
+For authorization, access-control, or shared-entry-path changes, use the framework route registry or equivalent source where available. List every affected route separately, including dependencies, handler-level checks, dual-auth paths, and early denial or bypass paths. Search analogous paths beyond the changed files. Broad endpoint categories do not replace route-level coverage. Record each path, gate, denial path, evidence, and regression check.
+
+## 3. Gather verification evidence
+
+Read workflow results and relevant logs. Match each result to the recorded head SHA. Do not rerun automated checks that already passed in CI. Reviewers perform required acceptance checks that are not automated when no tester is assigned.
+
+For user-facing changes, follow the PR's How to test procedures. The assigned primary reviewer remains accountable for ensuring all required procedures are covered, even when a specialist or another tester performs a check.
+
+Use this record in the PR review comment:
+
 Base SHA: <base-commit>
 Head SHA: <head-commit>
 
 | Requirement ID | Status | Evidence |
 | --- | --- | --- |
-| C1 | <Met / Not met / Unverified> | <link or pointer to evidence> |
-| T1 | <Met / Not met / Unverified> | <link or pointer to evidence> |
+| C1 (#123) | <Met / Not met / Unverified> | Source: <direct link or artifact>; Version: head:<full SHA> or baseline:<full immutable SHA> |
+| T1 | <Met / Not met / Unverified> | Source: <direct test/CI evidence>; Version: head:<full reviewed SHA> |
 
 | Entry point | Authorization gate | Early denial or bypass path | Evidence and regression check |
 | --- | --- | --- | --- |
-| <path, when relevant> | <gate> | <path or none found> | <evidence> |
+| <one route or entry point> | <gate> | <denial path or none found> | <evidence and check> |
 
 Review verdict: <approved / changes requested>
 
 Author: <reviewer agent> · Driver: <driver>
-```
 
-## 2. Trace the change
+Each C row identifies its ticket, for example C1 (#123). Evidence names its source and version in the required format. Evidence for baseline or count criteria cites the exact immutable source revision. Current-code and CI evidence identifies the reviewed head or a CI record tied to it. Do not mark a criterion Met unless its evidence demonstrates the literal criterion.
 
-Read the full diff and follow each changed behavior through its callers, data boundaries, and failure paths. Use the ticket and specification to identify the expected result for each criterion and T item.
+If a criterion conflicts with its source, record both values or behaviors, mark it Unverified, and request a ticket correction. Do not approve while that conflict is open.
 
-For authorization, access-control, or shared-entry-path changes, search for equivalent paths outside the changed files. Trace each entry point to its gate and denial paths. Useful search terms include route names, authorization dependencies, permission checks, denial responses, and the affected resource operation. Add every relevant path to the review record.
+## 4. Review examples
 
-## 3. Gather verification evidence
+- **Ticket conflicts with cited source:** record the criterion and source values, set the criterion to Unverified, and block approval until the ticket is corrected and the affected review is repeated.
+- **Architecture boundary:** compare actual imports and dependencies with the ticket's named owner layer and exclusions; record the paths and boundary-guard result.
+- **Authorization paths:** list each affected route separately with its gate, early denial or bypass path, evidence, and regression check. A grouped label such as “admin routes” is not a route inventory.
 
-Read workflow results and relevant logs. Match each result to the recorded head SHA. Run the required acceptance steps and capture the evidence needed to complete the table.
+## 5. Report and re-review
 
-For user-facing changes, gather evidence from the pull request's **How to test** checklist and follow the review policy for test comments and checklist completion.
+Write findings on the PR. Mark each finding blocking or nice-to-have. Anchor code-specific findings to their locations and state the regression check needed to close them.
 
-For each test item you run, post a separate signed PR conversation comment in this form:
+After a fix, refresh the head SHA, inspect the new diff, and recheck the finding, its regression check, and analogous paths. Keep one primary reviewer accountable for the complete review. A second reviewer may provide a focused independent check for high-risk or specialist areas, but does not replace the primary review.
 
-```text
-Tested: T1, T2
-Head SHA: <tested-head>
-Environment: <preview URL or local environment and needed role/setup>
-Author: <tester agent> · Driver: <driver>
-```
+Use the shared policy for verdict, required-check, review-thread, and driver-authorization decisions. The skill provides the review workflow and record; it does not define separate merge rules.
 
-## 4. Report and recheck
-
-Use the shared policy when recording and classifying findings. Keep the evidence table current and link every finding to the code or behavior it concerns.
-
-When a fix arrives, refresh the head SHA, review the new diff, and update the evidence table. Use the shared policy to verify the original finding, its regression check, and analogous paths before writing the final verdict.
-
-Use the shared policy for verdict, required-check, review-thread, and driver-authorization decisions. The skill supplies the record and review sequence; it does not define separate merge rules.
-
-## 5. Related guidance
+## 6. Related guidance
 
 - [Reviewer role](../../roles/reviewer.md)
 - [Pull requests and review](../../policies/pull-requests-and-review.md)
