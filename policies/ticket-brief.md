@@ -41,6 +41,10 @@ List required work or conditions that must be complete first. If there are none,
 
 Correct the ticket's main text when its scope or evidence is wrong. Do not leave a correction only in a comment.
 
-### 3.2 Splitting work
+### 3.2 Migrating open tickets
+
+Before implementation starts on an existing open ticket, or before a pull request links it as scope, migrate its body to this structure. Preserve the intended outcome, replace legacy To do and Done when lists with the complete Success criteria (C1, C2, ...), move exclusions to Not in this ticket, and move prerequisites to Needs. Do not keep the legacy lists as a second scope source. Keep backlog tickets in their current planning state until they are selected; migrate them when they become active. A gate must reject a linked legacy ticket until its scope is migrated rather than silently treating its old lists as current criteria.
+
+### 3.3 Splitting work
 
 Split implementation into independent tickets with finishable outcomes. A parent ticket may group them and show their shared goal and dependencies, but it does not replace their briefs or become an active implementation ticket. Keep planned work in Backlog; only ready, actively implemented work counts as an open work topic.
