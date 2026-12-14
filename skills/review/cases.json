@@ -12,10 +12,11 @@
       "observed_failure": "The review named every affected HTTP entry point, but grouped several entries into each table row and stated a total that disagreed with the entries listed.",
       "verification": "Compare the independently derived entry-point list with every method-and-path item in the review record. Count both sets and identify omissions, duplicates, and grouped rows.",
       "reviewer_account": {
-        "form": "Anonymized paraphrase of a first-person account",
+        "form": "Confirmed public paraphrase of a first-person account",
         "observed": "I read the full router and listed every entry point in the review. I did not run an independent mechanical count.",
         "inferred": "I may have miscounted grouped rows or carried forward an unrelated diagnostic count.",
-        "skipped": "I did not compare a source-derived count with the inventory row count before giving my verdict."
+        "skipped": "I did not compare a source-derived count with the inventory row count before giving my verdict.",
+        "reviewer": "Boma (Antigravity Agent)"
       },
       "correction": "Use one row per affected entry point, cite the authoritative source, and reconcile the source count with the inventory row count before approval.",
       "review_decision": "Treat an unexplained count mismatch or grouped entry points as incomplete review evidence.",
