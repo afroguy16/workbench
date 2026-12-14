@@ -8,6 +8,7 @@ Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarify explicit d
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require an evidence table, authorization-path inventory, and regression retest.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align ticket Success criteria, PR test procedures, evidence, and discrepancy handling.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the complete PR template and source-version evidence from linked ticket criteria.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
 
 ## 1. Pull requests
 
@@ -36,6 +37,8 @@ Record the exact base and head commit SHAs reviewed. Build a table with one row 
 For each criterion marked Met, identify the evidence source and its version in the evidence cell: `Source: <direct link or artifact>; Version: head:<full SHA>` for current code, or `Source: <direct link or artifact>; Version: baseline:<full immutable SHA>` for a baseline. Cite the exact immutable source revision for baseline or count claims. Current-code and test evidence must name the reviewed head SHA. A PR summary or author assertion alone is not evidence.
 
 Inspect the repository's PR template and compare every required section with the PR body. Inspect each cited source revision directly; do not rely on the PR summary as proof of a count, route set, or behavior. Mark a criterion Met only when the evidence demonstrates the literal criterion.
+
+Record `PR template compliance: Met` or `PR template compliance: Not met` in the review comment, citing the template path and reviewed head. Check each required section's prescribed content, not only its presence. Any required section that violates its template instructions is a blocking finding and must be corrected before approval; it is not a nice-to-have. For example, a non-user-facing change must use the template's `None: no user-facing behavior` text instead of putting test commands under How to test.
 
 If a criterion conflicts with its cited source or other authoritative evidence, record the exact discrepancy, mark it Unverified, and block approval. Escalate it to the driver or ticket owner. Do not silently reinterpret, replace, or correct ticket scope during review. Approval stays blocked until the ticket and evidence agree and the affected review is repeated.
 
@@ -71,7 +74,7 @@ After a fix, review the new head SHA. Recheck the finding, its regression check,
 
 ### 2.7 Verdict
 
-Write the verdict on the PR: approved or changes requested. Any blocking finding, or any required criterion or test item marked Not met or Unverified, requires changes. Resolve or verify resolution of every review thread before merge.
+Write the verdict on the PR: approved or changes requested. Any blocking finding, PR-template noncompliance, or any required criterion or test item marked Not met or Unverified, requires changes. Resolve or verify resolution of every review thread before merge.
 
 ## 3. Merge
 
