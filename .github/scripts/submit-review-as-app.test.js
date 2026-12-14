@@ -20,6 +20,8 @@ test('review attribution is machine-readable and requires role, agent, and drive
 
 test('review submission refuses a changed PR head before posting a review', async () => {
   const originalFetch = global.fetch;
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
   const calls = [];
   global.fetch = async (url, options) => {
     calls.push({ url, options });
@@ -29,7 +31,7 @@ test('review submission refuses a changed PR head before posting a review', asyn
   };
   try {
     await assert.rejects(submitReview({
-      appId: '123', installationId: '456', privateKey: 'key', owner: 'owner', repo: 'repo',
+      appId: '123', installationId: '456', privateKey: pem, owner: 'owner', repo: 'repo',
       number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Fix this',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     }), /Pull request head changed/);
