@@ -46,8 +46,8 @@ PR template compliance: <Met / Not met> — <template path, required sections/co
 | C1 (#123) | <Met / Not met / Unverified> | Source: <direct link or artifact>; Version: head:<full SHA> or baseline:<full immutable SHA> |
 | T1 | <Met / Not met / Unverified> | Source: <direct test/CI evidence>; Version: head:<full reviewed SHA> |
 
-Affected routes found in registry: <count> — <registry/source>
-Route inventory rows: <count> — <must match affected routes found>
+Affected routes found in registry: <count>; source: <registry/source>
+Route inventory rows: <count>; this must match the affected-route count
 
 | HTTP method + route path | Authorization gate and handler checks | Early denial or bypass path | Evidence and regression check |
 | --- | --- | --- | --- |
