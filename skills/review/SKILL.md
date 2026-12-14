@@ -10,7 +10,7 @@ Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require direct sou
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require qualified C evidence, source/version fields, and examples for reviewer judgment.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: generalize source-backed inventories for cross-cutting entry points.
-Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: link anonymized review cases with first-person lessons.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: link generic review cases with attributed first-person lessons.
 
 ## 1. Prepare the review
 
