@@ -8,6 +8,7 @@ description: Independently review pull requests against linked ticket Success cr
 Author: Ola (Codex Agent) · Driver: Jonathan
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require direct source checks, discrepancy escalation, full PR structure checks, and route-level inventories.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require qualified C evidence, source/version fields, and examples for reviewer judgment.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
 
 ## 1. Prepare the review
 
@@ -17,7 +18,7 @@ Confirm the pull request is ready for review. Record its current base and head S
 
 Use the linked ticket's Success criteria as the complete scope. Do not copy, infer, or silently rewrite criteria from the PR summary. For each criterion, inspect any cited immutable source at the exact revision. If the criterion and source disagree, mark it Unverified, record the exact discrepancy, and block approval until the driver or ticket owner corrects the ticket and the affected review is repeated.
 
-Compare every required section in the repository's PR template with the PR body. Do not rely only on a policy summary or a prior reviewer's claim that the template was followed. Missing or empty required sections are blocking.
+Compare every required section in the repository's PR template with the PR body. Check each section's prescribed content, not only its presence. Record `PR template compliance: Met` or `PR template compliance: Not met` in the review comment, citing the template path and reviewed head. A required section that violates its template instructions is a blocking finding, not a nice-to-have. For example, a non-user-facing change that lists test commands under How to test instead of the required `None: no user-facing behavior` is noncompliant and blocks approval.
 
 ## 2. Trace scope and architecture
 
@@ -37,6 +38,7 @@ Use this record in the PR review comment:
 
 Base SHA: <base-commit>
 Head SHA: <head-commit>
+PR template compliance: <Met / Not met> — <template path, required sections/content checked>
 
 | Requirement ID | Status | Evidence |
 | --- | --- | --- |
