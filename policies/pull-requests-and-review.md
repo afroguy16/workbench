@@ -9,7 +9,7 @@ Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require an evidenc
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align ticket Success criteria, PR test procedures, evidence, and discrepancy handling.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the complete PR template and source-version evidence from linked ticket criteria.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
-Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require one review row per affected route and reconcile the route inventory count.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require source-backed inventories for cross-cutting entry points.
 
 ## 1. Pull requests
 
@@ -59,9 +59,9 @@ Each tester posts a standalone signed test comment, separate from the review or 
 
 ### 2.4 Authorization and cross-cutting changes
 
-For authorization, access-control, or shared-entry-path changes, build the inventory from the framework route registry or an equivalent authoritative source, not only from changed files. For every affected registered route, record exactly one row keyed by HTTP method and path. Never combine multiple routes in one row, even when they share the same gate. Each row identifies the route source, dependencies or authorization gates, handler-level checks, dual-auth behavior, early denial or bypass paths, evidence, and regression check.
+For authorization, access-control, or other cross-cutting changes, build an inventory of affected entry points from an authoritative source, not only from changed files. Record exactly one row for each affected entry point and identify the source, dependencies or gates, handler-level checks, dual-auth behavior, early denial or bypass paths, evidence, and regression check. Do not combine distinct entry points in one row, even when they share a gate. For HTTP routes, identify each entry point by method and path.
 
-Record the number of affected routes found in the authoritative registry and reconcile it with the number of inventory rows. A missing, duplicated, or grouped route, or a mismatch between the discovered route count and row count, means the inventory is incomplete and blocks approval. Search analogous paths beyond the changed files, verify each route against the intended access rules, and cite the source used to establish the count.
+Record the number of affected entry points found in the authoritative source and reconcile it with the number of inventory rows. A missing, duplicated, or grouped entry point, or a mismatch between the discovered count and row count, means the inventory is incomplete and blocks approval. Search analogous paths beyond the changed files, verify each entry point against the intended rules, and cite the source used to establish the count.
 
 For an architectural boundary change, check actual imports and dependencies against the owning layer and exclusions named in the ticket. Inspect and run the repository's applicable automated boundary guard when present. If a stated boundary is mechanically enforceable but has no guard, record that gap and keep approval blocked until the owner decides how to verify it.
 
