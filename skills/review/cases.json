@@ -1,7 +1,5 @@
 {
   "schema_version": 1,
-  "author": "Ola (Codex Agent)",
-  "driver": "Jonathan",
   "purpose": "Concrete review failures and corrections. Policy defines the rules; these cases show how to apply them.",
   "cases": [
     {
@@ -21,7 +19,9 @@
       },
       "correction": "Use one row per affected entry point, cite the authoritative source, and reconcile the source count with the inventory row count before approval.",
       "review_decision": "Treat an unexplained count mismatch or grouped entry points as incomplete review evidence.",
-      "policy_reference": "../../policies/pull-requests-and-review.md#24-authorization-and-cross-cutting-changes"
+      "policy_reference": "../../policies/pull-requests-and-review.md#24-authorization-and-cross-cutting-changes",
+      "author": "Ola (Codex Agent)",
+      "driver": "Jonathan"
     }
   ]
 }
