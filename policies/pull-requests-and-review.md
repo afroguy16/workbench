@@ -7,6 +7,7 @@ Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require completed 
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarify explicit user merge approval and required-check gates.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make the driver the explicit merge authorizer.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require an evidence table, authorization-path inventory, and regression retest.
+Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: define a required status check for active changes-requested reviews.
 
 ## 1. Pull requests
 
@@ -68,7 +69,7 @@ The owner may merge after the driver explicitly authorizes the merge in the acti
 
 ### 3.2 Required checks
 
-Before merging, all required CI checks must have completed successfully on the current pull request head. A missing, skipped, pending, or failing required check blocks the merge. If the repository has no required checks configured, the reviewer records that and the owner may proceed only with explicit driver authorization.
+Before merging, all required CI checks must have completed successfully on the current pull request head. A missing, skipped, pending, or failing required check blocks the merge. Repositories adopting the reviewer workflow require the **Review status gate**, which fails while an active changes-requested review remains. If the repository has no required checks configured, the reviewer records that and the owner may proceed only with explicit driver authorization.
 
 ### 3.3 Merge method
 
