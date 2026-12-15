@@ -56,7 +56,9 @@ function fixture(overrides = {}) {
     state: 'COMMENTED',
     submitted_at: '2026-12-13T10:00:00Z',
     commit_id: headSha,
-    body: `Base SHA: ${baseSha}
+    body: `Author: Reviewer Agent · Driver: Project Driver
+
+Base SHA: ${baseSha}
 Head SHA: ${headSha}
 
 | Requirement ID | Status | Evidence |
@@ -66,9 +68,7 @@ Head SHA: ${headSha}
 | T1 | Met | ${sourceVersion()} |
 | T2 | Met | ${sourceVersion()} |
 
-Review verdict: approved
-
-Author: Reviewer Agent · Driver: Project Driver`,
+Review verdict: approved`,
   };
   const comments = ['T1', 'T2'].map(id => ({
     body: `Tested: ${id}\nHead SHA: ${headSha}\nEnvironment: local Node.js, reviewer role\nAuthor: Reviewer Agent · Driver: Project Driver`,
@@ -190,4 +190,11 @@ test('draft PRs do not need reviewer evidence yet', () => {
   const input = fixture({ reviews: [], comments: [] });
   input.pullRequest.draft = true;
   assert.deepEqual(validateEvidenceGate(input), []);
+});
+
+test('evidence gate requires review attribution before the SHA fields', () => {
+  const input = fixture();
+  const signature = 'Author: Reviewer Agent · Driver: Project Driver';
+  input.reviews[0].body = input.reviews[0].body.replace(signature + '\n\n', '') + '\n\n' + signature;
+  assert.ok(validateEvidenceGate(input).some(error => error.includes('must begin with a completed Author/Driver')));
 });
