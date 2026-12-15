@@ -1,0 +1,28 @@
+---
+name: clad
+description: Use Clad to submit an authorized native GitHub pull request review with reviewer and driver attribution. Load when publishing a review through the Workbench GitHub App.
+---
+
+# Clad
+
+Clad is the GitHub action identity for native reviews. The internal reviewer owns the verdict. Follow the [review policy](../../policies/pull-requests-and-review.md) and [review skill](../review/SKILL.md) to produce the review before publishing it.
+
+## 1. Prepare
+
+Read the [reviewer app guide](../../docs/reviewer-app.md) for installation and credential setup. Confirm the app is installed on the target repository and the review is authorized. Record the PR number and exact head SHA. Use the actual reviewer agent and driver for attribution.
+
+## 2. Submit
+
+In a trusted environment, supply the app ID, installation ID and private key through the approved secret store as `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY`. Never print or send the key to another agent.
+
+Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER`. Choose `APPROVE`, `REQUEST_CHANGES` or `COMMENT` from the review verdict. Run:
+
+```sh
+node .github/scripts/submit-review-as-app.js
+```
+
+The client requests a repository-scoped installation token and refuses a changed head. If the head changed, recheck the new head before submitting. If the trusted runtime cannot supply credentials, ask the authorized operator to publish the signed review record through Clad. Do not copy credentials into chat or a pull request.
+
+## 3. Verify
+
+Confirm the native review appears on the intended head with the correct attribution. Check the [review status gate](../../.github/workflows/review-status-gate.yml) and report its result. Merge protection depends on the repository's active ruleset.
