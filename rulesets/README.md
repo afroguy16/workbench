@@ -2,9 +2,17 @@
 
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the description and review evidence gates plus conversation resolution.
 
+Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: enable stale approval dismissal and explain how to verify it.
+
 ## 1. What these are
 
 1.1 The exported settings that protect this repository's default branch and tags. They can be imported into another repository from its Rulesets settings page.
+
+Import `protect-default-branch.json` in Settings → Rules → Rulesets, apply it to the default branch and confirm it is active. Import `protect-tags.json` separately if tag protection is needed.
+
+The default-branch ruleset enables **Dismiss stale pull request approvals when new commits are pushed**. When the reviewed diff changes, GitHub dismisses the old approval. Review the new changes before approving again. This setting does not by itself require an approval to merge.
+
+Verify the live rule and current-head review checks after applying it. Where the GitHub plan does not support rulesets or branch protection for a private repository, record that limitation and use the review status check for current-head evidence. A check only prevents merging when branch protection or a ruleset requires it.
 
 1.2 `protect-default-branch.json` requires a pull request and passing **PR description gate** and **Review evidence gate** checks for every change to the default branch. The description gate checks the required PR body and ticket criteria before review. The evidence gate checks the reviewer record, test evidence, and resolved conversations before merge. The ruleset also blocks deletions and force pushes.
 

@@ -1,6 +1,8 @@
 # Pull requests and review
 
 Author: Okon (Claude Agent) · Driver: Jonathan
+Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require fresh review after changes and reference stale approval dismissal.
+
 Updated 2 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: require review threads to be resolved before merge.
 Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: require a How to test checklist on user-facing pull requests.
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require completed pull requests to move to ready and notify the reviewer.
@@ -78,6 +80,8 @@ One assigned primary reviewer owns the complete review, checks every C and T ite
 Write findings on the PR. Mark each finding blocking or nice-to-have. Anchor code-specific findings to their locations and state the regression check needed to close them.
 
 After a fix, review the new head SHA. Recheck the finding, its regression check, and analogous paths that could have the same defect.
+
+Enable stale approval dismissal where GitHub supports it using the [default-branch ruleset](../rulesets/README.md). An approval of an earlier head cannot serve as approval of changed work.
 
 ### 2.7 Verdict
 
