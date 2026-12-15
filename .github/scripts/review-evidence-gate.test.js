@@ -166,3 +166,13 @@ test('permits a valid draft without a reviewer record', () => {
   input.pullRequest.body = input.pullRequest.body.replace('[x] T1', '[ ] T1');
   assert.deepEqual(validateEvidenceGate(input), []);
 });
+
+test('selects the new format only for the singular Ticket heading', () => {
+  const { usesSuccessCriteriaFormat } = require('./review-evidence-gate');
+  assert.equal(usesSuccessCriteriaFormat('## Ticket\nCloses #63'), true);
+  assert.equal(usesSuccessCriteriaFormat('## Ticket(s)\nCloses #67'), false);
+  assert.equal(usesSuccessCriteriaFormat('## Problem\nA ticket is missing'), false);
+});
+
+// Exercise the new format in the same trusted test job during the transition.
+require('./review-scope-gate.test.js');

@@ -311,6 +311,10 @@ async function listReviewThreads(owner, repo, number, token) {
   return unresolved;
 }
 
+function usesSuccessCriteriaFormat(body) {
+  return /^#{2,6}\s+Ticket\s*$/im.test(String(body || ''));
+}
+
 async function run() {
   const token = process.env.GITHUB_TOKEN;
   const [owner, repo] = String(process.env.GITHUB_REPOSITORY || '').split('/');
@@ -325,6 +329,10 @@ async function run() {
 
   const root = `https://api.github.com/repos/${owner}/${repo}`;
   const pullRequest = await requestJson(`${root}/pulls/${number}`, token);
+  if (usesSuccessCriteriaFormat(pullRequest.body)) {
+    await require('./review-scope-gate').run();
+    return;
+  }
   const issueNumbers = [...section(pullRequest.body, 'Ticket(s)').matchAll(/#(\d+)\b/g)].map(match => match[1]);
   const tickets = await Promise.all(issueNumbers.map(issueNumber => requestJson(`${root}/issues/${issueNumber}`, token)));
   if (process.env.GATE_MODE === 'description') {
@@ -357,6 +365,7 @@ if (require.main === module) run().catch(error => {
 });
 
 module.exports = {
+  usesSuccessCriteriaFormat,
   parseCriteria,
   parseDoneWhen,
   parseEvidenceTable,
