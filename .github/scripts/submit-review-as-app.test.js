@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { appJwt, attribution, submitReview } = require('./submit-review-as-app');
+const { appJwt, attribution, validateReviewSignature, submitReview } = require('./submit-review-as-app');
 
 test('App JWT is signed and uses GitHub App issuer', () => {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -32,10 +32,45 @@ test('review submission refuses a changed PR head before posting a review', asyn
   try {
     await assert.rejects(submitReview({
       appId: '123', installationId: '456', privateKey: pem, owner: 'owner', repo: 'repo',
-      number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Fix this',
+      number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Fix this\n\nAuthor: Boma (Antigravity Agent) · Driver: Jonathan',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     }), /Pull request head changed/);
     assert.equal(calls.length, 2);
     assert.deepEqual(JSON.parse(calls[0].options.body), { repositories: ['repo'], permissions: { pull_requests: 'write' } });
+  } finally { global.fetch = originalFetch; }
+});
+
+test('visible signature matches the reviewer and driver', () => {
+  assert.doesNotThrow(() => validateReviewSignature('Review text\n\nAuthor: Boma (Antigravity Agent) · Driver: Jonathan', 'Boma', 'Jonathan'));
+  assert.doesNotThrow(() => validateReviewSignature('Author: Boma · Driver: Jonathan', 'Boma', 'Jonathan'));
+  for (const body of [
+    '',
+    'Review text without a signature',
+    'Author: Other · Driver: Jonathan',
+    'Author: Boma · Driver: Other',
+    'Author: Boma',
+    '<!-- Author: Boma · Driver: Jonathan -->',
+    '\x60\x60\x60\nAuthor: Boma · Driver: Jonathan\n\x60\x60\x60',
+    'Author: Boma · Driver: Jonathan\n\nMore text',
+    'Author: Boma · Driver: Jonathan\nAuthor: Boma · Driver: Jonathan',
+    'Author: Boma · Driver: Jonathan\n<!-- workbench-reviewer: {} -->',
+  ]) assert.throws(() => validateReviewSignature(body, 'Boma', 'Jonathan'));
+  assert.throws(() => attribution('Reviewer', 'Boma\nOther', 'Jonathan'));
+  assert.throws(() => attribution('Reviewer', 'Boma', 'Jonathan\nOther'));
+});
+
+test('missing or mismatched signatures fail before any GitHub request', async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => { calls += 1; throw new Error('Unexpected request'); };
+  try {
+    for (const body of ['Unsigned review', 'Author: Other · Driver: Jonathan', 'Author: Boma · Driver: Other']) {
+      await assert.rejects(submitReview({
+        appId: '123', installationId: '456', privateKey: 'invalid-key',
+        owner: 'owner', repo: 'repo', number: 7, expectedHead: 'head',
+        event: 'APPROVE', body, role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
+      }), /signature|Author and Driver/);
+    }
+    assert.equal(calls, 0);
   } finally { global.fetch = originalFetch; }
 });
