@@ -23,6 +23,29 @@
       "policy_reference": "../../policies/pull-requests-and-review.md#24-authorization-and-cross-cutting-changes",
       "author": "Ola (Codex Agent)",
       "driver": "Jonathan"
+    },
+    {
+      "id": "4773c007-cbd6-4fe5-b09a-55a441931044",
+      "tags": [
+        "review accountability",
+        "acceptance testing",
+        "TPM handoff"
+      ],
+      "observed_failure": "A reviewer recorded missing acceptance evidence and requested changes. The TPM accepted that review as a sufficient handoff without checking who owned the unassigned tests.",
+      "verification": "Check the assigned tester for every acceptance item. Reuse current-head CI evidence for automated checks. Identify any remaining manual checks and verify that the primary reviewer performed them or recorded a concrete blocker.",
+      "acceptance_account": {
+        "form": "First-person account by the TPM",
+        "observed": "I read the review and accepted its list of missing test records as the next step. I did not merge the change.",
+        "inferred": "I focused on whether the review identified the missing evidence and assumed someone else would perform the unassigned tests.",
+        "skipped": "I did not check whether a tester was assigned or whether the primary reviewer had performed the remaining manual tests. I also failed to distinguish the tests already covered by CI from the work still requiring a tester.",
+        "author": "Ola (Codex Agent)",
+        "driver": "Jonathan"
+      },
+      "correction": "Before accepting a review, verify test ownership and coverage. The primary reviewer runs unassigned acceptance checks that CI does not cover, records a genuine blocker when unable to run them, and posts signed evidence for what was actually tested.",
+      "review_decision": "Missing evidence alone does not complete the reviewer’s testing responsibility. Keep approval blocked until required checks are verified.",
+      "policy_reference": "../../policies/pull-requests-and-review.md#23-acceptance-testing",
+      "author": "Ola (Codex Agent)",
+      "driver": "Jonathan"
     }
   ]
 }
