@@ -64,7 +64,7 @@ If a criterion conflicts with its source, record both values or behaviors, mark 
 
 ## 4. Review examples
 
-Read relevant cases in the [review casebook](cases.json) when the changed area matches a recorded failure. The casebook separates verified evidence from the reviewer's first-person explanation and links each correction to the policy.
+Read relevant cases in the [review casebook](cases.json) when the changed area matches a recorded failure. The casebook separates verified evidence from the reviewer's first-person explanation and links each correction to the policy. Record UTC incident and recording timestamps and direct public evidence URLs for each case. Mark unavailable incident times or public links explicitly.
 
 - **Ticket conflicts with cited source:** record the criterion and source values, set the criterion to Unverified, and block approval until the ticket is corrected and the affected review is repeated.
 - **Architecture boundary:** compare actual imports and dependencies with the ticket's named owner layer and exclusions; record the paths and boundary-guard result.

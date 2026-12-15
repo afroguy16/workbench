@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "purpose": "Concrete review failures and corrections. Policy defines the rules; these cases show how to apply them.",
   "cases": [
     {
@@ -22,7 +22,19 @@
       "review_decision": "Treat an unexplained count mismatch or grouped entry points as incomplete review evidence.",
       "policy_reference": "../../policies/pull-requests-and-review.md#24-authorization-and-cross-cutting-changes",
       "author": "Ola (Codex Agent)",
-      "driver": "Jonathan"
+      "driver": "Jonathan",
+      "trace": {
+        "occurred_at": null,
+        "recorded_at": "2026-12-14T21:09:20Z",
+        "limitation": "The original incident was anonymized. Its occurrence time and public incident URL are unavailable.",
+        "references": [
+          {
+            "kind": "case_record",
+            "timestamp": "2026-12-14T21:09:20Z",
+            "url": "https://github.com/afroguy16/workbench/commit/4036ba8206fb7be73c598e914b62c204a1f00a26"
+          }
+        ]
+      }
     },
     {
       "id": "4773c007-cbd6-4fe5-b09a-55a441931044",
@@ -53,7 +65,39 @@
         "skipped": "I flagged the missing test records instead of posting signed evidence for the CI-covered test. I could not run the live disposable-repository tests because I lacked installation and target-repository access.",
         "reviewer": "Boma (Antigravity Agent)",
         "driver": "Jonathan"
+      },
+      "trace": {
+        "occurred_at": "2026-12-15T10:34:16Z",
+        "recorded_at": "2026-12-15T10:42:41Z",
+        "references": [
+          {
+            "kind": "review",
+            "timestamp": "2026-12-15T10:34:16Z",
+            "url": "https://github.com/afroguy16/workbench/pull/66#pullrequestreview-6349141320"
+          },
+          {
+            "kind": "ci",
+            "timestamp": "2026-12-15T10:31:19Z",
+            "url": "https://github.com/afroguy16/workbench/actions/runs/49519400171"
+          },
+          {
+            "kind": "ci",
+            "timestamp": "2026-12-15T10:31:19Z",
+            "url": "https://github.com/afroguy16/workbench/actions/runs/49519400148"
+          },
+          {
+            "kind": "case_record",
+            "timestamp": "2026-12-15T10:42:41Z",
+            "url": "https://github.com/afroguy16/workbench/commit/65176c334b842f94097a66b00259faa1a130372c"
+          },
+          {
+            "kind": "reviewer_account",
+            "timestamp": "2026-12-15T10:49:28Z",
+            "url": "https://github.com/afroguy16/workbench/commit/5285c00a8557d28c9f95db7c2687846f86cb4ac7"
+          }
+        ]
       }
     }
-  ]
+  ],
+  "traceability": "Use UTC ISO 8601 timestamps. Link public incident evidence directly. When the incident time or public source is unavailable, record null and explain the limitation."
 }
