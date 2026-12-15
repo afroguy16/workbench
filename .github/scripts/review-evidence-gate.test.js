@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateDescriptionGate, validateEvidenceGate } = require('./review-evidence-gate');
+const { linkedIssueNumbers, validateDescriptionGate, validateEvidenceGate } = require('./review-evidence-gate');
 
 const baseSha = 'a'.repeat(40);
 const headSha = 'b'.repeat(40);
@@ -56,9 +56,7 @@ function fixture(overrides = {}) {
     state: 'COMMENTED',
     submitted_at: '2026-12-13T10:00:00Z',
     commit_id: headSha,
-    body: `Author: Reviewer Agent · Driver: Project Driver
-
-Base SHA: ${baseSha}
+    body: `Base SHA: ${baseSha}
 Head SHA: ${headSha}
 
 | Requirement ID | Status | Evidence |
@@ -68,7 +66,9 @@ Head SHA: ${headSha}
 | T1 | Met | ${sourceVersion()} |
 | T2 | Met | ${sourceVersion()} |
 
-Review verdict: approved`,
+Review verdict: approved
+
+Author: Reviewer Agent · Driver: Project Driver`,
   };
   const comments = ['T1', 'T2'].map(id => ({
     body: `Tested: ${id}\nHead SHA: ${headSha}\nEnvironment: local Node.js, reviewer role\nAuthor: Reviewer Agent · Driver: Project Driver`,
@@ -190,6 +190,11 @@ test('draft PRs do not need reviewer evidence yet', () => {
   const input = fixture({ reviews: [], comments: [] });
   input.pullRequest.draft = true;
   assert.deepEqual(validateEvidenceGate(input), []);
+});
+
+test('runtime loads linked tickets from the current Ticket heading', () => {
+  assert.deepEqual(linkedIssueNumbers(pullRequest.body), ['123']);
+  assert.deepEqual(linkedIssueNumbers('## Ticket\nCloses #12 and #34, #12\n\n## Problem\nSee #56'), ['12', '34']);
 });
 
 test('evidence gate requires review attribution before the SHA fields', () => {
