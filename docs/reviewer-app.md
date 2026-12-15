@@ -33,3 +33,10 @@ Open a disposable test pull request and verify these states:
 - Another reviewer approves, or approval targets an older head: check remains failed.
 
 Confirm the merge box blocks the red required check. If repository settings or plan do not enforce it, record the observed limitation. Do not claim merge protection based on the red check alone.
+
+
+## 5. Submit a review
+
+Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. Supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` from the approved secret store. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. Run the script with Node. The client obtains a short-lived installation token limited to pull request write access, checks the current head, and submits the native review with structured attribution.
+
+Keep the app private key in the trusted review tool's secret store. Do not copy it into untrusted pull request workflows. Register and install the app before using the client. Verify the app's permissions and installation in GitHub settings.
