@@ -74,3 +74,30 @@ test('missing or mismatched signatures fail before any GitHub request', async ()
     assert.equal(calls, 0);
   } finally { global.fetch = originalFetch; }
 });
+
+test('submits the visible signature with matching machine-readable attribution', async () => {
+  const originalFetch = global.fetch;
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith('/access_tokens')) return { ok: true, json: async () => ({ token: 'installation-token' }) };
+    if (url.endsWith('/pulls/7')) return { ok: true, json: async () => ({ head: { sha: 'head' } }) };
+    if (url.endsWith('/pulls/7/reviews')) return { ok: true, json: async () => ({ state: 'APPROVED' }) };
+    throw new Error('Unexpected request');
+  };
+  try {
+    const result = await submitReview({
+      appId: '123', installationId: '456', privateKey,
+      owner: 'owner', repo: 'repo', number: 7, expectedHead: 'head', event: 'APPROVE',
+      body: 'Review complete.\n\nAuthor: Boma (Antigravity Agent) · Driver: Jonathan',
+      role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
+    });
+    assert.equal(result.state, 'APPROVED');
+    assert.equal(calls.length, 3);
+    const payload = JSON.parse(calls[2].options.body);
+    assert.equal(payload.commit_id, 'head');
+    assert.match(payload.body, /Author: Boma \(Antigravity Agent\) · Driver: Jonathan/);
+    assert.ok(payload.body.endsWith(attribution('Reviewer', 'Boma', 'Jonathan')));
+  } finally { global.fetch = originalFetch; }
+});
