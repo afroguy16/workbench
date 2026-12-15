@@ -8,7 +8,7 @@ Workbench's reviewer app supplies a visible GitHub action identity for native pu
 
 ## 2. App permissions and installation
 
-Create one GitHub App owned by the Workbench maintainers. Install that same app on each adopting account and select only repositories that use it.
+Install **Clad by Workbench**, the shared reviewer GitHub App, on the adopting account. Select only repositories that use the Workbench review standard. Verify the installation lists metadata read and pull requests read and write, with no contents write or administration permission.
 
 Grant only the repository permissions needed to read pull requests and write pull request reviews. Subscribe to pull request events only if a hosted receiver needs them. Do not grant contents write, checks write, or administration permissions. Do not give the app branch, commit, or merge operations.
 
@@ -32,11 +32,13 @@ Open a disposable test pull request and verify these states:
 - Same reviewer approves the current head: check passes if no other request remains.
 - Another reviewer approves, or approval targets an older head: check remains failed.
 
-Confirm the merge box blocks the red required check. If repository settings or plan do not enforce it, record the observed limitation. Do not claim merge protection based on the red check alone.
+Confirm the merge box blocks the red required check. GitHub may show a ruleset without enforcing it on a private repository under a free plan. If the settings page reports that limitation, record it and retain the driver's explicit merge authorization. Do not claim merge protection based on the red check alone.
+
+A live disposable private-repository test confirmed that Clad submitted a native change request, the check failed, and a later approval from Clad on the same head made the check pass. The repository reported that its plan could not enforce rulesets, so merge blocking was not verified there.
 
 
 ## 5. Submit a review
 
 Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. Supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` from the approved secret store. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. Run the script with Node. The client obtains a short-lived installation token limited to pull request write access, checks the current head, and submits the native review with structured attribution.
 
-Keep the app private key in the trusted review tool's secret store. Do not copy it into untrusted pull request workflows. Register and install the app before using the client. Verify the app's permissions and installation in GitHub settings.
+Keep the app private key in the trusted review tool's secret store. Do not copy it into untrusted pull request workflows. Install Clad on the selected repository before using the client. Verify the app's permissions and installation in GitHub settings.
