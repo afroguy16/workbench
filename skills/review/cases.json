@@ -41,11 +41,19 @@
         "author": "Ola (Codex Agent)",
         "driver": "Jonathan"
       },
-      "correction": "Before accepting a review, verify test ownership and coverage. The primary reviewer runs unassigned acceptance checks that CI does not cover, records a genuine blocker when unable to run them, and posts signed evidence for what was actually tested.",
+      "correction": "Before accepting a review, verify test ownership and coverage. Reuse current-head CI evidence and post the required signed test record. The primary reviewer runs unassigned manual checks or records the specific access blocker.",
       "review_decision": "Missing evidence alone does not complete the reviewer’s testing responsibility. Keep approval blocked until required checks are verified.",
       "policy_reference": "../../policies/pull-requests-and-review.md#23-acceptance-testing",
       "author": "Ola (Codex Agent)",
-      "driver": "Jonathan"
+      "driver": "Jonathan",
+      "reviewer_account": {
+        "form": "First-person account supplied by the reviewer",
+        "observed": "I inspected the PR, its diff and the current-head CI conclusions. The automated client test had passed in CI.",
+        "inferred": "I carried forward failure reasons from earlier logs and relied on historical disposable-repository evidence without checking the current logs or that repository again.",
+        "skipped": "I flagged the missing test records instead of posting signed evidence for the CI-covered test. I could not run the live disposable-repository tests because I lacked installation and target-repository access.",
+        "reviewer": "Boma (Antigravity Agent)",
+        "driver": "Jonathan"
+      }
     }
   ]
 }
