@@ -1,0 +1,44 @@
+name: Refresh review gates
+
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-review-gates-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.event_name == 'pull_request_review' || github.event.issue.pull_request != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      # The base repository owns this code. Never check out the PR head here.
+      - name: Identify trusted base
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          sha=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .base.sha)
+          test -n "$sha" && test "$sha" != null
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.base.outputs.sha }}
+          persist-credentials: false
+      - name: Refresh original current-head gate runs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/refresh-review-gates.js

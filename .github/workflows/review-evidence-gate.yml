@@ -3,10 +3,6 @@ name: Review evidence gate
 on:
   pull_request:
     types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
-  pull_request_review:
-    types: [submitted, edited, dismissed]
-  issue_comment:
-    types: [created, edited, deleted]
 
 permissions:
   contents: read
@@ -16,7 +12,6 @@ permissions:
 jobs:
   description:
     name: PR description gate
-    if: github.event_name != 'issue_comment' || github.event.issue.pull_request != null
     runs-on: ubuntu-latest
     steps:
       # Use trusted code from the base branch. Never check out or execute PR code.
@@ -38,7 +33,6 @@ jobs:
 
   evidence:
     name: Review evidence gate
-    if: github.event_name != 'issue_comment' || github.event.issue.pull_request != null
     runs-on: ubuntu-latest
     steps:
       # Use trusted code from the base branch. Never check out or execute PR code.
