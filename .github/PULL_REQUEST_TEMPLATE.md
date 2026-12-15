@@ -1,8 +1,9 @@
 <!-- Author: Ola (Codex Agent) · Driver: Jonathan -->
+<!-- Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align required PR sections with ticket criteria and T procedures. -->
 
-## Ticket(s)
+## Ticket
 
-<!-- Use `Closes #123` for every ticket this PR completes. If this change has no ticket, explain why. -->
+<!-- Link each ticket this PR completes, for example: Closes #123. If no ticket applies, state why. -->
 
 ## Problem
 
@@ -10,27 +11,25 @@
 
 ## Result
 
-<!-- Describe the result after this change. -->
+<!-- Describe the result after this change. Do not copy ticket Success criteria into the PR. -->
 
-## Acceptance criteria
+## Spec
 
-<!-- Copy every linked ticket's Done when point here. Give each point a stable C ID and include its ticket number, for example `- C1 (#123): ...`. If there are no ticket criteria, explain why. -->
+<!-- Link the changed specification, or state why none changed. -->
 
-## Spec changed
+## Verification
 
-<!-- Link changed specifications, or say why none changed. -->
+### Checks run
 
-## Checks run
+<!-- List checks and results, or state None with a reason. -->
 
-<!-- List checks and their results, or state why none apply. -->
+### Checks not run
 
-## Checks not run
-
-<!-- List checks not run and why, or say `None`. -->
+<!-- List checks not run and reasons, or state None with a reason. -->
 
 ## How to test
 
-<!-- For each user-facing acceptance step, add one unchecked item with a stable ID, environment/preview, and role or setup: `- [ ] T1: ...; Environment: <preview URL or local environment>; Setup/role: <needed setup or role>`. If not user-facing, say why. -->
+<!-- For user-facing changes, list unchecked T procedures with environment/setup and C references where applicable. Otherwise write: None: no user-facing behavior. -->
 
 ## Author and driver
 
