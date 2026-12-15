@@ -32,7 +32,7 @@ test('review submission refuses a changed PR head before posting a review', asyn
   try {
     await assert.rejects(submitReview({
       appId: '123', installationId: '456', privateKey: pem, owner: 'owner', repo: 'repo',
-      number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Fix this\n\nAuthor: Boma (Antigravity Agent) · Driver: Jonathan',
+      number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nFix this',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     }), /Pull request head changed/);
     assert.equal(calls.length, 2);
@@ -41,7 +41,7 @@ test('review submission refuses a changed PR head before posting a review', asyn
 });
 
 test('visible signature matches the reviewer and driver', () => {
-  assert.doesNotThrow(() => validateReviewSignature('Review text\n\nAuthor: Boma (Antigravity Agent) · Driver: Jonathan', 'Boma', 'Jonathan'));
+  assert.doesNotThrow(() => validateReviewSignature('Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview text', 'Boma', 'Jonathan'));
   assert.doesNotThrow(() => validateReviewSignature('Author: Boma · Driver: Jonathan', 'Boma', 'Jonathan'));
   for (const body of [
     '',
@@ -51,7 +51,8 @@ test('visible signature matches the reviewer and driver', () => {
     'Author: Boma',
     '<!-- Author: Boma · Driver: Jonathan -->',
     '\x60\x60\x60\nAuthor: Boma · Driver: Jonathan\n\x60\x60\x60',
-    'Author: Boma · Driver: Jonathan\n\nMore text',
+    'More text\n\nAuthor: Boma · Driver: Jonathan',
+    '\x60\x60\x60\nexample\n\x60\x60\x60\nAuthor: Boma · Driver: Jonathan',
     'Author: Boma · Driver: Jonathan\nAuthor: Boma · Driver: Jonathan',
     'Author: Boma · Driver: Jonathan\n<!-- workbench-reviewer: {} -->',
   ]) assert.throws(() => validateReviewSignature(body, 'Boma', 'Jonathan'));
@@ -90,14 +91,14 @@ test('submits the visible signature with matching machine-readable attribution',
     const result = await submitReview({
       appId: '123', installationId: '456', privateKey,
       owner: 'owner', repo: 'repo', number: 7, expectedHead: 'head', event: 'APPROVE',
-      body: 'Review complete.\n\nAuthor: Boma (Antigravity Agent) · Driver: Jonathan',
+      body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview complete.',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     });
     assert.equal(result.state, 'APPROVED');
     assert.equal(calls.length, 3);
     const payload = JSON.parse(calls[2].options.body);
     assert.equal(payload.commit_id, 'head');
-    assert.match(payload.body, /Author: Boma \(Antigravity Agent\) · Driver: Jonathan/);
+    assert.ok(payload.body.startsWith('Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview complete.'));
     assert.ok(payload.body.endsWith(attribution('Reviewer', 'Boma', 'Jonathan')));
   } finally { global.fetch = originalFetch; }
 });

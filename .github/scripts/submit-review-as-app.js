@@ -36,8 +36,8 @@ function validateReviewSignature(body, agent, driver) {
   }
   const signatureLines = lines.filter(line => /^Author:/.test(line));
   const signature = signatureLines[0]?.match(/^Author: (.+?) · Driver: (.+)$/);
-  if (signatureLines.length !== 1 || !signature || lines.filter(line => line.trim()).at(-1) !== signatureLines[0]) {
-    throw new Error('Review body requires one visible final Author and Driver signature.');
+  if (signatureLines.length !== 1 || !signature || visible.trimStart().split(/\r?\n/)[0] !== signatureLines[0]) {
+    throw new Error('Review body requires one visible opening Author and Driver signature.');
   }
   const [, author, signedDriver] = signature;
   const suffix = author.startsWith(agent) ? author.slice(agent.length) : null;
