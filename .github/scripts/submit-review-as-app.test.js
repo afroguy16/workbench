@@ -142,3 +142,42 @@ test('inline comments require a valid location and matching authorship before Gi
     assert.equal(calls, 0);
   } finally { global.fetch = originalFetch; }
 });
+
+test('repository-scoped installation token can publish without the app key', async () => {
+  const originalFetch = global.fetch;
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push(url);
+    if (url.includes('/installation/repositories')) return { ok: true, json: async () => ({ total_count: 1, repositories: [{ full_name: 'owner/repo' }] }) };
+    if (url.endsWith('/pulls/7')) return { ok: true, json: async () => ({ head: { sha: 'head' } }) };
+    if (url.endsWith('/pulls/7/reviews')) return { ok: true, json: async () => ({ state: 'APPROVED' }) };
+    throw new Error('Unexpected request');
+  };
+  try {
+    const result = await submitReview({
+      installationToken: 'scoped-token', owner: 'owner', repo: 'repo', number: 7, expectedHead: 'head',
+      event: 'APPROVE', body: 'Author: Boma · Driver: Jonathan\n\nReview verdict: approved',
+      role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
+    });
+    assert.equal(result.state, 'APPROVED');
+    assert.equal(calls.length, 3);
+    assert.ok(calls[0].includes('/installation/repositories'));
+  } finally { global.fetch = originalFetch; }
+});
+
+test('rejects a token with access to another repository before submitting', async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls++;
+    return { ok: true, json: async () => ({ total_count: 2, repositories: [{ full_name: 'owner/repo' }] }) };
+  };
+  try {
+    await assert.rejects(submitReview({
+      installationToken: 'broad-token', owner: 'owner', repo: 'repo', number: 7, expectedHead: 'head',
+      event: 'APPROVE', body: 'Author: Boma · Driver: Jonathan\n\nReview verdict: approved',
+      role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
+    }), /scoped to the target repository/);
+    assert.equal(calls, 1);
+  } finally { global.fetch = originalFetch; }
+});

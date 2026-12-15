@@ -75,7 +75,7 @@ async function request(url, token, options = {}) {
   return data;
 }
 
-async function submitReview({ appId, installationId, privateKey, owner, repo, number, expectedHead, event, body, role, agent, driver, comments = [] }) {
+async function submitReview({ appId, installationId, privateKey, owner, repo, number, expectedHead, event, body, role, agent, driver, comments = [], installationToken }) {
   if (!['APPROVE', 'REQUEST_CHANGES', 'COMMENT'].includes(event)) throw new Error('Review event must be APPROVE, REQUEST_CHANGES, or COMMENT.');
   const metadata = attribution(role, agent, driver);
   validateReviewSignature(body, agent, driver);
@@ -86,9 +86,17 @@ async function submitReview({ appId, installationId, privateKey, owner, repo, nu
       (event === 'COMMENT' && verdicts.length)) {
     throw new Error('Review verdict must match the native GitHub review event.');
   }
-  const jwt = appJwt(appId, privateKey);
-  const installation = await request(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ repositories: [repo], permissions: { pull_requests: 'write' } }) });
-  const token = installation.token;
+  let token = installationToken;
+  if (token) {
+    const access = await request('https://api.github.com/installation/repositories?per_page=100', token);
+    if (access.total_count !== 1 || access.repositories?.[0]?.full_name?.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) {
+      throw new Error('Installation token must be scoped to the target repository only.');
+    }
+  } else {
+    const jwt = appJwt(appId, privateKey);
+    const installation = await request(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ repositories: [repo], permissions: { pull_requests: 'write' } }) });
+    token = installation.token;
+  }
   const pr = await request(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, token);
   if (pr.head.sha !== expectedHead) throw new Error(`Pull request head changed: expected ${expectedHead}, found ${pr.head.sha}.`);
   return request(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}/reviews`, token, {
@@ -112,6 +120,7 @@ async function main() {
     agent: process.env.REVIEWER_AGENT,
     driver: process.env.REVIEW_DRIVER,
     comments: JSON.parse(process.env.REVIEW_COMMENTS || '[]'),
+    installationToken: process.env.REVIEWER_INSTALLATION_TOKEN,
   });
   console.log(`Review ${result.id} submitted at ${result.commit_id} as ${result.state}.`);
 }
