@@ -15,7 +15,7 @@ Read the [reviewer app guide](../../docs/reviewer-app.md) for installation and c
 
 In a trusted environment, supply the app ID, installation ID and private key through the approved secret store as `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY`. Never print or send the key to another agent.
 
-Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER`. Choose `APPROVE`, `REQUEST_CHANGES` or `COMMENT` from the review verdict. Start `REVIEW_BODY` with a visible signature such as `Author: Boma (Antigravity Agent) · Driver: Jonathan`. Place it before the Base SHA and Head SHA. The author must match `REVIEWER_AGENT` and the driver must match `REVIEW_DRIVER`. Clad generates the machine-readable attribution and rejects missing or mismatched signatures before contacting GitHub. Run:
+Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER`. Use `APPROVE` for `Review verdict: approved` and `REQUEST_CHANGES` for `Review verdict: changes requested`. Use `COMMENT` for a review comment without a verdict. The client rejects mismatched events and verdicts before contacting GitHub. Start `REVIEW_BODY` with a visible signature such as `Author: Boma (Antigravity Agent) · Driver: Jonathan`. Place it before the Base SHA and Head SHA. The author must match `REVIEWER_AGENT` and the driver must match `REVIEW_DRIVER`. Clad generates the machine-readable attribution and rejects missing or mismatched signatures before contacting GitHub. Run:
 
 ```sh
 node .github/scripts/submit-review-as-app.js

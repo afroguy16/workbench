@@ -52,8 +52,8 @@ function sourceVersion(version = `head:${headSha}`) {
 
 function fixture(overrides = {}) {
   const review = {
-    user: { login: 'reviewer' },
-    state: 'COMMENTED',
+    user: { login: 'clad-by-workbench[bot]', type: 'Bot' },
+    state: 'APPROVED',
     submitted_at: '2026-12-13T10:00:00Z',
     commit_id: headSha,
     body: `Author: Reviewer Agent · Driver: Project Driver\n\nBase SHA: ${baseSha}
@@ -68,7 +68,7 @@ Head SHA: ${headSha}
 
 Review verdict: approved
 
-Author: Reviewer Agent · Driver: Project Driver`,
+<!-- workbench-reviewer: {"role":"Reviewer","agent":"Reviewer Agent","driver":"Project Driver"} -->`,
   };
   const comments = ['T1', 'T2'].map(id => ({
     body: `Tested: ${id}\nHead SHA: ${headSha}\nEnvironment: local Node.js, reviewer role\nAuthor: Reviewer Agent · Driver: Project Driver`,
@@ -188,10 +188,19 @@ test('evidence gate blocks unresolved threads, changes requested, and unverified
   assert.ok(validateEvidenceGate(input).some(error => error.includes('C1 (#123) is not marked Met')));
 });
 
-test('review by a different signed agent identity passes when the GitHub account is shared', () => {
+test('review submitted under the driver account is rejected', () => {
   const input = fixture();
-  input.reviews[0].user.login = input.pullRequest.user.login;
-  assert.deepEqual(validateEvidenceGate(input), []);
+  input.reviews[0].user = { login: input.pullRequest.user.login, type: 'User' };
+  assert.ok(validateEvidenceGate(input).some(error => error.includes('must be submitted by Clad')));
+});
+
+test('review requires matching app attribution and native approval', () => {
+  const input = fixture();
+  input.reviews[0].body = input.reviews[0].body.replace('"agent":"Reviewer Agent"', '"agent":"Other"');
+  input.reviews[0].state = 'COMMENTED';
+  const errors = validateEvidenceGate(input);
+  assert.ok(errors.some(error => error.includes('attribution must identify')));
+  assert.ok(errors.some(error => error.includes('GitHub state APPROVED')));
 });
 
 test('draft PRs do not need reviewer evidence yet', () => {

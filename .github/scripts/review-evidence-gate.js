@@ -254,6 +254,25 @@ function validateTestComments(comments, testIds, headSha) {
   return errors;
 }
 
+function validateCladReview(review) {
+  const errors = [];
+  if (review.user?.login !== 'clad-by-workbench[bot]' || review.user?.type !== 'Bot') {
+    errors.push('Official review must be submitted by Clad by Workbench.');
+  }
+  const matches = [...String(review.body || '').matchAll(/<!--\s*workbench-reviewer:\s*(\{[^\n]*?\})\s*-->/g)];
+  let attribution;
+  try { if (matches.length === 1) attribution = JSON.parse(matches[0][1]); } catch {}
+  const signature = stripComments(review.body).split(/\r?\n/, 1)[0].match(/^Author: (.+?) · Driver: (.+)$/);
+  const authorMatches = signature && typeof attribution?.agent === 'string' &&
+    (signature[1] === attribution.agent || (signature[1].startsWith(attribution.agent + ' (') && signature[1].endsWith(')')));
+  if (!attribution || attribution.role !== 'Reviewer' || !attribution.agent || !attribution.driver ||
+      !authorMatches || signature[2] !== attribution.driver) {
+    errors.push('Clad review attribution must identify the matching reviewer, agent and driver.');
+  }
+  if (review.state !== 'APPROVED') errors.push('An approved review record must have GitHub state APPROVED from Clad.');
+  return errors;
+}
+
 function validateEvidenceGate({ pullRequest, reviews, comments, unresolvedThreads, tickets = [] }) {
   const bodyCheck = validatePullRequestBody(pullRequest.body);
   const ticketCheck = validateTicketCriteria(tickets, bodyCheck.issueNumbers);
@@ -274,6 +293,7 @@ function validateEvidenceGate({ pullRequest, reviews, comments, unresolvedThread
   if (!latestReview) {
     errors.push('A reviewer other than the PR author must submit the structured review record.');
   } else {
+    errors.push(...validateCladReview(latestReview));
     if (latestReview.state === 'DISMISSED') errors.push('The latest reviewer record was dismissed.');
     if (latestReview.state === 'CHANGES_REQUESTED') errors.push('The latest reviewer verdict requests changes.');
     if (latestReview.commit_id !== pullRequest.head.sha) errors.push('The latest review is not for the current PR head.');

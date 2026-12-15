@@ -4,7 +4,7 @@ Author: Ola (Codex Agent) · Driver: Jonathan
 
 ## 1. Purpose
 
-Workbench's reviewer app supplies a visible GitHub action identity for native pull request reviews. Each adopting repository also installs the Workbench review status workflow. The app identity is a tool, not an internal role.
+Workbench's reviewer app supplies a visible GitHub action identity for native pull request reviews. Each adopting repository also installs the Workbench review status workflow. The app identity is a tool, not an internal role. Agents decide the review verdict. Publish official review comments, approvals and change requests through Clad. Ordinary issue discussion and standalone test comments remain available to agents.
 
 ## 2. App permissions and installation
 
@@ -17,6 +17,8 @@ Store the app ID, private key, and installation configuration only in the approv
 ## 3. Review status check
 
 Install `.github/workflows/review-status-gate.yml` and `.github/scripts/review-status-gate.js` in the adopting repository. The workflow re-reads the pull request's full review history after review events and pull request updates.
+
+The **Review evidence gate** accepts an approval only from the Clad bot with matching reviewer attribution and native APPROVED state. The client requires the verdict to match the native review event.
 
 The check is named **Review status gate**. It fails while a change request is active. A later approval from the same reviewer on the current head clears that reviewer's request; dismissal also clears it. An approval from another reviewer or on an older head does not clear it.
 

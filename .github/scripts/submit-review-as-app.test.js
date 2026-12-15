@@ -32,7 +32,7 @@ test('review submission refuses a changed PR head before posting a review', asyn
   try {
     await assert.rejects(submitReview({
       appId: '123', installationId: '456', privateKey: pem, owner: 'owner', repo: 'repo',
-      number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nFix this',
+      number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nFix this\n\nReview verdict: changes requested',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     }), /Pull request head changed/);
     assert.equal(calls.length, 2);
@@ -91,7 +91,7 @@ test('submits the visible signature with matching machine-readable attribution',
     const result = await submitReview({
       appId: '123', installationId: '456', privateKey,
       owner: 'owner', repo: 'repo', number: 7, expectedHead: 'head', event: 'APPROVE',
-      body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview complete.',
+      body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview complete.\n\nReview verdict: approved',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     });
     assert.equal(result.state, 'APPROVED');
@@ -100,5 +100,21 @@ test('submits the visible signature with matching machine-readable attribution',
     assert.equal(payload.commit_id, 'head');
     assert.ok(payload.body.startsWith('Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview complete.'));
     assert.ok(payload.body.endsWith(attribution('Reviewer', 'Boma', 'Jonathan')));
+  } finally { global.fetch = originalFetch; }
+});
+
+test('verdict and native event must agree before contacting GitHub', async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => { calls++; throw new Error('Unexpected request'); };
+  try {
+    for (const [event, verdict] of [['APPROVE', 'changes requested'], ['REQUEST_CHANGES', 'approved'], ['COMMENT', 'changes requested'], ['APPROVE', '']]) {
+      await assert.rejects(submitReview({
+        appId: '123', installationId: '456', privateKey: 'invalid-key', owner: 'owner', repo: 'repo',
+        number: 7, expectedHead: 'head', event, body: 'Author: Boma · Driver: Jonathan\n\nReview verdict: ' + verdict,
+        role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
+      }), /verdict/);
+    }
+    assert.equal(calls, 0);
   } finally { global.fetch = originalFetch; }
 });

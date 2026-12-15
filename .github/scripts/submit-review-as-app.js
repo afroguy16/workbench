@@ -66,6 +66,12 @@ async function submitReview({ appId, installationId, privateKey, owner, repo, nu
   if (!['APPROVE', 'REQUEST_CHANGES', 'COMMENT'].includes(event)) throw new Error('Review event must be APPROVE, REQUEST_CHANGES, or COMMENT.');
   const metadata = attribution(role, agent, driver);
   validateReviewSignature(body, agent, driver);
+  const verdicts = [...body.matchAll(/^Review verdict:\s*(approved|changes requested)\s*$/gmi)].map(match => match[1].toLowerCase());
+  const expectedVerdict = { APPROVE: 'approved', REQUEST_CHANGES: 'changes requested' }[event];
+  if ((expectedVerdict && (verdicts.length !== 1 || verdicts[0] !== expectedVerdict)) ||
+      (event === 'COMMENT' && verdicts.length)) {
+    throw new Error('Review verdict must match the native GitHub review event.');
+  }
   const jwt = appJwt(appId, privateKey);
   const installation = await request(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ repositories: [repo], permissions: { pull_requests: 'write' } }) });
   const token = installation.token;
