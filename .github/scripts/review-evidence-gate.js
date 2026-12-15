@@ -150,6 +150,10 @@ function agentName(body) {
   return line?.match(/^Author:\s*(.+?)\s+·\s+Driver:/i)?.[1]?.trim() || null;
 }
 
+function linkedIssueNumbers(body) {
+  return [...new Set([...section(body, 'Ticket').matchAll(/#(\d+)\b/g)].map(match => match[1]))];
+}
+
 function validatePullRequestBody(body) {
   const errors = [];
   const required = ['Ticket', 'Problem', 'Result', 'Spec', 'Verification', 'How to test', 'Author and driver'];
@@ -167,7 +171,7 @@ function validatePullRequestBody(body) {
   }
 
   const ticketText = section(body, 'Ticket');
-  const issueNumbers = [...new Set([...ticketText.matchAll(/#(\d+)\b/g)].map(match => match[1]))];
+  const issueNumbers = linkedIssueNumbers(body);
   if (!issueNumbers.length && !/^None:\s*\S.+/i.test(ticketText)) {
     errors.push('Ticket must link the applicable tickets or state “None:” with a reason.');
   }
@@ -364,7 +368,7 @@ async function run() {
 
   const root = `https://api.github.com/repos/${owner}/${repo}`;
   const pullRequest = await requestJson(`${root}/pulls/${number}`, token);
-  const issueNumbers = [...section(pullRequest.body, 'Ticket(s)').matchAll(/#(\d+)\b/g)].map(match => match[1]);
+  const issueNumbers = linkedIssueNumbers(pullRequest.body);
   const tickets = await Promise.all(issueNumbers.map(issueNumber => requestJson(`${root}/issues/${issueNumber}`, token)));
   if (process.env.GATE_MODE === 'description') {
     const errors = validateDescriptionGate({ pullRequest, tickets });
@@ -396,6 +400,7 @@ if (require.main === module) run().catch(error => {
 });
 
 module.exports = {
+  linkedIssueNumbers,
   parseSuccessCriteria,
   parseEvidenceTable,
   parseTestSteps,

@@ -16,6 +16,17 @@ function activeChangeRequests(reviews, headSha) {
   });
 }
 
+function reviewStatus(reviews, headSha) {
+  const activeRequests = activeChangeRequests(reviews, headSha);
+  const cladReviews = reviews.filter(review =>
+    review.user?.login === 'clad-by-workbench[bot]' && review.user?.type === 'Bot' &&
+    review.submitted_at && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)
+  ).sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
+  const latest = cladReviews.at(-1);
+  const currentApproval = Boolean(headSha && latest?.state === 'APPROVED' && latest.commit_id === headSha);
+  return { passed: currentApproval && activeRequests.length === 0, currentApproval, activeRequests };
+}
+
 async function githubGet(url, token) {
   const response = await fetch(url, {
     headers: {
@@ -40,7 +51,7 @@ async function readAllReviews(owner, repo, number, token) {
 async function evaluate({ owner, repo, number, token }) {
   const pr = await githubGet(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, token);
   const reviews = await readAllReviews(owner, repo, number, token);
-  return { headSha: pr.head.sha, activeRequests: activeChangeRequests(reviews, pr.head.sha) };
+  return { headSha: pr.head.sha, ...reviewStatus(reviews, pr.head.sha) };
 }
 
 async function main() {
@@ -50,9 +61,9 @@ async function main() {
   const number = event.pull_request?.number || event.review?.pull_request_url?.split('/').pop() || event.number;
   if (!number) throw new Error('Could not determine pull request number.');
   const result = await evaluate({ owner, repo, number, token: process.env.GITHUB_TOKEN });
-  if (result.activeRequests.length) {
+  if (!result.passed) {
     const names = result.activeRequests.map(review => review.user.login).join(', ');
-    console.error(`Review status gate failed on ${result.headSha}: unresolved change requests from ${names}.`);
+    console.error(`Review status gate failed on ${result.headSha}: current Clad approval: ${result.currentApproval}; unresolved change requests: ${names || "none"}.`);
     process.exitCode = 1;
     return;
   }
@@ -60,4 +71,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { activeChangeRequests };
+module.exports = { activeChangeRequests, reviewStatus };

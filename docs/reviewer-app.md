@@ -14,13 +14,15 @@ Grant only the repository permissions needed to read pull requests and write pul
 
 Store the app ID, private key, and installation configuration only in the approved secret store. Never commit credentials. The review client must submit reviews on the exact head SHA and include machine-readable reviewer role, agent, and driver attribution. The review body must begin with a visible `Author: <agent> · Driver: <driver>` signature matching the supplied agent and driver. An optional parenthesized agent runtime may follow the agent name.
 
+Updated 15 Dec 2026 by Codex Agent · Driver: GB: require a Clad approval for the current head in the status check.
+
 ## 3. Review status check
 
 Install `.github/workflows/review-status-gate.yml` and `.github/scripts/review-status-gate.js` in the adopting repository. The workflow re-reads the pull request's full review history after review events and pull request updates.
 
 The **Review evidence gate** accepts an approval only from the Clad bot with matching reviewer attribution and native APPROVED state. The client requires the verdict to match the native review event.
 
-The check is named **Review status gate**. It fails while a change request is active. A later approval from the same reviewer on the current head clears that reviewer's request; dismissal also clears it. An approval from another reviewer or on an older head does not clear it.
+The check is named **Review status gate**. It requires a native Clad approval on the current head and fails while a change request is active. A push invalidates approval of the previous head. A later approval from the same reviewer on the current head clears that reviewer's request; dismissal also clears it. An approval from another reviewer or on an older head does not clear it.
 
 In repository rulesets or branch protection, require **Review status gate** as a status check. A red check is visible without that setting; requiring it is what blocks merge. Keep the driver's merge authority in place.
 
@@ -28,9 +30,9 @@ In repository rulesets or branch protection, require **Review status gate** as a
 
 Open a disposable test pull request and verify these states:
 
-- No active change request: check passes.
+- No current Clad approval: check fails, including after a new commit is pushed.
 - One active change request: check fails.
-- Dismissed request: check passes if no other request remains.
+- Dismissed request: check passes only with current Clad approval and no other request remaining.
 - Same reviewer approves the current head: check passes if no other request remains.
 - Another reviewer approves, or approval targets an older head: check remains failed.
 
