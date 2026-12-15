@@ -2,6 +2,8 @@
 
 Author: Ola (Codex Agent) · Driver: Jonathan
 
+Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document automatic refresh of original gate runs.
+
 ## 1. Purpose
 
 Workbench's reviewer app supplies a visible GitHub action identity for native pull request reviews. Each adopting repository also installs the Workbench review status workflow. The app identity is a tool, not an internal role. Agents decide the review verdict. Publish official review comments, approvals and change requests through Clad. Ordinary issue discussion and standalone test comments remain available to agents.
@@ -46,3 +48,13 @@ A live disposable private-repository test confirmed that Clad submitted a native
 Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. Supply `REVIEWER_INSTALLATION_TOKEN` from the approved secret store for a repository-scoped installation token, or supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` to mint one. The client verifies that a supplied token covers only the target repository. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. Begin the review body with the matching author and driver signature, followed by the base and head SHAs, before running the script with Node. The client rejects missing or mismatched signatures before contacting GitHub. The client uses a repository-scoped installation token with pull request write access, checks the current head, and submits the native review with structured attribution. For line findings, supply optional `REVIEW_COMMENTS` as a JSON array of `{path, line, side, body}` objects. Each body starts with the matching author and driver line. The [Clad skill](../skills/clad/SKILL.md) explains the publishing workflow.
 
 GitHub Actions secrets are available only to authorized workflow runs and cannot be read back by an agent. If the review client runs outside Actions, use an approved secret injector or have the trusted operator publish the reviewer's signed record. Keep the app private key in the trusted review tool's secret store. Do not copy it into untrusted pull request workflows. Install Clad on the selected repository before using the client. Verify the app's permissions and installation in GitHub settings.
+
+## 6. Refresh original gate runs
+
+Install `.github/workflows/refresh-review-gates.yml` and `.github/scripts/refresh-review-gates.js` alongside the two gate workflows. The gate workflows run on pull request events. Review and pull request comment changes invoke the refresh workflow, which reruns the original current-head gate runs so their existing check results update.
+
+The refresh job needs Actions write, pull requests read and contents read. It checks the current open pull request and selects only its matching pull request runs for the two named workflows. It runs code from the trusted base commit and never checks out the pull request head. The job reports an error if a matching run is unavailable or GitHub rejects the rerun. Updates are serialized per pull request.
+
+GitHub loads issue-comment workflows from the default branch. Install the workflow on the default branch and the script on each target base branch before relying on comment refresh. Repositories that restrict the Actions token or use read-only fork events must verify the refresh job's permissions.
+
+To verify, open a disposable pull request and observe the original gate failures. Submit the required Clad review and signed test evidence. Confirm the refresh job reruns the original gate run IDs with an increased attempt number and that the checks pass on the same head. Push a new commit and confirm the old approval no longer passes. Check the refresh job logs if a rerun is rejected.
