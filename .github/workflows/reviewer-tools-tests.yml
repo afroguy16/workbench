@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/scripts/review-status-gate*'
+      - '.github/scripts/review-evidence-gate*'
       - '.github/scripts/submit-review-as-app*'
       - '.github/workflows/reviewer-tools-tests.yml'
   push:
@@ -17,4 +18,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: node --test .github/scripts/review-status-gate.test.js .github/scripts/submit-review-as-app.test.js
+      - run: node --test .github/scripts/review-status-gate.test.js .github/scripts/submit-review-as-app.test.js .github/scripts/review-evidence-gate.test.js
