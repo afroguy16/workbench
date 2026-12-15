@@ -36,5 +36,6 @@ test('review submission refuses a changed PR head before posting a review', asyn
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     }), /Pull request head changed/);
     assert.equal(calls.length, 2);
+    assert.deepEqual(JSON.parse(calls[0].options.body), { repositories: ['repo'], permissions: { pull_requests: 'write' } });
   } finally { global.fetch = originalFetch; }
 });
