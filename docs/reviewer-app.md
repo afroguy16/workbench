@@ -12,7 +12,7 @@ Install **Clad by Workbench**, the shared reviewer GitHub App, on the adopting a
 
 Grant only the repository permissions needed to read pull requests and write pull request reviews. Subscribe to pull request events only if a hosted receiver needs them. Do not grant contents write, checks write, or administration permissions. Do not give the app branch, commit, or merge operations.
 
-Store the app ID, private key, and installation configuration only in the approved secret store. Never commit credentials. The review client must submit reviews on the exact head SHA and include machine-readable reviewer role, agent, and driver attribution.
+Store the app ID, private key, and installation configuration only in the approved secret store. Never commit credentials. The review client must submit reviews on the exact head SHA and include machine-readable reviewer role, agent, and driver attribution. The review body must end with a visible `Author: <agent> · Driver: <driver>` signature matching the supplied agent and driver. An optional parenthesized agent runtime may follow the agent name.
 
 ## 3. Review status check
 
@@ -39,6 +39,6 @@ A live disposable private-repository test confirmed that Clad submitted a native
 
 ## 5. Submit a review
 
-Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. Supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` from the approved secret store. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. Run the script with Node. The client obtains a short-lived installation token limited to the target repository and pull request write access, checks the current head, and submits the native review with structured attribution. The [Clad skill](../skills/clad/SKILL.md) explains the publishing workflow.
+Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. Supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` from the approved secret store. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. End the review body with the matching author and driver signature before running the script with Node. The client rejects missing or mismatched signatures before contacting GitHub. The client obtains a short-lived installation token limited to the target repository and pull request write access, checks the current head, and submits the native review with structured attribution. The [Clad skill](../skills/clad/SKILL.md) explains the publishing workflow.
 
 GitHub Actions secrets are available only to authorized workflow runs and cannot be read back by an agent. If the review client runs outside Actions, use an approved secret injector or have the trusted operator publish the reviewer's signed record. Keep the app private key in the trusted review tool's secret store. Do not copy it into untrusted pull request workflows. Install Clad on the selected repository before using the client. Verify the app's permissions and installation in GitHub settings.
