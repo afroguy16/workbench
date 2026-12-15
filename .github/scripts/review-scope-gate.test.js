@@ -52,11 +52,11 @@ function sourceVersion(version = `head:${headSha}`) {
 
 function fixture(overrides = {}) {
   const review = {
-    user: { login: 'reviewer' },
-    state: 'COMMENTED',
+    user: { login: 'clad-by-workbench[bot]', type: 'Bot' },
+    state: 'APPROVED',
     submitted_at: '2026-12-13T10:00:00Z',
     commit_id: headSha,
-    body: `Base SHA: ${baseSha}
+    body: `Author: Reviewer Agent · Driver: Project Driver\n\nBase SHA: ${baseSha}
 Head SHA: ${headSha}
 
 | Requirement ID | Status | Evidence |
@@ -68,7 +68,7 @@ Head SHA: ${headSha}
 
 Review verdict: approved
 
-Author: Reviewer Agent · Driver: Project Driver`,
+<!-- workbench-reviewer: {"role":"Reviewer","agent":"Reviewer Agent","driver":"Project Driver"} -->`,
   };
   const comments = ['T1', 'T2'].map(id => ({
     body: `Tested: ${id}\nHead SHA: ${headSha}\nEnvironment: local Node.js, reviewer role\nAuthor: Reviewer Agent · Driver: Project Driver`,
@@ -180,10 +180,10 @@ test('evidence gate blocks unresolved threads, changes requested, and unverified
   assert.ok(validateEvidenceGate(input).some(error => error.includes('C1 (#123) is not marked Met')));
 });
 
-test('review by a different signed agent identity passes when the GitHub account is shared', () => {
+test('a shared driver account cannot submit an official review', () => {
   const input = fixture();
-  input.reviews[0].user.login = input.pullRequest.user.login;
-  assert.deepEqual(validateEvidenceGate(input), []);
+  input.reviews[0].user = { login: input.pullRequest.user.login, type: 'User' };
+  assert.ok(validateEvidenceGate(input).some(error => error.includes('must be submitted by Clad')));
 });
 
 test('draft PRs do not need reviewer evidence yet', () => {
@@ -195,4 +195,10 @@ test('draft PRs do not need reviewer evidence yet', () => {
 test('runtime loads linked tickets from the current Ticket heading', () => {
   assert.deepEqual(linkedIssueNumbers(pullRequest.body), ['123']);
   assert.deepEqual(linkedIssueNumbers('## Ticket\nCloses #12 and #34, #12\n\n## Problem\nSee #56'), ['12', '34']);
+});
+
+test('Clad approval on an earlier head cannot satisfy the evidence gate', () => {
+  const input = fixture();
+  input.reviews[0].commit_id = 'previous-head';
+  assert.ok(validateEvidenceGate(input).some(error => error.includes('not for the current PR head')));
 });

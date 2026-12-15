@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { validateCladReview } = require('./clad-review');
 
 const PLACEHOLDER = /(?:<[^>]*>|\b(?:TODO|TBD|FILL\s+ME\s+IN)\b|\[insert[^\]]*\])/i;
 
@@ -191,7 +192,7 @@ function parseReviewRecord(body, pullRequest, criterionIds, testIds) {
   const headSha = pullRequest.head.sha;
   if (!new RegExp(`^Base SHA:\\s*${baseSha}\\s*$`, 'mi').test(text)) errors.push('Review record must name the current base SHA.');
   if (!new RegExp(`^Head SHA:\\s*${headSha}\\s*$`, 'mi').test(text)) errors.push('Review record must name the current head SHA.');
-  if (!signedByAgent(text)) errors.push('Review record needs a completed Author/Driver attribution line.');
+  if (!signedByAgent(stripComments(text).split(/\r?\n/)[0])) errors.push('Review record must begin with a completed Author/Driver attribution line before the SHAs.');
   if (!/^Review verdict:\s*approved\s*$/mi.test(text)) errors.push('Latest reviewer record must state “Review verdict: approved”.');
 
   const table = parseEvidenceTable(text);
@@ -255,6 +256,7 @@ function validateEvidenceGate({ pullRequest, reviews, comments, unresolvedThread
   if (!latestReview) {
     errors.push('A reviewer other than the PR author must submit the structured review record.');
   } else {
+    errors.push(...validateCladReview(latestReview));
     if (latestReview.state === 'DISMISSED') errors.push('The latest reviewer record was dismissed.');
     if (latestReview.state === 'CHANGES_REQUESTED') errors.push('The latest reviewer verdict requests changes.');
     if (latestReview.commit_id !== pullRequest.head.sha) errors.push('The latest review is not for the current PR head.');

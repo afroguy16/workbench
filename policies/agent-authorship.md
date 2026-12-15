@@ -7,7 +7,7 @@ Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: moved rule number
 Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: restored commit messages to the author/driver signature scope and distinguished that text attribution from GitHub's cryptographic commit signature.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require GitHub commit identity to show the agent's internal role while preserving driver and signature attribution.
 
-Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: place review attribution before the SHA and evidence fields.
+Updated 15 Dec 2026 by Codex Agent · Driver: GB: require review attribution before the SHA fields.
 
 ## 1. Purpose
 
