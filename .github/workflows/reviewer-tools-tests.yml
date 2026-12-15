@@ -3,6 +3,8 @@ name: Reviewer tools tests
 on:
   pull_request:
     paths:
+      - '.github/scripts/refresh-review-gates*'
+      - '.github/workflows/refresh-review-gates.yml'
       - '.github/scripts/review-status-gate*'
       - '.github/scripts/review-evidence-gate*'
       - '.github/scripts/submit-review-as-app*'
@@ -18,4 +20,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: node --test .github/scripts/review-status-gate.test.js .github/scripts/submit-review-as-app.test.js .github/scripts/review-evidence-gate.test.js
+      - run: node --test .github/scripts/refresh-review-gates.test.js .github/scripts/review-status-gate.test.js .github/scripts/submit-review-as-app.test.js .github/scripts/review-evidence-gate.test.js
