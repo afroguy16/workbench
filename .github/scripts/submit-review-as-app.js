@@ -36,7 +36,7 @@ async function request(url, token, options = {}) {
 async function submitReview({ appId, installationId, privateKey, owner, repo, number, expectedHead, event, body, role, agent, driver }) {
   if (!['APPROVE', 'REQUEST_CHANGES', 'COMMENT'].includes(event)) throw new Error('Review event must be APPROVE, REQUEST_CHANGES, or COMMENT.');
   const jwt = appJwt(appId, privateKey);
-  const installation = await request(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ permissions: { pull_requests: 'write' } }) });
+  const installation = await request(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ repositories: [repo], permissions: { pull_requests: 'write' } }) });
   const token = installation.token;
   const pr = await request(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, token);
   if (pr.head.sha !== expectedHead) throw new Error(`Pull request head changed: expected ${expectedHead}, found ${pr.head.sha}.`);
