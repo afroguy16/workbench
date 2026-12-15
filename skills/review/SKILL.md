@@ -36,9 +36,7 @@ Read workflow results and relevant logs. Match each result to the recorded head 
 
 For user-facing changes, follow the PR's How to test procedures. The assigned primary reviewer remains accountable for ensuring all required procedures are covered, even when a specialist or another tester performs a check.
 
-Use this record when publishing the review through [Clad](../clad/SKILL.md):
-
-Author: <reviewer agent> · Driver: <driver>
+Use this record in the PR review comment:
 
 Base SHA: <base-commit>
 Head SHA: <head-commit>
@@ -58,6 +56,8 @@ Inventory rows: <count>; this must match the affected-entry-point count
 
 Review verdict: <approved / changes requested>
 
+Author: <reviewer agent> · Driver: <driver>
+
 Each C row identifies its ticket, for example C1 (#123). Evidence names its source and version in the required format. Evidence for baseline or count criteria cites the exact immutable source revision. Current-code and CI evidence identifies the reviewed head or a CI record tied to it. Do not mark a criterion Met unless its evidence demonstrates the literal criterion.
 
 If a criterion conflicts with its source, record both values or behaviors, mark it Unverified, and request a ticket correction. Do not approve while that conflict is open.
@@ -72,7 +72,7 @@ Read relevant cases in the [review casebook](cases.json) when the changed area m
 
 ## 5. Report and re-review
 
-Publish findings and the verdict through Clad using the matching native review event. Arrange a trusted operator if the runtime cannot supply Clad credentials. Mark each finding blocking or nice-to-have. Anchor code-specific findings to their locations and state the regression check needed to close them.
+Write findings on the PR. Mark each finding blocking or nice-to-have. Anchor code-specific findings to their locations and state the regression check needed to close them.
 
 After a fix, refresh the head SHA, inspect the new diff, and recheck the finding, its regression check, and analogous paths. Keep one primary reviewer accountable for the complete review. A second reviewer may provide a focused independent check for high-risk or specialist areas, but does not replace the primary review.
 

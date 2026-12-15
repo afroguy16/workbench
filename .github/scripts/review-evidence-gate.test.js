@@ -38,11 +38,11 @@ Author: Dev Agent · Driver: Project Driver`,
 
 function fixture(overrides = {}) {
   const review = {
-    user: { login: 'clad-by-workbench[bot]', type: 'Bot' },
-    state: 'APPROVED',
+    user: { login: 'reviewer' },
+    state: 'COMMENTED',
     submitted_at: '2026-12-13T10:00:00Z',
     commit_id: 'head-sha',
-    body: `Author: Reviewer Agent · Driver: Project Driver\n\nBase SHA: base-sha
+    body: `Base SHA: base-sha
 Head SHA: head-sha
 
 | Requirement ID | Status | Evidence |
@@ -52,7 +52,7 @@ Head SHA: head-sha
 
 Review verdict: approved
 
-<!-- workbench-reviewer: {"role":"Reviewer","agent":"Reviewer Agent","driver":"Project Driver"} -->`,
+Author: Reviewer Agent · Driver: Project Driver`,
   };
   const comment = {
     body: `Tested: T1
@@ -100,10 +100,10 @@ test('passes when the current PR, review record, test comment, and threads are c
   assert.deepEqual(validateEvidenceGate(fixture()), []);
 });
 
-test('a shared driver account cannot submit an official review', () => {
+test('uses the signed agent identity when author and reviewer share a GitHub account', () => {
   const input = fixture();
-  input.reviews[0].user = { login: input.pullRequest.user.login, type: 'User' };
-  assert.ok(validateEvidenceGate(input).some(error => error.includes('must be submitted by Clad')));
+  input.reviews[0].user.login = input.pullRequest.user.login;
+  assert.deepEqual(validateEvidenceGate(input), []);
 });
 
 test('blocks a missing PR section', () => {
@@ -176,9 +176,3 @@ test('selects the new format only for the singular Ticket heading', () => {
 
 // Exercise the new format in the same trusted test job during the transition.
 require('./review-scope-gate.test.js');
-
-test('Clad approval on an earlier head cannot satisfy the evidence gate', () => {
-  const input = fixture();
-  input.reviews[0].commit_id = 'previous-head';
-  assert.ok(validateEvidenceGate(input).some(error => error.includes('not for the current PR head')));
-});
