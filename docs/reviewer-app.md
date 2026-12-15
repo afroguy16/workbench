@@ -1,0 +1,48 @@
+# Reusable reviewer app
+
+Author: Ola (Codex Agent) · Driver: Jonathan
+
+## 1. Purpose
+
+Workbench's reviewer app supplies a visible GitHub action identity for native pull request reviews. Each adopting repository also installs the Workbench review status workflow. The app identity is a tool, not an internal role. Agents decide the review verdict. Publish official review comments, approvals and change requests through Clad. Ordinary issue discussion and standalone test comments remain available to agents.
+
+## 2. App permissions and installation
+
+Install **Clad by Workbench**, the shared reviewer GitHub App, on the adopting account. Select only repositories that use the Workbench review standard. Verify the installation lists metadata read and pull requests read and write, with no contents write or administration permission.
+
+Grant only the repository permissions needed to read pull requests and write pull request reviews. Subscribe to pull request events only if a hosted receiver needs them. Do not grant contents write, checks write, or administration permissions. Do not give the app branch, commit, or merge operations.
+
+Store the app ID, private key, and installation configuration only in the approved secret store. Never commit credentials. The review client must submit reviews on the exact head SHA and include machine-readable reviewer role, agent, and driver attribution. The review body must begin with a visible `Author: <agent> · Driver: <driver>` signature matching the supplied agent and driver. An optional parenthesized agent runtime may follow the agent name.
+
+Updated 15 Dec 2026 by Codex Agent · Driver: GB: require a Clad approval for the current head in the status check.
+
+## 3. Review status check
+
+Install `.github/workflows/review-status-gate.yml` and `.github/scripts/review-status-gate.js` in the adopting repository. The workflow re-reads the pull request's full review history after review events and pull request updates.
+
+The **Review evidence gate** accepts an approval only from the Clad bot with matching reviewer attribution and native APPROVED state. The client requires the verdict to match the native review event.
+
+The check is named **Review status gate**. It requires a native Clad approval on the current head and fails while a change request is active. A push invalidates approval of the previous head. A later approval from the same reviewer on the current head clears that reviewer's request; dismissal also clears it. An approval from another reviewer or on an older head does not clear it.
+
+In repository rulesets or branch protection, require **Review status gate** as a status check. A red check is visible without that setting; requiring it is what blocks merge. Keep the driver's merge authority in place.
+
+## 4. Verify
+
+Open a disposable test pull request and verify these states:
+
+- No current Clad approval: check fails, including after a new commit is pushed.
+- One active change request: check fails.
+- Dismissed request: check passes only with current Clad approval and no other request remaining.
+- Same reviewer approves the current head: check passes if no other request remains.
+- Another reviewer approves, or approval targets an older head: check remains failed.
+
+Confirm the merge box blocks the red required check. GitHub may show a ruleset without enforcing it on a private repository under a free plan. If the settings page reports that limitation, record it and retain the driver's explicit merge authorization. Do not claim merge protection based on the red check alone.
+
+A live disposable private-repository test confirmed that Clad submitted a native change request, the check failed, and a later approval from Clad on the same head made the check pass. The repository reported that its plan could not enforce rulesets, so merge blocking was not verified there.
+
+
+## 5. Submit a review
+
+Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. Supply `REVIEWER_INSTALLATION_TOKEN` from the approved secret store for a repository-scoped installation token, or supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` to mint one. The client verifies that a supplied token covers only the target repository. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. Begin the review body with the matching author and driver signature, followed by the base and head SHAs, before running the script with Node. The client rejects missing or mismatched signatures before contacting GitHub. The client uses a repository-scoped installation token with pull request write access, checks the current head, and submits the native review with structured attribution. For line findings, supply optional `REVIEW_COMMENTS` as a JSON array of `{path, line, side, body}` objects. Each body starts with the matching author and driver line. The [Clad skill](../skills/clad/SKILL.md) explains the publishing workflow.
+
+GitHub Actions secrets are available only to authorized workflow runs and cannot be read back by an agent. If the review client runs outside Actions, use an approved secret injector or have the trusted operator publish the reviewer's signed record. Keep the app private key in the trusted review tool's secret store. Do not copy it into untrusted pull request workflows. Install Clad on the selected repository before using the client. Verify the app's permissions and installation in GitHub settings.

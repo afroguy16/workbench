@@ -25,6 +25,9 @@
                     },
                     {
                         "context": "Review evidence gate"
+                    },
+                    {
+                        "context": "Review status gate"
                     }
                 ],
                 "strict_required_status_checks_policy": true
@@ -38,7 +41,7 @@
                     "squash",
                     "rebase"
                 ],
-                "dismiss_stale_reviews_on_push": false,
+                "dismiss_stale_reviews_on_push": true,
                 "require_code_owner_review": false,
                 "require_extra_approval_for_unattributed_changes": true,
                 "require_last_push_approval": false,

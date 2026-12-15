@@ -7,6 +7,8 @@ Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: moved rule number
 Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: restored commit messages to the author/driver signature scope and distinguished that text attribution from GitHub's cryptographic commit signature.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require GitHub commit identity to show the agent's internal role while preserving driver and signature attribution.
 
+Updated 15 Dec 2026 by Codex Agent · Driver: GB: require review attribution before the SHA fields.
+
 ## 1. Purpose
 
 ### 1.1 Why authorship is recorded
@@ -28,6 +30,8 @@ A person writing their own text does not sign it.
 ### 3.1 Covered content
 
 The signature applies to agent-written content intended for people to read in files or application interfaces: documents, issues, ticket comments, pull request descriptions, review and inline comments, commit messages, board cards, and other user-facing app text.
+
+Review bodies begin with the author and driver line, before the base and head SHAs and review evidence.
 
 ### 3.2 Commit messages
 
