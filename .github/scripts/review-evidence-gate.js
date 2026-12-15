@@ -10,15 +10,10 @@ function stripComments(text) {
 
 function section(body, title) {
   const lines = String(body || '').split(/\r?\n/);
-  const start = lines.findIndex(line => line.match(/^(#{2,6})\s+(.+?)\s*$/)?.[2].toLowerCase() === title.toLowerCase());
+  const start = lines.findIndex(line => line.match(/^#{2,6}\s+(.+?)\s*$/)?.[1].toLowerCase() === title.toLowerCase());
   if (start < 0) return '';
-  const startLevel = lines[start].match(/^(#{2,6})/)[1].length;
   let end = start + 1;
-  while (end < lines.length) {
-    const level = lines[end].match(/^(#{2,6})\s+/)?.[1].length;
-    if (level && level <= startLevel) break;
-    end += 1;
-  }
+  while (end < lines.length && !/^#{2,6}\s+/.test(lines[end])) end += 1;
   return stripComments(lines.slice(start + 1, end).join('\n'));
 }
 
@@ -27,27 +22,38 @@ function isMeaningful(value) {
   return Boolean(text) && !PLACEHOLDER.test(text);
 }
 
-function parseSuccessCriteria(ticketBody) {
-  const text = section(ticketBody, 'Success criteria');
+function parseCriteria(body) {
+  const text = section(body, 'Acceptance criteria');
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
-    const match = line.match(/^\s*[-*]\s*(?:\*\*)?(C\d+)\s*(?:[:.)-]|—)\s*(.*?)(?:\*\*)?\s*$/i);
-    if (match) rows.push({ id: match[1].toUpperCase(), text: match[2].replace(/\*+$/g, '').trim(), line });
+    const match = line.match(/^\s*[-*]\s*(C\d+)\s*[:.)-]?\s*(.*)$/i);
+    if (match) rows.push({ id: match[1].toUpperCase(), text: match[2].trim(), line });
   }
   return { text, rows };
 }
 
-function criterionKey(id, issueNumber) {
-  return `${id.toUpperCase()} (#${issueNumber})`;
+function parseDoneWhen(ticketBody) {
+  const text = section(ticketBody, 'Done when');
+  const rows = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*[-*]\s+(?:\[[ xX]\]\s*)?(.+?)\s*$/);
+    if (match) rows.push(match[1]);
+  }
+  return { text, rows };
 }
 
-function linkedIssueNumbers(body) {
-  return [...new Set([...section(body, 'Ticket').matchAll(/#(\d+)\b/g)].map(match => match[1]))];
+function normalizeCriterion(text) {
+  return String(text || '')
+    .replace(/^\s*\(#\d+\)\s*[:.)-]?\s*/, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_~]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .toLowerCase();
 }
 
-function validateTicketCriteria(ticketIssues, issueNumbers) {
+function validateTicketCriteria(ticketIssues, criteriaRows, issueNumbers) {
   const errors = [];
-  const criteria = [];
   for (const issueNumber of issueNumbers) {
     const ticket = ticketIssues.find(item => String(item.number) === String(issueNumber));
     if (!ticket) {
@@ -58,34 +64,37 @@ function validateTicketCriteria(ticketIssues, issueNumbers) {
       errors.push(`#${issueNumber} is a pull request, not a ticket.`);
       continue;
     }
-    const successCriteria = parseSuccessCriteria(ticket.body);
-    if (!successCriteria.rows.length) {
-      errors.push(`Ticket #${issueNumber} has no readable Success criteria with C IDs.`);
+    const doneWhen = parseDoneWhen(ticket.body);
+    if (!doneWhen.rows.length) {
+      errors.push(`Ticket #${issueNumber} has no readable Done when criteria.`);
       continue;
     }
-    const ids = successCriteria.rows.map(row => row.id);
-    if (new Set(ids).size !== ids.length) {
-      errors.push(`Ticket #${issueNumber} has duplicate Success criteria IDs.`);
+    const listed = criteriaRows
+      .filter(row => row.line.includes(`#${issueNumber}`))
+      .map(row => normalizeCriterion(row.text));
+    const expected = doneWhen.rows.map(normalizeCriterion);
+    if (listed.length !== expected.length) {
+      errors.push(`Acceptance criteria list ${listed.length} of ${expected.length} Done when points for ticket #${issueNumber}.`);
+      continue;
     }
-    if (ids.some((id, index) => id !== `C${index + 1}`)) {
-      errors.push(`Ticket #${issueNumber} Success criteria IDs must run in order from C1 without gaps.`);
-    }
-    for (const row of successCriteria.rows) {
-      if (!isMeaningful(row.text)) errors.push(`Ticket #${issueNumber} ${row.id} is empty or still a placeholder.`);
-      criteria.push({ id: criterionKey(row.id, issueNumber), text: row.text, issueNumber });
+    const remaining = [...listed];
+    for (const criterion of expected) {
+      const index = remaining.indexOf(criterion);
+      if (index < 0) {
+        errors.push(`Acceptance criteria do not reproduce every Done when point from ticket #${issueNumber}.`);
+        break;
+      }
+      remaining.splice(index, 1);
     }
   }
-  return { errors, criteria };
+  return errors;
 }
 
 function validateDescriptionGate({ pullRequest, tickets = [] }) {
   const bodyCheck = validatePullRequestBody(pullRequest.body);
-  const ticketCheck = validateTicketCriteria(tickets, bodyCheck.issueNumbers);
-  bodyCheck.criteria = ticketCheck.criteria;
   return [
     ...bodyCheck.errors,
-    ...ticketCheck.errors,
-    ...validateTestCriterionReferences(bodyCheck.tests.rows, ticketCheck.criteria, bodyCheck.issueNumbers),
+    ...validateTicketCriteria(tickets, bodyCheck.criteriaRows, bodyCheck.issueNumbers),
   ];
 }
 
@@ -94,27 +103,9 @@ function parseTestSteps(body) {
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^\s*[-*]\s*\[([ xX])\]\s*(T\d+)\s*[:.)-]?\s*(.*)$/i);
-    if (match) {
-      const covers = [...match[3].matchAll(/\b(C\d+)\s*\(#(\d+)\)/gi)].map(item => criterionKey(item[1], item[2]));
-      rows.push({ id: match[2].toUpperCase(), checked: match[1].toLowerCase() === 'x', text: match[3].trim(), covers, line });
-    }
+    if (match) rows.push({ id: match[2].toUpperCase(), checked: match[1].toLowerCase() === 'x', text: match[3].trim(), line });
   }
   return { text, rows };
-}
-
-function validateTestCriterionReferences(testRows, ticketCriteria, issueNumbers) {
-  const errors = [];
-  const known = new Set(ticketCriteria.map(item => item.id));
-  for (const row of testRows) {
-    for (const covered of row.covers) {
-      if (!known.has(covered)) errors.push(`${row.id} references ${covered}, which is not a criterion on its linked tickets.`);
-    }
-    const ticketRefs = [...row.text.matchAll(/\bC\d+\s*\(#(\d+)\)/gi)].map(item => item[1]);
-    for (const issueNumber of ticketRefs) {
-      if (!issueNumbers.includes(issueNumber)) errors.push(`${row.id} references ticket #${issueNumber}, which is not linked in Ticket.`);
-    }
-  }
-  return errors;
 }
 
 function parseEvidenceTable(body) {
@@ -156,38 +147,41 @@ function agentName(body) {
 
 function validatePullRequestBody(body) {
   const errors = [];
-  const required = ['Ticket', 'Problem', 'Result', 'Spec', 'Verification', 'How to test', 'Author and driver'];
+  const required = ['Ticket(s)', 'Problem', 'Result', 'Acceptance criteria', 'Spec changed', 'Checks run', 'Checks not run', 'How to test'];
   for (const title of required) {
     if (!isMeaningful(section(body, title))) errors.push(`PR description is missing a completed “${title}” section.`);
   }
   if (!signedByAgent(body)) errors.push('PR description needs a completed Author/Driver attribution line.');
 
-  for (const title of ['Checks run', 'Checks not run']) {
-    if (!isMeaningful(section(body, title))) errors.push(`Verification must include a completed “${title}” subsection.`);
+  const ticketText = section(body, 'Ticket(s)');
+  const issueNumbers = [...new Set([...ticketText.matchAll(/#(\d+)\b/g)].map(match => match[1]))];
+  const criteria = parseCriteria(body);
+  const criterionIds = criteria.rows.map(row => row.id);
+  if (new Set(criterionIds).size !== criterionIds.length) errors.push('Acceptance criterion IDs must be unique.');
+  if (!criterionIds.length && !/^N\/?A\s*[:.-].+/i.test(criteria.text)) {
+    errors.push('Acceptance criteria must list each ticket criterion as C1, C2, etc., or give a reason for N/A.');
   }
-  for (const title of ['Spec', 'Checks run', 'Checks not run']) {
-    const text = section(body, title);
-    if (/^None\b/i.test(text) && !/^None:\s*\S.+/i.test(text)) errors.push(`“${title}” must explain why it is not applicable after “None:”.`);
+  for (const issueNumber of issueNumbers) {
+    if (!criteria.rows.some(row => row.line.includes(`#${issueNumber}`))) {
+      errors.push(`Acceptance criteria must include at least one C item referencing ticket #${issueNumber}.`);
+    }
   }
-
-  const ticketText = section(body, 'Ticket');
-  const issueNumbers = linkedIssueNumbers(body);
-  if (!issueNumbers.length && !/^None:\s*\S.+/i.test(ticketText)) {
-    errors.push('Ticket must link the applicable tickets or state “None:” with a reason.');
+  for (const row of criteria.rows) {
+    if (!isMeaningful(row.text)) errors.push(`Acceptance criterion ${row.id} is empty or still a placeholder.`);
   }
 
   const tests = parseTestSteps(body);
   const testIds = tests.rows.map(row => row.id);
   if (new Set(testIds).size !== testIds.length) errors.push('How to test IDs must be unique.');
-  if (!testIds.length && !/^None:\s*no user-facing behavior\b/i.test(tests.text)) {
-    errors.push('How to test must list T procedures or state “None: no user-facing behavior”.');
+  if (!testIds.length && !/^N\/?A\s*[:.-].+/i.test(tests.text)) {
+    errors.push('How to test must list checked test steps with T IDs, or give a reason for N/A.');
   }
   for (const row of tests.rows) {
     if (!isMeaningful(row.text)) errors.push(`Test step ${row.id} is empty or still a placeholder.`);
     if (!/\bEnvironment:\s*[^|;]+/i.test(row.text)) errors.push(`${row.id} must name its test environment.`);
     if (!/\b(?:Setup\/role|Role\/setup):\s*[^|;]+/i.test(row.text)) errors.push(`${row.id} must name its required setup or role.`);
   }
-  return { errors, testIds, tests, issueNumbers };
+  return { errors, criterionIds, testIds, tests, issueNumbers, criteriaRows: criteria.rows };
 }
 
 function parseReviewRecord(body, pullRequest, criterionIds, testIds) {
@@ -206,10 +200,9 @@ function parseReviewRecord(body, pullRequest, criterionIds, testIds) {
   for (const row of table.rows) {
     if (rowById.has(row.id)) errors.push(`Review record contains duplicate evidence rows for ${row.id}.`);
     rowById.set(row.id, row);
-    if (!/^(?:C\d+\s+\(#\d+\)|T\d+|N\/?A)$/i.test(row.id)) errors.push(`Evidence row ID “${row.id}” must be a qualified C ID, T ID, or N/A.`);
+    if (!/^(?:C\d+|T\d+|N\/?A)$/i.test(row.id)) errors.push(`Evidence row ID “${row.id}” must be a C ID, T ID, or N/A.`);
     if (!/^(?:Met|Not met|Unverified)$/i.test(row.status)) errors.push(`${row.id} has an invalid evidence status.`);
     if (!isMeaningful(row.evidence)) errors.push(`${row.id} is missing usable evidence.`);
-    if (/^Met$/i.test(row.status)) errors.push(...validateEvidenceSourceVersion(row, pullRequest));
     if (!/^Met$/i.test(row.status)) errors.push(`${row.id} is not marked Met.`);
   }
   for (const id of [...criterionIds, ...testIds]) {
@@ -218,21 +211,6 @@ function parseReviewRecord(body, pullRequest, criterionIds, testIds) {
       errors.push(`Review record is missing an evidence row for ${id}.`);
       continue;
     }
-  }
-  return errors;
-}
-
-function validateEvidenceSourceVersion(row, pullRequest) {
-  const errors = [];
-  const source = row.evidence.match(/\bSource:\s*([^|;]+?)(?=\s*;\s*Version:|$)/i)?.[1]?.trim();
-  const version = row.evidence.match(/\bVersion:\s*(head|baseline):([0-9a-f]{40})\b/i);
-  if (!source || !isMeaningful(source)) errors.push(`${row.id} evidence must identify its source with “Source: ...”.`);
-  if (!version) {
-    errors.push(`${row.id} evidence must identify a full source revision with “Version: head:<SHA>” or “Version: baseline:<SHA>”.`);
-  } else if (version[1].toLowerCase() === 'head' && version[2].toLowerCase() !== pullRequest.head.sha.toLowerCase()) {
-    errors.push(`${row.id} current-code evidence names a head different from the reviewed PR head.`);
-  } else if (/^T\d+$/i.test(row.id) && (version[1].toLowerCase() !== 'head' || version[2].toLowerCase() !== pullRequest.head.sha.toLowerCase())) {
-    errors.push(`${row.id} test evidence must name the current PR head with “Version: head:${pullRequest.head.sha}”.`);
   }
   return errors;
 }
@@ -260,7 +238,6 @@ function validateTestComments(comments, testIds, headSha) {
 
 function validateEvidenceGate({ pullRequest, reviews, comments, unresolvedThreads, tickets = [] }) {
   const bodyCheck = validatePullRequestBody(pullRequest.body);
-  const ticketCheck = validateTicketCriteria(tickets, bodyCheck.issueNumbers);
   const errors = validateDescriptionGate({ pullRequest, tickets });
   if (pullRequest.draft) return errors;
 
@@ -281,7 +258,7 @@ function validateEvidenceGate({ pullRequest, reviews, comments, unresolvedThread
     if (latestReview.state === 'DISMISSED') errors.push('The latest reviewer record was dismissed.');
     if (latestReview.state === 'CHANGES_REQUESTED') errors.push('The latest reviewer verdict requests changes.');
     if (latestReview.commit_id !== pullRequest.head.sha) errors.push('The latest review is not for the current PR head.');
-    errors.push(...parseReviewRecord(latestReview.body, pullRequest, ticketCheck.criteria.map(item => item.id), bodyCheck.testIds));
+    errors.push(...parseReviewRecord(latestReview.body, pullRequest, bodyCheck.criterionIds, bodyCheck.testIds));
   }
   errors.push(...validateTestComments(comments, bodyCheck.testIds, pullRequest.head.sha));
   return errors;
@@ -334,6 +311,10 @@ async function listReviewThreads(owner, repo, number, token) {
   return unresolved;
 }
 
+function usesSuccessCriteriaFormat(body) {
+  return /^#{2,6}\s+Ticket\s*$/im.test(String(body || ''));
+}
+
 async function run() {
   const token = process.env.GITHUB_TOKEN;
   const [owner, repo] = String(process.env.GITHUB_REPOSITORY || '').split('/');
@@ -348,7 +329,11 @@ async function run() {
 
   const root = `https://api.github.com/repos/${owner}/${repo}`;
   const pullRequest = await requestJson(`${root}/pulls/${number}`, token);
-  const issueNumbers = linkedIssueNumbers(pullRequest.body);
+  if (usesSuccessCriteriaFormat(pullRequest.body)) {
+    await require('./review-scope-gate').run();
+    return;
+  }
+  const issueNumbers = [...section(pullRequest.body, 'Ticket(s)').matchAll(/#(\d+)\b/g)].map(match => match[1]);
   const tickets = await Promise.all(issueNumbers.map(issueNumber => requestJson(`${root}/issues/${issueNumber}`, token)));
   if (process.env.GATE_MODE === 'description') {
     const errors = validateDescriptionGate({ pullRequest, tickets });
@@ -380,8 +365,9 @@ if (require.main === module) run().catch(error => {
 });
 
 module.exports = {
-  linkedIssueNumbers,
-  parseSuccessCriteria,
+  usesSuccessCriteriaFormat,
+  parseCriteria,
+  parseDoneWhen,
   parseEvidenceTable,
   parseTestSteps,
   validateTicketCriteria,
