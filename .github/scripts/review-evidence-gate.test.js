@@ -83,6 +83,14 @@ Author: Reviewer Agent · Driver: Project Driver`,
   };
 }
 
+test('evidence gate requires review attribution before the SHA fields', () => {
+  const input = fixture();
+  const signature = 'Author: Reviewer Agent · Driver: Project Driver';
+  input.reviews[0].body = input.reviews[0].body.replace(signature + '\n\n', '') + '\n\n' + signature;
+  assert.ok(validateEvidenceGate(input).some(error => error.includes('must begin with a completed Author/Driver')));
+});
+
+
 test('description gate accepts a complete template and uses ticket criteria as the scope source', () => {
   assert.deepEqual(validateDescriptionGate(fixture()), []);
 });
@@ -195,11 +203,4 @@ test('draft PRs do not need reviewer evidence yet', () => {
 test('runtime loads linked tickets from the current Ticket heading', () => {
   assert.deepEqual(linkedIssueNumbers(pullRequest.body), ['123']);
   assert.deepEqual(linkedIssueNumbers('## Ticket\nCloses #12 and #34, #12\n\n## Problem\nSee #56'), ['12', '34']);
-});
-
-test('evidence gate requires review attribution before the SHA fields', () => {
-  const input = fixture();
-  const signature = 'Author: Reviewer Agent · Driver: Project Driver';
-  input.reviews[0].body = input.reviews[0].body.replace(signature + '\n\n', '') + '\n\n' + signature;
-  assert.ok(validateEvidenceGate(input).some(error => error.includes('must begin with a completed Author/Driver')));
 });
