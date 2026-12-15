@@ -25,6 +25,9 @@
                     },
                     {
                         "context": "Review evidence gate"
+                    },
+                    {
+                        "context": "Review status gate"
                     }
                 ],
                 "strict_required_status_checks_policy": true
