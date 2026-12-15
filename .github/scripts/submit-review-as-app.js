@@ -46,6 +46,19 @@ function validateReviewSignature(body, agent, driver) {
   }
 }
 
+function validateInlineComments(comments, agent, driver) {
+  if (!Array.isArray(comments)) throw new Error('Review comments must be an array.');
+  return comments.map(comment => {
+    if (!comment || typeof comment.path !== 'string' || !comment.path || comment.path.startsWith('/') ||
+        comment.path.split('/').includes('..') || !Number.isInteger(comment.line) || comment.line < 1 ||
+        !['LEFT', 'RIGHT'].includes(comment.side)) {
+      throw new Error('Each review comment requires a repository path, positive line and LEFT or RIGHT side.');
+    }
+    validateReviewSignature(comment.body, agent, driver);
+    return { path: comment.path, line: comment.line, side: comment.side, body: comment.body.trim() };
+  });
+}
+
 async function request(url, token, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -62,10 +75,11 @@ async function request(url, token, options = {}) {
   return data;
 }
 
-async function submitReview({ appId, installationId, privateKey, owner, repo, number, expectedHead, event, body, role, agent, driver }) {
+async function submitReview({ appId, installationId, privateKey, owner, repo, number, expectedHead, event, body, role, agent, driver, comments = [] }) {
   if (!['APPROVE', 'REQUEST_CHANGES', 'COMMENT'].includes(event)) throw new Error('Review event must be APPROVE, REQUEST_CHANGES, or COMMENT.');
   const metadata = attribution(role, agent, driver);
   validateReviewSignature(body, agent, driver);
+  const inlineComments = validateInlineComments(comments, agent, driver);
   const verdicts = [...body.matchAll(/^Review verdict:\s*(approved|changes requested)\s*$/gmi)].map(match => match[1].toLowerCase());
   const expectedVerdict = { APPROVE: 'approved', REQUEST_CHANGES: 'changes requested' }[event];
   if ((expectedVerdict && (verdicts.length !== 1 || verdicts[0] !== expectedVerdict)) ||
@@ -79,7 +93,7 @@ async function submitReview({ appId, installationId, privateKey, owner, repo, nu
   if (pr.head.sha !== expectedHead) throw new Error(`Pull request head changed: expected ${expectedHead}, found ${pr.head.sha}.`);
   return request(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}/reviews`, token, {
     method: 'POST',
-    body: JSON.stringify({ commit_id: expectedHead, event, body: `${body.trim()}\n\n${metadata}` }),
+    body: JSON.stringify({ commit_id: expectedHead, event, body: `${body.trim()}\n\n${metadata}`, ...(inlineComments.length ? { comments: inlineComments } : {}) }),
   });
 }
 
@@ -97,9 +111,10 @@ async function main() {
     role: process.env.REVIEWER_ROLE,
     agent: process.env.REVIEWER_AGENT,
     driver: process.env.REVIEW_DRIVER,
+    comments: JSON.parse(process.env.REVIEW_COMMENTS || '[]'),
   });
   console.log(`Review ${result.id} submitted at ${result.commit_id} as ${result.state}.`);
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { appJwt, attribution, validateReviewSignature, submitReview };
+module.exports = { appJwt, attribution, validateReviewSignature, validateInlineComments, submitReview };

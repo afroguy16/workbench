@@ -92,12 +92,15 @@ test('submits the visible signature with matching machine-readable attribution',
       appId: '123', installationId: '456', privateKey,
       owner: 'owner', repo: 'repo', number: 7, expectedHead: 'head', event: 'APPROVE',
       body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview complete.\n\nReview verdict: approved',
+      comments: [{ path: 'src/example.js', line: 12, side: 'RIGHT', body: 'Author: Boma · Driver: Jonathan\n\nCheck this path.' }],
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     });
     assert.equal(result.state, 'APPROVED');
     assert.equal(calls.length, 3);
     const payload = JSON.parse(calls[2].options.body);
     assert.equal(payload.commit_id, 'head');
+    assert.equal(payload.comments[0].path, 'src/example.js');
+    assert.equal(payload.comments[0].line, 12);
     assert.ok(payload.body.startsWith('Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nReview complete.'));
     assert.ok(payload.body.endsWith(attribution('Reviewer', 'Boma', 'Jonathan')));
   } finally { global.fetch = originalFetch; }
@@ -114,6 +117,27 @@ test('verdict and native event must agree before contacting GitHub', async () =>
         number: 7, expectedHead: 'head', event, body: 'Author: Boma · Driver: Jonathan\n\nReview verdict: ' + verdict,
         role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
       }), /verdict/);
+    }
+    assert.equal(calls, 0);
+  } finally { global.fetch = originalFetch; }
+});
+
+test('inline comments require a valid location and matching authorship before GitHub access', async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => { calls++; throw new Error('Unexpected request'); };
+  try {
+    for (const comment of [
+      { path: '../secret', line: 1, side: 'RIGHT', body: 'Author: Boma · Driver: Jonathan' },
+      { path: 'src/file.js', line: 0, side: 'RIGHT', body: 'Author: Boma · Driver: Jonathan' },
+      { path: 'src/file.js', line: 1, side: 'RIGHT', body: 'Author: Other · Driver: Jonathan' },
+    ]) {
+      await assert.rejects(submitReview({
+        appId: '123', installationId: '456', privateKey: 'invalid-key', owner: 'owner', repo: 'repo',
+        number: 7, expectedHead: 'head', event: 'APPROVE',
+        body: 'Author: Boma · Driver: Jonathan\n\nReview verdict: approved',
+        role: 'Reviewer', agent: 'Boma', driver: 'Jonathan', comments: [comment],
+      }), /comment|signature|attribution/i);
     }
     assert.equal(calls, 0);
   } finally { global.fetch = originalFetch; }
