@@ -11,9 +11,7 @@ Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the comple
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require source-backed inventories for cross-cutting entry points.
 
-Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the review status gate for adopting repositories.
-
-Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require official review submissions through Clad.
+Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: define separate PR description and review evidence checks, and clarify readiness.
 
 ## 1. Pull requests
 
@@ -81,19 +79,17 @@ After a fix, review the new head SHA. Recheck the finding, its regression check,
 
 ### 2.7 Verdict
 
-The reviewer owns the findings and verdict. Publish official review comments, approvals and change requests through Clad. Use its native GitHub review event matching the verdict. The review evidence gate accepts an approval only from Clad with matching reviewer attribution and native APPROVED state. If Clad is unavailable, report the blocker and arrange a trusted operator to publish the signed record.
-
-Any blocking finding, PR-template noncompliance, or required criterion or test item marked Not met or Unverified requires changes. Resolve or verify resolution of every review thread before merge. Ordinary issue discussion and standalone signed test comments remain available to agents.
+Write the verdict on the PR: approved or changes requested. Any blocking finding, PR-template noncompliance, or any required criterion or test item marked Not met or Unverified, requires changes. Resolve or verify resolution of every review thread before merge.
 
 ## 3. Merge
 
 ### 3.1 Approval and merge
 
-The owner may merge after the driver explicitly authorizes it in the active task conversation, no blocking findings or required evidence gaps remain, and all review threads are resolved. The required Clad review record must be approved on the current head. Requests to review, comments that the PR looks good, or approval of work without explicit merge authorization do not authorize a merge.
+The owner may merge after the driver explicitly authorizes it in the active task conversation, no blocking findings or required evidence gaps remain, and all review threads are resolved. A separate GitHub Approve review is not required unless repository branch protection requires it. Requests to review, comments that the PR looks good, or approval of work without explicit merge authorization do not authorize a merge.
 
 ### 3.2 Required checks
 
-Before merge, all required CI checks must pass on the current PR head, including the PR description and Review evidence gates when configured. Missing, skipped, pending, or failing required checks block merge. Adopting repositories also require the **Review status gate**, which fails while a changes-requested review remains active. The reviewer records if no checks are configured; the owner may proceed only with explicit driver authorization.
+Before merge, all required CI checks must pass on the current PR head, including the PR description and Review evidence gates when configured. Missing, skipped, pending, or failing required checks block merge. Workbench’s default-branch ruleset requires both gates and resolved review conversations. Repositories adopting Workbench must apply equivalent protections before claiming compliance. The reviewer records if no checks are configured; the owner may proceed only with explicit driver authorization.
 
 ### 3.3 Merge method
 
