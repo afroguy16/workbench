@@ -56,7 +56,7 @@ function fixture(overrides = {}) {
     state: 'COMMENTED',
     submitted_at: '2026-12-13T10:00:00Z',
     commit_id: headSha,
-    body: `Base SHA: ${baseSha}
+    body: `Author: Reviewer Agent · Driver: Project Driver\n\nBase SHA: ${baseSha}
 Head SHA: ${headSha}
 
 | Requirement ID | Status | Evidence |
