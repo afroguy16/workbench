@@ -13,6 +13,8 @@ Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require source-bac
 
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: define separate PR description and review evidence checks, and clarify readiness.
 
+Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require fresh review after changes and reference stale approval dismissal.
+
 ## 1. Pull requests
 
 ### 1.1 Branch and commit
@@ -75,7 +77,7 @@ One assigned primary reviewer owns the complete review, checks every C and T ite
 
 Write findings on the PR. Mark each finding blocking or nice-to-have. Anchor code-specific findings to their locations and state the regression check needed to close them.
 
-After a fix, review the new head SHA. Recheck the finding, its regression check, and analogous paths that could have the same defect.
+After a fix, review the new head SHA. Recheck the finding, its regression check, and analogous paths that could have the same defect. An approval of an earlier head cannot serve as approval of changed work. Enable stale approval dismissal where GitHub supports it using the [default-branch ruleset](../rulesets/README.md).
 
 ### 2.7 Verdict
 
