@@ -13,6 +13,8 @@ Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require source-bac
 
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: define separate PR description and review evidence checks, and clarify readiness.
 
+Updated 15 Dec 2026 by Codex Agent · Driver: GB: require Clad review approval on the current head.
+
 ## 1. Pull requests
 
 ### 1.1 Branch and commit
@@ -49,7 +51,7 @@ If a criterion conflicts with its cited source or other authoritative evidence, 
 
 Read what automation actually did, not only its color. A skipped step means that check did not happen. Inspect relevant logs and confirm results belong to the exact head SHA in the review record.
 
-The PR description gate checks the required body structure, linked ticket Success criteria, and T references. The Review evidence gate checks the current base and head, one evidence row for every qualified C item (`C1 (#123)`) and T item, source/version fields, current-head signed test comments, the review verdict, and resolved review threads. Current-code evidence must match the reviewed head; baseline evidence must name a full immutable SHA. These gates check structure and references; they do not judge whether evidence semantically proves behavior. The reviewer owns that judgment.
+The PR description gate checks the required body structure, linked ticket Success criteria, and T references. The Review evidence gate requires a native Clad approval with matching reviewer attribution and checks the current base and head, one evidence row for every qualified C item (`C1 (#123)`) and T item, source/version fields, current-head signed test comments, the review verdict, and resolved review threads. Current-code evidence must match the reviewed head; baseline evidence must name a full immutable SHA. These gates check structure and references; they do not judge whether evidence semantically proves behavior. The reviewer owns that judgment.
 
 The validator does not fall back to legacy To do or Done when sections. Before requiring the gate for a repository, update its open tickets to the Success criteria format or close tickets that are no longer active. Do not copy legacy scope into the PR to bypass a ticket that has not been migrated.
 
@@ -89,7 +91,7 @@ The owner may merge after the driver explicitly authorizes it in the active task
 
 ### 3.2 Required checks
 
-Before merge, all required CI checks must pass on the current PR head, including the PR description and Review evidence gates when configured. Missing, skipped, pending, or failing required checks block merge. Workbench’s default-branch ruleset requires both gates and resolved review conversations. Repositories adopting Workbench must apply equivalent protections before claiming compliance. The reviewer records if no checks are configured; the owner may proceed only with explicit driver authorization.
+Before merge, all required CI checks must pass on the current PR head, including the PR description and Review evidence gates when configured. Missing, skipped, pending, or failing required checks block merge. Workbench’s default-branch ruleset requires both gates and resolved review conversations. The Review status gate also requires Clad approval on the current head and no active change requests. Repositories adopting Workbench must apply equivalent protections before claiming compliance. The reviewer records if no checks are configured; the owner may proceed only with explicit driver authorization.
 
 ### 3.3 Merge method
 
