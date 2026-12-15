@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateDescriptionGate, validateEvidenceGate } = require('./review-evidence-gate');
+const { linkedIssueNumbers, validateDescriptionGate, validateEvidenceGate } = require('./review-evidence-gate');
 
 const baseSha = 'a'.repeat(40);
 const headSha = 'b'.repeat(40);
@@ -190,4 +190,9 @@ test('draft PRs do not need reviewer evidence yet', () => {
   const input = fixture({ reviews: [], comments: [] });
   input.pullRequest.draft = true;
   assert.deepEqual(validateEvidenceGate(input), []);
+});
+
+test('runtime loads linked tickets from the current Ticket heading', () => {
+  assert.deepEqual(linkedIssueNumbers(pullRequest.body), ['123']);
+  assert.deepEqual(linkedIssueNumbers('## Ticket\nCloses #12 and #34, #12\n\n## Problem\nSee #56'), ['12', '34']);
 });
