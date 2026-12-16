@@ -13,9 +13,9 @@ from unittest.mock import patch
 from ovue import agentapi, conversations, runtime
 from ovue.config import Config
 from ovue.dispatch import deliver
-from ovue.payload import Message
+from ovue.messaging.models import Message
 from ovue.registry.store import load_registry
-from ovue.routing import Route
+from ovue.messaging.models import Route
 from tests.test_runtime import CID, helper
 
 
