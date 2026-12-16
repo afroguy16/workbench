@@ -47,3 +47,9 @@ A successful response confirms queue acknowledgement. It does not confirm that t
 Antigravity status uses conversation metadata and the local transcript. Codex status and latest reply are explicitly unsupported and return HTTP `501` with null fields. Ovue never reads Antigravity transcripts for a registered Codex thread.
 
 One shared secret authorizes access to the host's registered agents. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [setup and troubleshooting](README.md#6-codex-receiver-setup) for runtime requirements and the opt-in verification procedure.
+
+## 5. Boundary checks
+
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added contract and boundary checks for the package migration.
+
+The default Ovue suite checks HTTP framing and authentication and verifies the production import graph and access to runtime capabilities. The checks reject unknown modules, forbidden dependencies and cycles. They also exercise rejection with synthetic examples. The static checks support architectural review and do not provide a runtime security sandbox.
