@@ -1,8 +1,10 @@
 import json
 import unittest
 
-from ovue.payload import Caller, parse_message
-from ovue.registry import Registry
+from ovue.messaging.models import Caller
+from ovue.messaging.payload import parse_message
+from ovue.messaging.labels import render_prompt
+from ovue.registry.identity import Registry
 
 REGISTRY = Registry(
     agents=[{"name": "One", "conversation_id": "conv-1", "role_id": "role-dev", "project_id": "proj-a"}],
@@ -65,12 +67,12 @@ class ParseMessageTests(unittest.TestCase):
 
 class OutgoingPromptTests(unittest.TestCase):
     def test_no_prefix_without_sender_or_caller(self):
-        self.assertEqual(parse({"message": {"prompt": "hi"}}).outgoing_prompt(REGISTRY), "hi")
+        self.assertEqual(render_prompt(parse({"message": {"prompt": "hi"}}), REGISTRY), "hi")
 
     def test_prefix_names_sender_and_caller(self):
         message = parse({"id": {"name": "Kai", "role": "po"},
                          "message": {"from": "@one", "prompt": "hi"}})
-        self.assertEqual(message.outgoing_prompt(REGISTRY),
+        self.assertEqual(render_prompt(message, REGISTRY),
                          "From: @One (Dev)\nCaller: name=Kai, role=po\n\nhi")
 
 

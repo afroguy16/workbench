@@ -4,12 +4,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sys
 
-from . import conversations
 from .auth import is_authorized
-from .config import Config
-from .dispatch import deliver
-from .payload import parse_message
-from .registry import Registry, is_valid_id, load_registry, registered_agent, target_harness
+from ..config import Config
+from ..delivery.dispatch import deliver
+from ..delivery import status as delivery_status
+from ..messaging.payload import parse_message
+from ..registry.store import empty_registry, load_registry
 
 
 class _Server(ThreadingHTTPServer):
@@ -52,7 +52,7 @@ def make_handler(config: Config):
         def _get_status(self, conversation_id: str):
             if not self._authorized():
                 return
-            if not is_valid_id(conversation_id):
+            if not delivery_status.valid_conversation_id(conversation_id):
                 self._send(400, {"ok": False, "error": "Invalid conversation_id"})
                 return
             try:
@@ -60,24 +60,8 @@ def make_handler(config: Config):
             except ValueError as exc:
                 self._send(503, {"ok": False, "error": str(exc)})
                 return
-            try:
-                agent = registered_agent(registry, conversation_id)
-                harness = target_harness(agent)
-            except ValueError as exc:
-                self._send(409, {"ok": False, "error": str(exc)})
-                return
-            if harness == "codex":
-                self._send(501, {
-                    "ok": False, "conversation_id": conversation_id, "harness": "codex",
-                    "status_supported": False, "run_state": None, "latest_reply": None,
-                    "error": "Codex conversation status and latest reply are not supported",
-                })
-                return
-            found = conversations.status(conversation_id, config)
-            if found is None:
-                self._send(404, {"ok": False, "error": "Conversation not found"})
-            else:
-                self._send(200, found)
+            status, body = delivery_status.get_status(conversation_id, registry, config)
+            self._send(status, body)
 
         def do_POST(self):
             if self.path.split("?", 1)[0] not in ("/", "/ovue"):
@@ -98,7 +82,7 @@ def make_handler(config: Config):
             try:
                 registry = load_registry(config)
             except ValueError as exc:
-                registry, registry_error = Registry(), str(exc)
+                registry, registry_error = empty_registry(), str(exc)
             try:
                 message = parse_message(self.rfile.read(length), self.headers.get("Content-Type", ""), registry)
             except (UnicodeDecodeError, ValueError) as exc:  # JSONDecodeError is a ValueError

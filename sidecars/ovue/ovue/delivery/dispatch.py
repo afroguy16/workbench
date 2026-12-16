@@ -2,17 +2,19 @@
 
 from typing import Tuple
 
-from . import agentapi, codex, conversations
-from .config import Config
-from .payload import Message
-from .registry import Registry, registered_agent, target_harness
-from .routing import select_targets
+from ..harnesses.antigravity import agentapi, conversations
+from ..harnesses.codex import adapter as codex
+from ..config import Config
+from ..messaging.labels import render_prompt
+from ..messaging.models import Message
+from ..registry.identity import Registry, registered_agent, target_harness
+from ..messaging.routing import select_targets
 
 
 def deliver(message: Message, registry: Registry, config: Config) -> Tuple[int, dict]:
     """Return `(http_status, json_body)`."""
     try:
-        prompt = message.outgoing_prompt(registry)
+        prompt = render_prompt(message, registry)
     except ValueError as exc:
         return 503, {"ok": False, "error": str(exc)}
     if message.route is None:

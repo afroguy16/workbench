@@ -1,19 +1,13 @@
-"""Delivery: the only module that runs the `agentapi` command-line tool."""
+"""Run the Antigravity agentapi command."""
 
-from dataclasses import dataclass
 import json
 import re
 import subprocess
 from typing import Optional
 
+from ..result import Delivery
+
 UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
-
-
-@dataclass(frozen=True)
-class Delivery:
-    ok: bool
-    conversation_id: Optional[str] = None
-    error: Optional[str] = None
 
 
 def _run(args: list, timeout: int):

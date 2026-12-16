@@ -7,11 +7,11 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID
 
-from ovue.agentapi import Delivery
+from ovue.harnesses.result import Delivery
 from ovue.config import Config
-from ovue.dispatch import deliver
-from ovue.payload import parse_message
-from ovue.registry import load_registry
+from ovue.delivery.dispatch import deliver
+from ovue.messaging.payload import parse_message
+from ovue.registry.store import load_registry
 
 
 def uid(number):
@@ -53,9 +53,9 @@ class AudienceTests(unittest.TestCase):
 
     def send(self, body):
         message = parse_message(json.dumps(body).encode(), "application/json", self.registry)
-        with patch("ovue.dispatch.conversations.exists", return_value=True), \
-             patch("ovue.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
-             patch("ovue.dispatch.codex.send_message", return_value=Delivery(True)) as cx:
+        with patch("ovue.delivery.dispatch.conversations.exists", return_value=True), \
+             patch("ovue.delivery.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
+             patch("ovue.delivery.dispatch.codex.send_message", return_value=Delivery(True)) as cx:
             status, result = deliver(message, self.registry, self.config)
         calls = [(call.args[0], call.args[1]) for call in ag.call_args_list]
         calls += [(call.args[0], call.args[2]) for call in cx.call_args_list]

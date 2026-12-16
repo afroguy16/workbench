@@ -1,7 +1,8 @@
 import unittest
 
-from ovue.registry import Registry
-from ovue.routing import Exclusions, Route, parse_route, select_targets
+from ovue.registry.identity import Registry
+from ovue.messaging.models import Exclusions, Route
+from ovue.messaging.routing import parse_route, select_targets
 
 DEV, PO = "role-dev", "role-po"
 PROJ_A, PROJ_B = "proj-a", "proj-b"
