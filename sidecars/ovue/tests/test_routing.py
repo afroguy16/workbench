@@ -1,6 +1,6 @@
 import unittest
 
-from ovue.registry import Registry
+from ovue.registry.identity import Registry
 from ovue.routing import Exclusions, Route, parse_route, select_targets
 
 DEV, PO = "role-dev", "role-po"

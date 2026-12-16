@@ -12,7 +12,7 @@ from ovue import agentapi, conversations, runtime
 from ovue.config import Config
 from ovue.dispatch import deliver
 from ovue.payload import Message
-from ovue.registry import load_registry
+from ovue.registry.store import load_registry
 from ovue.routing import Route
 
 CID = "12345678-1234-7123-8123-123456789abc"

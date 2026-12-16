@@ -13,18 +13,20 @@ EDGES = {
     "": set(),
     "config": set(),
     "auth": set(),
-    "http": {"auth", "config", "conversations", "dispatch", "payload", "registry",
+    "http": {"auth", "config", "conversations", "dispatch", "payload", "registry.identity", "registry.store",
              "antigravity_remote", "registration", "routing", "runtime", "scheduler"},
-    "registry": {"config"},
-    "payload": {"registry", "routing"},
-    "routing": {"registry"},
-    "dispatch": {"agentapi", "codex", "config", "conversations", "payload", "registry", "routing",
+    "registry": set(),
+    "registry.identity": set(),
+    "registry.store": {"config", "registry.identity"},
+    "payload": {"registry.identity", "routing"},
+    "routing": {"registry.identity"},
+    "dispatch": {"agentapi", "codex", "config", "conversations", "payload", "registry.identity", "routing",
                  "antigravity_remote", "runtime"},
     "agentapi": set(),
     "conversations": {"config", "runtime"},
     "codex": {"agentapi"},
     "antigravity_remote": {"agentapi"},
-    "registration": {"antigravity_remote", "config", "registry"},
+    "registration": {"antigravity_remote", "config", "registry.identity"},
     "runtime": {"agentapi", "config"},
     "scheduler": {"dispatch", "payload", "routing"},
 }
@@ -100,10 +102,10 @@ def check_graph(graph, allowed):
 # Limit side effects to the modules that own them. This is a static architecture
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
-    "file": {"registry", "conversations", "antigravity_remote", "runtime", "registration", "scheduler"},
+    "file": {"registry.store", "conversations", "antigravity_remote", "runtime", "registration", "scheduler"},
     "environment": {"config", "agentapi", "registration", "runtime"},
     "process": {"agentapi", "codex", "registration"},
-    "path": {"config", "registry", "conversations", "codex", "antigravity_remote", "runtime", "registration", "scheduler"},
+    "path": {"config", "registry.store", "conversations", "codex", "antigravity_remote", "runtime", "registration", "scheduler"},
     "network": {"conversations", "http", "runtime"},
 }
 

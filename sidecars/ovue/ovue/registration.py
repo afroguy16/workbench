@@ -10,7 +10,7 @@ from typing import Optional, Tuple
 
 from .antigravity_remote import is_valid_conversation_id
 from .config import Config
-from .registry import is_valid_id
+from .registry.identity import is_valid_id
 
 HARNESSES = ("antigravity", "codex", "antigravity-remote")
 MAX_FIELD_LEN = 128

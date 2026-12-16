@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from ovue.config import Config
-from ovue.registry import Registry
+from ovue.registry.identity import Registry
 from ovue.scheduler import ScheduleError, ScheduleStore, dispatch_schedule
 
 

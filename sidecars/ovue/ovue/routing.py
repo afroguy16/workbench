@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from .registry import Registry, resolve_handle, resolve_handles, role_label
+from .registry.identity import Registry, resolve_handle, resolve_handles, role_label
 
 
 @dataclass(frozen=True)

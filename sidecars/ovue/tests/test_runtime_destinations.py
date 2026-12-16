@@ -12,10 +12,10 @@ from ovue import agentapi, conversations, runtime
 from ovue.config import Config
 from ovue.dispatch import deliver
 from ovue.payload import Message
-from ovue.registry import load_registry
+from ovue.registry.store import load_registry
 from ovue.routing import Route
-from test_runtime import CID, helper
-from test_runtime_http import language_server
+from tests.test_runtime import CID, helper
+from tests.test_runtime_http import language_server
 
 
 def resolved_ipv4(address, port):
