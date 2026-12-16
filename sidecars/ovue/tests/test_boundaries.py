@@ -13,7 +13,8 @@ EDGES = {
     "": set(),
     "config": set(),
     "auth": set(),
-    "http": {"auth", "config", "conversations", "dispatch", "messaging.payload", "registry.identity", "registry.store"},
+    "http": {"auth", "config", "harnesses.antigravity.conversations", "dispatch",
+             "messaging.payload", "registry.identity", "registry.store"},
     "registry": set(),
     "registry.identity": set(),
     "registry.store": {"config", "registry.identity"},
@@ -22,11 +23,20 @@ EDGES = {
     "messaging.payload": {"registry.identity", "messaging.models", "messaging.routing"},
     "messaging.routing": {"registry.identity", "messaging.models"},
     "messaging.labels": {"registry.identity", "messaging.models", "messaging.routing"},
-    "dispatch": {"agentapi", "codex", "config", "conversations", "messaging.labels", "messaging.models",
-                 "messaging.routing", "registry.identity"},
-    "agentapi": set(),
-    "conversations": {"config"},
-    "codex": {"agentapi"},
+    "dispatch": {"config", "messaging.labels", "messaging.models", "messaging.routing",
+                 "registry.identity", "harnesses.antigravity.agentapi",
+                 "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
+    "harnesses": set(),
+    "harnesses.result": set(),
+    "harnesses.antigravity": set(),
+    "harnesses.antigravity.agentapi": {"harnesses.result"},
+    "harnesses.antigravity.conversations": {"config"},
+    "harnesses.codex": set(),
+    "harnesses.codex.adapter": {"harnesses.result", "harnesses.codex.process",
+                                "harnesses.codex.protocol", "harnesses.codex.queue"},
+    "harnesses.codex.process": set(),
+    "harnesses.codex.protocol": set(),
+    "harnesses.codex.queue": set(),
 }
 
 
@@ -100,11 +110,11 @@ def check_graph(graph, allowed):
 # Limit side effects to the modules that own them. This is a static architecture
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
-    "file": {"registry.store", "conversations"},
+    "file": {"registry.store", "harnesses.antigravity.conversations"},
     "environment": {"config"},
-    "process": {"agentapi", "codex"},
-    "path": {"config", "registry.store", "conversations", "codex"},
-    "network": {"conversations", "http"},
+    "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process"},
+    "path": {"config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
+    "network": {"harnesses.antigravity.conversations", "http"},
 }
 
 
@@ -130,12 +140,31 @@ def capability_errors(name, source):
 
     errors = []
     for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and not getattr(node, "level", 0):
+            imported = ([item.name for item in node.names] if isinstance(node, ast.Import)
+                        else [(node.module or "") + "." + item.name for item in node.names])
+            for symbol in imported:
+                cap = None
+                if symbol == "subprocess" or symbol.startswith("subprocess."):
+                    cap = "process"
+                elif symbol.startswith(("urllib.request", "socket", "http.client", "http.server")):
+                    cap = "network"
+                elif symbol == "os.environ" or symbol == "os.getenv":
+                    cap = "environment"
+                elif symbol in {"os.open", "io.open", "builtins.open"}:
+                    cap = "file"
+                elif symbol.startswith("pathlib"):
+                    cap = "path"
+                if cap and name not in CAPABILITIES[cap]:
+                    errors.append(f"{name}: {cap} import via {symbol}")
         if isinstance(node, ast.Call):
             symbol = qualified(node.func)
             if symbol in {"__import__", "eval", "exec", "importlib.import_module"}:
                 errors.append(f"{name}: dynamic execution {symbol}")
             cap = None
-            if symbol in {"open", "builtins.open"} or symbol.endswith((".read_text", ".read_bytes", ".write_text", ".write_bytes")):
+            if symbol in {"open", "builtins.open", "os.open", "io.open"} or symbol.endswith(
+                (".open", ".read_text", ".read_bytes", ".write_text", ".write_bytes")
+            ):
                 cap = "file"
             elif symbol.startswith(("subprocess.", "os.kill", "os.spawn", "os.exec")) or symbol == "os.system":
                 cap = "process"
@@ -191,6 +220,10 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("messaging.payload", "import subprocess as s\ns.run([])"))
         self.assertTrue(capability_errors("messaging.payload", "open('file')"))
         self.assertTrue(capability_errors("messaging.payload", "__import__('os')"))
+        self.assertTrue(capability_errors("messaging.payload", "import subprocess"))
+        self.assertTrue(capability_errors("messaging.payload", "from os import environ"))
+        self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path"))
+        self.assertTrue(capability_errors("messaging.payload", "from urllib.request import urlopen"))
 
 
 if __name__ == "__main__":

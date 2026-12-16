@@ -15,7 +15,9 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "sidecars" / "ovue"))
 
-from ovue import codex
+from ovue.harnesses.codex import adapter as codex
+from ovue.harnesses.codex import process as codex_process
+from ovue.harnesses.codex.protocol import Client
 from ovue.config import Config
 from ovue.http import _Server, make_handler
 
@@ -37,10 +39,10 @@ def main():
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             encoding="utf-8", start_new_session=True,
         )
-        timer = threading.Timer(10, codex._stop, args=(process,))
+        timer = threading.Timer(10, codex_process._stop, args=(process,))
         timer.start()
         try:
-            client = codex._Client(process)
+            client = Client(process)
             client.request("initialize", {"clientInfo": {
                 "name": "ovue-check", "title": "Ovue check", "version": "1.0"
             }})
@@ -54,7 +56,7 @@ def main():
             return thread.get("turns", [])
         finally:
             timer.cancel()
-            codex._stop(process)
+            codex_process._stop(process)
             for stream in (process.stdin, process.stdout):
                 if stream:
                     stream.close()

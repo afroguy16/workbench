@@ -2,7 +2,8 @@
 
 from typing import Tuple
 
-from . import agentapi, codex, conversations
+from .harnesses.antigravity import agentapi, conversations
+from .harnesses.codex import adapter as codex
 from .config import Config
 from .messaging.labels import render_prompt
 from .messaging.models import Message

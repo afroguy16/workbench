@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID
 
-from ovue.agentapi import Delivery
+from ovue.harnesses.result import Delivery
 from ovue.config import Config
 from ovue.dispatch import deliver
 from ovue.messaging.payload import parse_message

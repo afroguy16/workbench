@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sys
 
-from . import conversations
+from .harnesses.antigravity import conversations
 from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
