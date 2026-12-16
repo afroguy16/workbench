@@ -7,7 +7,8 @@ import sys
 import threading
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import antigravity_remote, conversations, registration, runtime
+from . import antigravity_remote, registration, runtime
+from .harnesses.antigravity import conversations
 from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver

@@ -2,7 +2,9 @@
 
 from typing import Tuple
 
-from . import agentapi, antigravity_remote, codex, conversations, runtime
+from . import antigravity_remote, runtime
+from .harnesses.antigravity import agentapi, conversations
+from .harnesses.codex import adapter as codex
 from .config import Config
 from .messaging.labels import render_prompt
 from .messaging.models import Message

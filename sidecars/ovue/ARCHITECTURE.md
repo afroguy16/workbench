@@ -79,3 +79,7 @@ The registry store reads a fresh snapshot from disk on each request. Identity re
 ## 7. Messaging
 
 Message models, request parsing, target selection and audience labels live in the messaging package. Rendering uses the original selectors and the same registry snapshot for both harnesses. Routing and payload tests run in the package suite, while mixed-harness tests remain in the cross-module suite.
+
+## 8. Harness packages
+
+Antigravity owns its command and conversation metadata access. Codex owns thread validation, JSON protocol handling, helper process lifecycle and queue acknowledgement handling in separate modules. Both return the shared delivery result. The opt-in check uses the same protocol client as the adapter.
