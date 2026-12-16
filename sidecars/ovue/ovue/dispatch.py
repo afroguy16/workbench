@@ -5,7 +5,7 @@ from typing import Tuple
 from . import agentapi, codex, conversations
 from .config import Config
 from .payload import Message
-from .registry import Registry, registered_agent, target_harness
+from .registry.identity import Registry, registered_agent, target_harness
 from .routing import select_targets
 
 
