@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,7 +66,10 @@ def main():
                 "resources": [{"gitFolder": {"folderUri": workspace.as_uri()}}]
             }
         }), encoding="utf-8")
-        command = [sys.executable, str(ROOT / "agents" / "register_me.py"),
+        # Exercise the installed runtime script used by the identity skill.
+        installed_script = agents / "register_me.py"
+        shutil.copy2(ROOT / "agents" / "register_me.py", installed_script)
+        command = [sys.executable, str(installed_script),
                    "--harness", "codex", "--session-id", args.session_id,
                    "--agents-dir", str(agents), "--projects-dir", str(projects),
                    "--workspace", str(workspace)]

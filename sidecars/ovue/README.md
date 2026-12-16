@@ -94,7 +94,7 @@ The check sends a real Codex turn and may consume model usage. It does not creat
 - If the CLI cannot start, check `OVUE_CODEX_BIN`, PATH and the sidecar user's executable permissions.
 - If thread lookup fails, check the UUID, local Codex sign-in, `CODEX_HOME` and CLI version. Generate the installed protocol schema with `codex app-server generate-json-schema --out <temporary-directory>` when checking compatibility.
 - If the workspace does not match, register the actual thread working directory and verify the project mapping. Ovue refuses to send to a different directory.
-- A desktop thread is available only if the local CLI can read its persisted history. Remote, unavailable or incompatible desktop threads cannot be resumed by this adapter. The adapter does not attach to a live desktop UI. Avoid sending while the same thread is active elsewhere.
+- A desktop thread is available only if the local CLI can read its persisted history. Remote, unavailable or incompatible desktop threads cannot be resumed by this adapter. The adapter does not attach to a live desktop UI. A separate app-server can report `notLoaded` for a thread that is active in another client. That status cannot establish global idleness. Confirm the thread is idle independently before sending.
 - If delivery times out, inspect the target session before retrying. An acknowledgement can be lost after a turn starts. Ovue does not retry automatically.
 - If a turn needs approval or fails after acceptance, inspect the Codex session directly. Ovue does not expose Codex status or replies through the status endpoint.
 

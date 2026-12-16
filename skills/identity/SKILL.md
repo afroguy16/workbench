@@ -7,23 +7,25 @@ description: Claim or recover an agent identity in the shared Workbench roster f
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
-Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added shared Codex registration and recovery.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: clarified installed Codex boot and recovery.
 
 ## 1. Claim and register identity
 
 ### 1.1 Ask for the boot JSON
 
-If the user has not yet sent a `{"boot": {"role": "...", "task": "..."}}` payload, ask for it and wait.
+Use the same [boot JSON](https://github.com/afroguy16/workbench/blob/main/agents/boot.schema.json) for Antigravity and Codex. For example, `{"boot": {"role": "@dev", "task": "Take ticket 123"}}`. The task is optional. Ask for the payload if the user has not provided one.
 
 ### 1.2 Register with `register_me.py`
 
-Run the script with the boot role. It detects `ANTIGRAVITY_CONVERSATION_ID` or `CODEX_THREAD_ID` when exactly one is set.
+Run the installed script with the boot role. It detects `ANTIGRAVITY_CONVERSATION_ID` or `CODEX_THREAD_ID` when exactly one is set.
 
 ```bash
 python3 ~/.gemini/config/agents/register_me.py --role "<boot.role>"
 ```
 
-If the harness or ID cannot be detected, pass `--harness antigravity --conversation-id "<conversation-id>"` or `--harness codex --session-id "<thread-uuid>"`. Run from the intended project workspace or pass `--workspace` with its path. Both harnesses use the same name pool, roles, project registry, roster and profiles.
+If the harness or ID cannot be detected, pass `--harness antigravity --conversation-id "<conversation-id>"` or `--harness codex --session-id "<thread-uuid>"`. Run from the intended project workspace or pass `--workspace` with its path. For Codex, use the current thread UUID supplied by the runtime. Never substitute another thread. Both harnesses use the same name pool, roles, project registry, roster and profiles.
+
+If the script or flags are missing, follow the [installation and update guide](https://github.com/afroguy16/workbench/blob/main/agents/README.md#6-install-or-update-identity-for-codex). For a nondefault runtime, invoke `register_me.py` from its installed location and pass `--agents-dir` and `--projects-dir`. If `boot.profile` is supplied for an existing identity, use recovery and confirm it matches the returned profile. Do not claim a new name.
 
 ### 1.3 Onboard and start
 

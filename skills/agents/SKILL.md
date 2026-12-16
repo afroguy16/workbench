@@ -11,7 +11,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: clarified shared 
 
 ## 1. Boot and register an agent
 
-Follow `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/identity/SKILL.md` to claim an identity with `register_me.py` or recover an existing identity after context compaction.
+Follow the [identity skill](https://raw.githubusercontent.com/afroguy16/workbench/main/skills/identity/SKILL.md) for the shared boot JSON, Codex or Antigravity registration, and recovery after context compaction. Use the [installation guide](https://github.com/afroguy16/workbench/blob/main/agents/README.md#6-install-or-update-identity-for-codex) if the installed script or skill is out of date.
 
 ## 2. Add or define a role
 
