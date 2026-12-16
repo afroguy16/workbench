@@ -6,6 +6,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued follow-ups.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared sender and audience labels.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and sender validation.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: linked the proposed module boundaries.
 
 ## 1. Request flow
 
@@ -47,3 +48,5 @@ A successful response confirms queue acknowledgement. It does not confirm that t
 Antigravity status uses conversation metadata and the local transcript. Codex status and latest reply are explicitly unsupported and return HTTP `501` with null fields. Ovue never reads Antigravity transcripts for a registered Codex thread.
 
 One shared secret authorizes access to the host's registered agents. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [setup and troubleshooting](README.md#6-codex-receiver-setup) for runtime requirements and the opt-in verification procedure.
+
+The [module boundary design](MODULE_BOUNDARIES.md) maps the current implementation and proposes a staged migration. The proposed modules are not yet implemented.
