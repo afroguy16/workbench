@@ -11,7 +11,7 @@ from . import antigravity_remote, conversations, registration, runtime
 from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
-from .payload import parse_message
+from .messaging.payload import parse_message
 from .registry.identity import (
     Registry,
     find_registered_agent,
