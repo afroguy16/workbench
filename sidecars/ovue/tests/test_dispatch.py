@@ -6,7 +6,7 @@ from unittest.mock import ANY, patch
 
 from ovue.harnesses.result import Delivery
 from ovue.config import Config
-from ovue.dispatch import deliver
+from ovue.delivery.dispatch import deliver
 from ovue.messaging.models import Message
 from ovue.registry.identity import registered_agent, target_harness
 from ovue.registry.store import load_registry
@@ -42,10 +42,10 @@ class DispatchTests(unittest.TestCase):
         registry = load_registry(self.config)
         self.assertEqual(registry.agent_handles["codex"], SID)
         self.assertEqual(registry.agent_handles["cloud"], REMOTE_SID)
-        with patch("ovue.dispatch.conversations.exists", return_value=True) as exists, \
-             patch("ovue.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
-             patch("ovue.dispatch.codex.send_message", return_value=Delivery(True)) as cx, \
-             patch("ovue.dispatch.antigravity_remote.send_message",
+        with patch("ovue.delivery.dispatch.conversations.exists", return_value=True) as exists, \
+             patch("ovue.delivery.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
+             patch("ovue.delivery.dispatch.codex.send_message", return_value=Delivery(True)) as cx, \
+             patch("ovue.delivery.dispatch.antigravity_remote.send_message",
                    return_value=Delivery(True, REMOTE_SID, message_id="mid-1")) as ar:
             status, body = deliver(Message("hi", Route(roles=("role-dev",))), registry, self.config)
         self.assertEqual((status, body["sent"]), (200, 3))
@@ -56,7 +56,7 @@ class DispatchTests(unittest.TestCase):
 
     def test_codex_success_reports_queued_state(self):
         registry = load_registry(self.config)
-        with patch("ovue.dispatch.codex.send_message", return_value=Delivery(True, SID)):
+        with patch("ovue.delivery.dispatch.codex.send_message", return_value=Delivery(True, SID)):
             status, body = deliver(Message("hi", Route(conversations=(SID,))), registry, self.config)
         self.assertEqual(status, 200)
         self.assertEqual(body["results"][0]["delivery_state"], "queued")
@@ -72,8 +72,8 @@ class DispatchTests(unittest.TestCase):
 
     def test_failures_are_reported_without_falling_back(self):
         registry = load_registry(self.config)
-        with patch("ovue.dispatch.codex.send_message", return_value=Delivery(False, SID, "rejected")), \
-             patch("ovue.dispatch.agentapi.send_message") as ag:
+        with patch("ovue.delivery.dispatch.codex.send_message", return_value=Delivery(False, SID, "rejected")), \
+             patch("ovue.delivery.dispatch.agentapi.send_message") as ag:
             status, body = deliver(Message("hi", Route(conversations=(SID,))), registry, self.config)
         self.assertEqual(status, 502)
         self.assertEqual(body["results"][0]["error"], "rejected")
@@ -104,7 +104,7 @@ class DispatchTests(unittest.TestCase):
             target_harness({"conversation_id": "a", "session_id": "b"})
 
     def test_unlisted_legacy_id_still_checks_existence(self):
-        with patch("ovue.dispatch.conversations.exists", return_value=False) as exists:
+        with patch("ovue.delivery.dispatch.conversations.exists", return_value=False) as exists:
             status, body = deliver(Message("hi", Route(conversations=("missing",))),
                                    load_registry(self.config), self.config)
         self.assertEqual(status, 502)

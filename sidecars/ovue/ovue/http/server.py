@@ -7,13 +7,13 @@ import sys
 import threading
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import antigravity_remote, registration, runtime
-from .harnesses.antigravity import conversations
+from .. import antigravity_remote, registration, runtime
 from .auth import is_authorized
-from .config import Config
-from .dispatch import deliver
-from .messaging.payload import parse_message
-from .registry.identity import (
+from ..config import Config
+from ..delivery.dispatch import deliver
+from ..delivery import status as delivery_status
+from ..messaging.payload import parse_message
+from ..registry.identity import (
     Registry,
     find_registered_agent,
     is_valid_id,
@@ -21,8 +21,8 @@ from .registry.identity import (
     resolve_handle,
     target_harness,
 )
-from .registry.store import load_registry
-from .scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker
+from ..registry.store import empty_registry, load_registry
+from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker
 
 
 class _Server(ThreadingHTTPServer):
@@ -259,7 +259,7 @@ def make_handler(config: Config, schedule_store=None):
         def _get_status(self, conversation_id: str):
             if not self._authorized():
                 return
-            if not is_valid_id(conversation_id):
+            if not delivery_status.valid_conversation_id(conversation_id):
                 self._send(400, {"ok": False, "error": "Invalid conversation_id"})
                 return
             try:
@@ -267,44 +267,8 @@ def make_handler(config: Config, schedule_store=None):
             except ValueError as exc:
                 self._send(503, {"ok": False, "error": str(exc)})
                 return
-            try:
-                agent = registered_agent(registry, conversation_id)
-                harness = target_harness(agent)
-            except ValueError as exc:
-                self._send(409, {"ok": False, "error": str(exc)})
-                return
-            if harness == "codex":
-                self._send(501, {
-                    "ok": False, "conversation_id": conversation_id, "harness": "codex",
-                    "status_supported": False, "run_state": None, "latest_reply": None,
-                    "error": "Codex conversation status and latest reply are not supported",
-                })
-                return
-            if harness == "antigravity-remote":
-                if not antigravity_remote.is_valid_conversation_id(conversation_id):
-                    self._send(409, {"ok": False, "error": "Antigravity remote conversation_id must be a UUID"})
-                    return
-                try:
-                    pending = antigravity_remote.pending_count(conversation_id, config.inbox_dir)
-                except antigravity_remote.InboxError as exc:
-                    self._send(500, {"ok": False, "error": str(exc)})
-                    return
-                self._send(501, {
-                    "ok": False, "conversation_id": conversation_id, "harness": "antigravity-remote",
-                    "status_supported": False, "run_state": None, "latest_reply": None,
-                    "pending_inbox_count": pending,
-                    "error": "Antigravity remote conversation status and latest reply are not supported",
-                })
-                return
-            try:
-                found = conversations.status(conversation_id, config)
-            except runtime.RuntimeUnavailable as exc:
-                self._send(503, {"ok": False, "error": str(exc)})
-                return
-            if found is None:
-                self._send(404, {"ok": False, "error": "Conversation not found"})
-            else:
-                self._send(200, found)
+            status, body = delivery_status.get_status(conversation_id, registry, config)
+            self._send(status, body)
 
         def _get_inbox(self, raw_recipient: str, query: str):
             if not self._authorized():
@@ -421,7 +385,7 @@ def make_handler(config: Config, schedule_store=None):
             try:
                 registry = load_registry(config)
             except ValueError as exc:
-                registry, registry_error = Registry(), str(exc)
+                registry, registry_error = empty_registry(), str(exc)
             try:
                 message = parse_message(raw_body, self.headers.get("Content-Type", ""), registry)
             except (UnicodeDecodeError, ValueError) as exc:  # JSONDecodeError is a ValueError

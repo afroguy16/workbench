@@ -12,9 +12,10 @@ PACKAGE = Path(__file__).resolve().parents[1] / "ovue"
 EDGES = {
     "": set(),
     "config": set(),
-    "auth": set(),
-    "http": {"auth", "config", "harnesses.antigravity.conversations", "dispatch",
-             "messaging.payload", "registry.identity", "registry.store"},
+    "http": {"http.server"},
+    "http.auth": set(),
+    "http.server": {"http.auth", "config", "delivery.dispatch", "delivery.status",
+                    "messaging.payload", "registry.store"},
     "registry": set(),
     "registry.identity": set(),
     "registry.store": {"config", "registry.identity"},
@@ -23,9 +24,11 @@ EDGES = {
     "messaging.payload": {"registry.identity", "messaging.models", "messaging.routing"},
     "messaging.routing": {"registry.identity", "messaging.models"},
     "messaging.labels": {"registry.identity", "messaging.models", "messaging.routing"},
-    "dispatch": {"config", "messaging.labels", "messaging.models", "messaging.routing",
-                 "registry.identity", "harnesses.antigravity.agentapi",
-                 "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
+    "delivery": set(),
+    "delivery.dispatch": {"config", "messaging.labels", "messaging.models", "messaging.routing",
+                          "registry.identity", "harnesses.antigravity.agentapi",
+                          "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
+    "delivery.status": {"config", "registry.identity", "harnesses.antigravity.conversations"},
     "harnesses": set(),
     "harnesses.result": set(),
     "harnesses.antigravity": set(),
@@ -114,7 +117,7 @@ CAPABILITIES = {
     "environment": {"config"},
     "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process"},
     "path": {"config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
-    "network": {"harnesses.antigravity.conversations", "http"},
+    "network": {"harnesses.antigravity.conversations", "http.server"},
 }
 
 
@@ -151,8 +154,10 @@ def capability_errors(name, source):
                     cap = "network"
                 elif symbol == "os.environ" or symbol == "os.getenv":
                     cap = "environment"
-                elif symbol in {"os.open", "io.open", "builtins.open"}:
+                elif symbol in {"os.open", "io.open", "builtins.open", "os.listdir", "os.scandir", "os.walk"}:
                     cap = "file"
+                elif symbol.startswith(("shutil", "tempfile", "glob")):
+                    errors.append(f"{name}: filesystem import via {symbol}")
                 elif symbol.startswith("pathlib"):
                     cap = "path"
                 if cap and name not in CAPABILITIES[cap]:
@@ -161,16 +166,30 @@ def capability_errors(name, source):
             symbol = qualified(node.func)
             if symbol in {"__import__", "eval", "exec", "importlib.import_module"}:
                 errors.append(f"{name}: dynamic execution {symbol}")
+            if symbol in {"os.remove", "os.unlink", "os.mkdir", "os.makedirs", "os.rename", "os.replace"} or symbol.endswith(
+                (".write_text", ".write_bytes", ".unlink", ".mkdir", ".rmdir", ".rename")
+            ):
+                errors.append(f"{name}: filesystem mutation {symbol}")
+            if symbol in {"open", "builtins.open", "io.open", "os.open"} or symbol.endswith(".open"):
+                mode = next((kw.value for kw in node.keywords if kw.arg == "mode"), None)
+                if mode is None and len(node.args) > 1:
+                    mode = node.args[1]
+                if isinstance(mode, ast.Constant) and isinstance(mode.value, str) and any(
+                    flag in mode.value for flag in "wax+"
+                ):
+                    errors.append(f"{name}: file write via {symbol}")
             cap = None
             if symbol in {"open", "builtins.open", "os.open", "io.open"} or symbol.endswith(
                 (".open", ".read_text", ".read_bytes", ".write_text", ".write_bytes")
             ):
                 cap = "file"
-            elif symbol.startswith(("subprocess.", "os.kill", "os.spawn", "os.exec")) or symbol == "os.system":
+            elif symbol.startswith(("subprocess.", "os.kill", "os.spawn", "os.exec")) or symbol in {"os.system", "os.popen"}:
                 cap = "process"
             elif symbol in {"os.getenv", "os.environ.get"}:
                 cap = "environment"
-            elif symbol.startswith(("os.path.", "os.listdir", "os.scandir", "os.stat", "os.mkdir", "os.unlink")) or symbol in {
+            elif symbol in {"os.listdir", "os.scandir", "os.walk"}:
+                cap = "file"
+            elif symbol.startswith(("os.path.", "os.stat")) or symbol in {
                 "pathlib.Path", "Path", "os.path.abspath"
             }:
                 cap = "path"
@@ -224,6 +243,9 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("messaging.payload", "from os import environ"))
         self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path"))
         self.assertTrue(capability_errors("messaging.payload", "from urllib.request import urlopen"))
+        self.assertTrue(capability_errors("registry.store", "open('file', 'w')"))
+        self.assertTrue(capability_errors("harnesses.codex.adapter", "import os; os.listdir('/')"))
+        self.assertTrue(capability_errors("registry.store", "import os; os.unlink('file')"))
 
 
 if __name__ == "__main__":
