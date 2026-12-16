@@ -82,8 +82,9 @@ class AudienceTests(unittest.TestCase):
                 self.assertEqual({cid for cid, _ in calls}, {self.ids[n] for n in expected})
                 self.assertEqual(len(calls), len(expected))
                 for _, prompt in calls:
+                    sender_exclusion = "Except: sender @AgentA\n" if isinstance(route, dict) and "roles" in route else ""
                     self.assertEqual(prompt, f"From: @AgentA (Dev)\nTo: {audience}\n"
-                                             "Caller: name=External, role=qa\n\nhello")
+                                             f"{sender_exclusion}Caller: name=External, role=qa\n\nhello")
                     labels = prompt.split("\n\n", 1)[0]
                     for routing_id in [*self.ids.values(), self.dev, self.qa, self.pa, self.pb]:
                         self.assertNotIn(routing_id, labels)
@@ -91,14 +92,18 @@ class AudienceTests(unittest.TestCase):
     def test_exclusions_sender_and_overlap_apply_after_selection(self):
         route = {"conversations": ["@AgentB", "@AgentC", "@AgentD", "@AgentE", "@AgentA"],
                  "roles": ["@dev"], "projects": ["@ProjectA"],
-                 "exclude": {"conversations": ["@AgentE", "@AgentF"], "roles": ["@qa"],
+                 "exclude": {"conversations": ["@AgentE"], "roles": ["@qa"],
                              "projects": ["@ProjectB"]}}
         status, result, calls = self.send({"message": {
             "from": "@AgentA", "to": route, "prompt": "hello"}})
-        self.assertEqual((status, result["sent"]), (200, 1))
-        self.assertEqual(calls, [(self.ids["AgentB"],
-            "From: @AgentA (Dev)\nTo: @AgentB, @AgentC, @AgentD, @AgentE, @AgentA, "
-            "@Dev in @ProjectA\n\nhello")])
+        self.assertEqual((status, result["sent"]), (200, 2))
+        expected = ("From: @AgentA (Dev)\nTo: @AgentB, @AgentC, @AgentD, @AgentE, @AgentA, "
+                    "@Dev in @ProjectA\nExcept: @AgentE, role @QA, project @ProjectB, "
+                    "sender @AgentA\n\nhello")
+        self.assertCountEqual(calls, [(self.ids["AgentB"], expected), (self.ids["AgentF"], expected)])
+        for _, prompt in calls:
+            for routing_id in [*self.ids.values(), self.dev, self.qa, self.pa, self.pb]:
+                self.assertNotIn(routing_id, prompt.split("\n\n", 1)[0])
 
     def test_missing_and_unregistered_sender_never_become_agent_identity(self):
         for sender in (None, uid(999)):
@@ -118,12 +123,20 @@ class AudienceTests(unittest.TestCase):
         _, _, calls = self.send({"message": {"to": uid(999), "prompt": "hello"}})
         self.assertEqual(calls[0][1], "To: unregistered conversation\n\nhello")
 
-    def test_project_only_and_missing_role_do_not_invent_identity(self):
+    def test_project_only(self):
         _, _, calls = self.send({"message": {"to": {"projects": ["@ProjectB"]}, "prompt": "hello"}})
         self.assertEqual(calls[0][1], "To: agents in @ProjectB\n\nhello")
-        self.registry.agents[0]["role_id"] = uid(999)
-        _, _, calls = self.send({"message": {"from": "@AgentA", "to": "@AgentB", "prompt": "hello"}})
-        self.assertEqual(calls[0][1], "From: @AgentA\nTo: @AgentB\n\nhello")
+
+    def test_registered_sender_requires_a_resolvable_role_before_any_delivery(self):
+        for role_id in (None, "", uid(999)):
+            with self.subTest(role_id=role_id):
+                self.registry.agents[0]["role_id"] = role_id
+                status, result, calls = self.send({"message": {
+                    "from": "@AgentA", "to": {"conversations": ["@AgentB", "@AgentC"]},
+                    "prompt": "hello"}})
+                self.assertEqual(status, 503)
+                self.assertEqual(result["error"], "Registered sender role is missing or unknown")
+                self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

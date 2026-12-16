@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import json
 import os
 import re
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from .config import Config
 
@@ -101,12 +101,16 @@ def target_harness(agent: dict) -> str:
     return harness
 
 
-def registered_agent(registry: Registry, conversation_id: str) -> dict:
+def find_registered_agent(registry: Registry, conversation_id: str) -> Optional[dict]:
     matches = [a for a in registry.agents if a.get("conversation_id") == conversation_id]
     if len(matches) > 1:
         raise ValueError("Ambiguous registered conversation_id")
+    return matches[0] if matches else None
+
+
+def registered_agent(registry: Registry, conversation_id: str) -> dict:
     # Raw unregistered IDs retain the legacy Antigravity existence check.
-    return matches[0] if matches else {"conversation_id": conversation_id}
+    return find_registered_agent(registry, conversation_id) or {"conversation_id": conversation_id}
 
 
 def load_registry(config: Config) -> Registry:

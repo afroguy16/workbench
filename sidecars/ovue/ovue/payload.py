@@ -4,8 +4,8 @@ from dataclasses import dataclass
 import json
 from typing import Optional
 
-from .registry import Registry, registered_agent, resolve_handle, role_label
-from .routing import Route, audience_label, parse_route
+from .registry import Registry, find_registered_agent, resolve_handle, role_label
+from .routing import Route, audience_exclusions, audience_label, parse_route
 
 
 @dataclass(frozen=True)
@@ -26,15 +26,23 @@ class Message:
         """Render the same sender and original audience for every harness."""
         lines = []
         if self.sender:
-            name = registry.display_name("agent", self.sender)
-            if name:
-                agent = registered_agent(registry, self.sender)
-                role = registry.display_name("role", agent.get("role_id")) if agent.get("role_id") else ""
-                lines.append(f"From: @{name}" + (f" ({role_label(role)})" if role else ""))
+            agent = find_registered_agent(registry, self.sender)
+            if agent is not None:
+                name = registry.display_name("agent", self.sender)
+                if not name:
+                    raise ValueError("Registered sender has no unique handle")
+                role_id = agent.get("role_id")
+                role = registry.display_name("role", role_id) if isinstance(role_id, str) else ""
+                if not role:
+                    raise ValueError("Registered sender role is missing or unknown")
+                lines.append(f"From: @{name} ({role_label(role)})")
         if self.route:
             audience = audience_label(self.route, registry)
             if audience:
                 lines.append(f"To: {audience}")
+            exclusions = audience_exclusions(self.route, registry, self.sender)
+            if exclusions:
+                lines.append(f"Except: {exclusions}")
         if self.caller:
             parts = []
             for key in ("name", "type", "role"):

@@ -6,6 +6,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented Codex 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented the verified desktop writer limitation.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued Codex delivery.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented sender and audience labels.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and invalid sender roles.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -40,11 +41,12 @@ For agent messages, set `message.from` to the sender's registered `@handle` or s
 ```text
 From: @AgentA (Dev)
 To: @AgentB, @AgentC, @Dev in @ProjectA
+Except: @AgentC, role @QA, project @ProjectB
 
 Please review the change.
 ```
 
-The audience shows the requested selectors before expansion and exclusions. Role and project filters match together, named agents are added, and each remaining agent receives one message. The sender and excluded agents are skipped. A missing or unregistered sender has no `From` label. Optional top-level `id` fields appear separately as `Caller` metadata. The shared secret authorizes the request and does not independently authenticate the claimed sender.
+The audience shows the requested selectors before expansion. The `Except` label shows explicit exclusions and identifies the sender when the route selects it. Role and project filters match together, named agents are added, and each remaining agent receives one message. A missing or unregistered sender has no `From` label. A registered sender with a missing or unknown role causes HTTP 503 before delivery. Optional top-level `id` fields appear separately as `Caller` metadata. The shared secret authorizes the request and does not independently authenticate the claimed sender.
 
 ## 5. Setup
 
