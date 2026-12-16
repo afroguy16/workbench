@@ -7,6 +7,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented the ve
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued Codex delivery.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented sender and audience labels.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and invalid sender roles.
+Updated 16 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan. Documented new-conversation behavior.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -33,7 +34,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `GET /health`: liveness check (`200 OK`).
 - `GET /status/<conversation_id>`: authenticated status and latest reply lookup for Antigravity. Codex returns `501` with `status_supported: false` and null status fields.
 - `POST /` or `POST /ovue`: authenticated dispatch:
-  - **New conversation:** Omit `message.to` to start a new conversation in the configured `projectId`.
+  - **New conversation:** Omit `message.to` to start an Antigravity conversation in its configured default project. See [Starting a new conversation](#41-starting-a-new-conversation).
   - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
 
 For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. Both harnesses receive the same prompt, with labels such as the following.
@@ -47,6 +48,22 @@ Please review the change.
 ```
 
 The audience shows the requested selectors before expansion. The `Except` label shows explicit exclusions and identifies the sender when the route selects it. Role and project filters match together, named agents are added, and each remaining agent receives one message. A missing or unregistered sender has no `From` label. A registered sender with a missing or unknown role causes HTTP 503 before delivery. Optional top-level `id` fields appear separately as `Caller` metadata. The shared secret authorizes the request and does not independently authenticate the claimed sender.
+
+### 4.1 Starting a new conversation
+
+A request without `message.to` starts a new Antigravity conversation.
+
+```json
+{
+  "message": {
+    "prompt": "Hello"
+  }
+}
+```
+
+Antigravity chooses its configured default project. This can be the Ovue project. The request cannot select a different project or create a new Codex thread.
+
+To reach an existing agent on either harness, provide a recipient in `message.to`. A `projects` selector filters registered agents and does not set the project for a new conversation.
 
 ## 5. Setup
 
