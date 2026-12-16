@@ -57,3 +57,7 @@ The default Ovue suite checks HTTP framing and authentication and verifies the p
 ## 6. Registry storage
 
 The registry store reads a fresh snapshot from disk on each request. Identity resolution, handle validation and harness selection live in the registry identity module. CI discovers both package unit tests and cross-module tests. The identity suite continues to run separately.
+
+## 7. Messaging
+
+Message models, request parsing, target selection and audience labels live in the messaging package. Rendering uses the original selectors and the same registry snapshot for both harnesses. Routing and payload tests run in the package suite, while mixed-harness tests remain in the cross-module suite.

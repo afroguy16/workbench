@@ -8,7 +8,7 @@ from . import conversations
 from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
-from .payload import parse_message
+from .messaging.payload import parse_message
 from .registry.identity import Registry, is_valid_id, registered_agent, target_harness
 from .registry.store import load_registry
 
