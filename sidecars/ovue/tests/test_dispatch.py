@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import ANY, patch
 
-from ovue.agentapi import Delivery
+from ovue.harnesses.result import Delivery
 from ovue.config import Config
 from ovue.dispatch import deliver
 from ovue.messaging.models import Message

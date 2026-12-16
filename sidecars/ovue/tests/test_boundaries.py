@@ -13,7 +13,8 @@ EDGES = {
     "": set(),
     "config": set(),
     "auth": set(),
-    "http": {"auth", "config", "conversations", "dispatch", "messaging.payload", "registry.identity", "registry.store",
+    "http": {"auth", "config", "harnesses.antigravity.conversations", "dispatch",
+             "messaging.payload", "registry.identity", "registry.store",
              "antigravity_remote", "registration", "messaging.routing", "runtime", "scheduler"},
     "registry": set(),
     "registry.identity": set(),
@@ -23,15 +24,25 @@ EDGES = {
     "messaging.payload": {"registry.identity", "messaging.models", "messaging.routing"},
     "messaging.routing": {"registry.identity", "messaging.models"},
     "messaging.labels": {"registry.identity", "messaging.models", "messaging.routing"},
-    "dispatch": {"agentapi", "codex", "config", "conversations", "messaging.labels", "messaging.models",
-                 "messaging.routing", "registry.identity", "antigravity_remote", "runtime"},
-    "agentapi": set(),
-    "conversations": {"config", "runtime"},
-    "codex": {"agentapi"},
-    "antigravity_remote": {"agentapi"},
+    "dispatch": {"config", "messaging.labels", "messaging.models", "messaging.routing",
+                 "registry.identity", "harnesses.antigravity.agentapi",
+                 "harnesses.antigravity.conversations", "harnesses.codex.adapter",
+                 "antigravity_remote", "runtime"},
+    "harnesses": set(),
+    "harnesses.result": set(),
+    "harnesses.antigravity": set(),
+    "harnesses.antigravity.agentapi": {"harnesses.result"},
+    "harnesses.antigravity.conversations": {"config", "runtime"},
+    "antigravity_remote": {"harnesses.result"},
     "registration": {"antigravity_remote", "config", "registry.identity"},
-    "runtime": {"agentapi", "config"},
+    "runtime": {"config", "harnesses.antigravity.agentapi"},
     "scheduler": {"dispatch", "messaging.models", "messaging.routing"},
+    "harnesses.codex": set(),
+    "harnesses.codex.adapter": {"harnesses.result", "harnesses.codex.process",
+                                "harnesses.codex.protocol", "harnesses.codex.queue"},
+    "harnesses.codex.process": set(),
+    "harnesses.codex.protocol": set(),
+    "harnesses.codex.queue": set(),
 }
 
 
@@ -105,11 +116,13 @@ def check_graph(graph, allowed):
 # Limit side effects to the modules that own them. This is a static architecture
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
-    "file": {"registry.store", "conversations", "antigravity_remote", "runtime", "registration", "scheduler"},
-    "environment": {"config", "agentapi", "registration", "runtime"},
-    "process": {"agentapi", "codex", "registration"},
-    "path": {"config", "registry.store", "conversations", "codex", "antigravity_remote", "runtime", "registration", "scheduler"},
-    "network": {"conversations", "http", "runtime"},
+    "file": {"registry.store", "harnesses.antigravity.conversations",
+             "antigravity_remote", "runtime", "registration", "scheduler"},
+    "environment": {"config", "harnesses.antigravity.agentapi", "registration", "runtime"},
+    "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process", "registration"},
+    "path": {"config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter",
+             "antigravity_remote", "runtime", "registration", "scheduler"},
+    "network": {"harnesses.antigravity.conversations", "http", "runtime"},
 }
 
 
@@ -139,18 +152,28 @@ def capability_errors(name, source):
             imported = ([item.name for item in node.names] if isinstance(node, ast.Import)
                         else [(node.module or "") + "." + item.name for item in node.names])
             for symbol in imported:
-                if symbol == "multiprocessing" or symbol.startswith((
-                    "multiprocessing.", "asyncio.subprocess.", "asyncio.create_subprocess_",
+                cap = None
+                if symbol in {"subprocess", "multiprocessing", "asyncio.subprocess"} or symbol.startswith((
+                    "subprocess.", "multiprocessing.", "asyncio.subprocess.", "asyncio.create_subprocess_",
                     "concurrent.futures.ProcessPoolExecutor",
-                )) or symbol == "asyncio.subprocess":
-                    if name not in CAPABILITIES["process"]:
-                        errors.append(f"{name}: process import via {symbol}")
+                )):
+                    cap = "process"
+                elif symbol.startswith(("urllib.request", "socket", "http.client", "http.server")):
+                    cap = "network"
+                elif symbol == "os.environ" or symbol == "os.getenv":
+                    cap = "environment"
+                elif symbol in {"os.open", "io.open", "builtins.open"}:
+                    cap = "file"
+                elif symbol.startswith("pathlib"):
+                    cap = "path"
+                if cap and name not in CAPABILITIES[cap]:
+                    errors.append(f"{name}: {cap} import via {symbol}")
         if isinstance(node, ast.Call):
             symbol = qualified(node.func)
             if symbol in {"__import__", "eval", "exec", "importlib.import_module"}:
                 errors.append(f"{name}: dynamic execution {symbol}")
             cap = None
-            if symbol in {"open", "builtins.open"} or symbol.endswith(
+            if symbol in {"open", "builtins.open", "os.open", "io.open"} or symbol.endswith(
                 (".open", ".read_text", ".read_bytes", ".write_text", ".write_bytes")
             ):
                 cap = "file"
@@ -225,6 +248,10 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path\nPath('file').open()"))
         self.assertTrue(capability_errors("messaging.payload", "from os import environ as env\nenv['OVUE_SECRET']"))
         self.assertTrue(capability_errors("messaging.payload", "__import__('os')"))
+        self.assertTrue(capability_errors("messaging.payload", "import subprocess"))
+        self.assertTrue(capability_errors("messaging.payload", "from os import environ"))
+        self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path"))
+        self.assertTrue(capability_errors("messaging.payload", "from urllib.request import urlopen"))
 
 
 if __name__ == "__main__":
