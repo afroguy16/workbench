@@ -8,7 +8,8 @@ from ovue.agentapi import Delivery
 from ovue.config import Config
 from ovue.dispatch import deliver
 from ovue.payload import Message
-from ovue.registry import load_registry, registered_agent, target_harness
+from ovue.registry.identity import registered_agent, target_harness
+from ovue.registry.store import load_registry
 from ovue.routing import Route
 
 SID = "12345678-1234-7123-8123-123456789abc"

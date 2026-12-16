@@ -2,7 +2,7 @@ import json
 import unittest
 
 from ovue.payload import Caller, parse_message
-from ovue.registry import Registry
+from ovue.registry.identity import Registry
 
 REGISTRY = Registry(
     agents=[{"name": "One", "conversation_id": "conv-1", "role_id": "role-dev", "project_id": "proj-a"}],

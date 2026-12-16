@@ -13,11 +13,13 @@ EDGES = {
     "": set(),
     "config": set(),
     "auth": set(),
-    "http": {"auth", "config", "conversations", "dispatch", "payload", "registry"},
-    "registry": {"config"},
-    "payload": {"registry", "routing"},
-    "routing": {"registry"},
-    "dispatch": {"agentapi", "codex", "config", "conversations", "payload", "registry", "routing"},
+    "http": {"auth", "config", "conversations", "dispatch", "payload", "registry.identity", "registry.store"},
+    "registry": set(),
+    "registry.identity": set(),
+    "registry.store": {"config", "registry.identity"},
+    "payload": {"registry.identity", "routing"},
+    "routing": {"registry.identity"},
+    "dispatch": {"agentapi", "codex", "config", "conversations", "payload", "registry.identity", "routing"},
     "agentapi": set(),
     "conversations": {"config"},
     "codex": {"agentapi"},
@@ -94,10 +96,10 @@ def check_graph(graph, allowed):
 # Limit side effects to the modules that own them. This is a static architecture
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
-    "file": {"registry", "conversations"},
+    "file": {"registry.store", "conversations"},
     "environment": {"config"},
     "process": {"agentapi", "codex"},
-    "path": {"config", "registry", "conversations", "codex"},
+    "path": {"config", "registry.store", "conversations", "codex"},
     "network": {"conversations", "http"},
 }
 

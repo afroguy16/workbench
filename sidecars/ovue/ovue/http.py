@@ -12,15 +12,15 @@ from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
 from .payload import parse_message
-from .registry import (
+from .registry.identity import (
     Registry,
     find_registered_agent,
     is_valid_id,
-    load_registry,
     registered_agent,
     resolve_handle,
     target_harness,
 )
+from .registry.store import load_registry
 from .scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker
 
 
