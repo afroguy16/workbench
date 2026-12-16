@@ -1,4 +1,4 @@
-"""Deliver to a registered local Codex thread using the app-server protocol."""
+"""Queue delivery to a registered local Codex thread."""
 
 import atexit
 import json
@@ -12,14 +12,14 @@ from typing import Optional
 
 from .agentapi import Delivery
 
-# Codex session IDs can be UUIDv4 or UUIDv7. Never select by name or recency.
+# Never select a thread by name or recency.
 SESSION_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _lock = threading.Lock()
 _active = {}
 
 
 def _stop(process: subprocess.Popen) -> None:
-    """Stop only the process group created for this delivery."""
+    """Stop only a process group created for this delivery."""
     if process.poll() is not None:
         return
     try:
@@ -36,7 +36,7 @@ def _stop(process: subprocess.Popen) -> None:
 
 def _shutdown() -> None:
     with _lock:
-        processes = list(_active.values())
+        processes = [process for group in _active.values() for process in group]
     for process in processes:
         _stop(process)
 
@@ -52,7 +52,6 @@ class _Client:
     def __init__(self, process):
         self.process = process
         self.sequence = 0
-        self.completed = set()
 
     def write(self, message):
         self.process.stdin.write(json.dumps(message) + "\n")
@@ -73,10 +72,6 @@ class _Client:
             self.write({"id": message["id"], "error": {
                 "code": -32601, "message": "Interactive requests are unsupported by Ovue"
             }})
-        elif message.get("method") == "turn/completed":
-            params = message.get("params") or {}
-            turn = params.get("turn") or {}
-            self.completed.add((params.get("threadId"), turn.get("id")))
         return message
 
     def request(self, method, params):
@@ -86,14 +81,6 @@ class _Client:
         while True:
             message = self.read()
             if "method" not in message and message.get("id") == request_id:
-                error = message.get("error")
-                if (method == "thread/resume" and isinstance(error, dict)
-                        and error.get("code") == -32600
-                        and "already has an active writer" in str(error.get("message", ""))):
-                    raise _ProtocolError(
-                        "Codex session is open in another client; close it there "
-                        "and retry after the writer is released"
-                    )
                 if "error" in message or "result" not in message:
                     raise _ProtocolError(f"Codex rejected {method}")
                 return message["result"]
@@ -108,9 +95,20 @@ def _workspace_matches(value, workspace: Path) -> bool:
         return False
 
 
+def _queue_result(returncode: int, stdout: str, stderr: str) -> Optional[str]:
+    """Codex can exit successfully even when its resume attempt failed."""
+    output = (stdout + "\n" + stderr).lower()
+    if "queued message" in output and returncode == 0:
+        if "warning" not in output and "could not resume" not in output and "failed to resume" not in output:
+            return None
+        return ("Codex queued the message but could not confirm resumption. "
+                "Check the target before retrying")
+    return "Codex queue acknowledgement is uncertain. Check the target before retrying"
+
+
 def send_message(session_id: str, workspace_path: Optional[str], prompt: str,
                  executable: str = "codex", timeout: float = 30) -> Delivery:
-    """Start a turn in the registered thread and drain it without waiting for completion."""
+    """Verify the registered thread and queue a follow-up through the local Codex daemon."""
     if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
         return Delivery(False, error="Codex session_id must be a UUID")
     if not isinstance(workspace_path, str) or not os.path.isabs(workspace_path):
@@ -135,7 +133,8 @@ def send_message(session_id: str, workspace_path: Optional[str], prompt: str,
             )
         except (OSError, ValueError):
             return Delivery(False, session_id, "Could not start Codex app-server")
-        _active[key] = process
+        processes = [process]
+        _active[key] = processes
 
     ready = threading.Event()
     state = {"error": "Codex delivery failed before acknowledgement", "cancelled": False}
@@ -154,46 +153,46 @@ def send_message(session_id: str, workspace_path: Optional[str], prompt: str,
                 raise _ProtocolError("Codex returned a different session")
             if not _workspace_matches(thread.get("cwd"), workspace):
                 raise _ProtocolError("Codex session workspace does not match workspace_path")
-            status = (thread.get("status") or {}).get("type")
-            if status == "active":
-                raise _ProtocolError("Codex session is already active")
-            if status not in ("idle", "notLoaded"):
+            if (thread.get("status") or {}).get("type") not in ("active", "idle", "notLoaded"):
                 raise _ProtocolError("Codex session status is unavailable")
-            result = client.request("thread/resume", {"threadId": session_id, "cwd": str(workspace)})
-            thread = result.get("thread") or {}
-            if (str(thread.get("id", "")).lower() != key
-                    or not _workspace_matches(thread.get("cwd"), workspace)
-                    or not _workspace_matches(result.get("cwd"), workspace)):
-                raise _ProtocolError("Codex resumed a different session or workspace")
-            result = client.request("turn/start", {
-                "threadId": session_id, "cwd": str(workspace),
-                "input": [{"type": "text", "text": prompt}],
-            })
-            turn = result.get("turn") or {}
-            turn_id = turn.get("id")
-            if not turn_id or turn.get("status") in ("failed", "interrupted"):
-                raise _ProtocolError("Codex did not acknowledge a turn")
+
+            # The daemon can already own the thread. Queue there instead of
+            # opening a competing writer with thread/resume.
             with state_lock:
                 if state["cancelled"]:
                     return
-                state["error"] = None
-                ready.set()
-            while (session_id, turn_id) not in client.completed:
-                client.read()
+                try:
+                    queued = subprocess.Popen(
+                        [executable, "queue", "--thread", session_id, "--message=" + prompt, "--resume"],
+                        cwd=workspace, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE, text=True, encoding="utf-8", start_new_session=True,
+                    )
+                except (OSError, ValueError):
+                    raise _ProtocolError("Could not start Codex queue") from None
+                with _lock:
+                    processes.append(queued)
+            stdout, stderr = queued.communicate(timeout=timeout)
+            error = _queue_result(queued.returncode, stdout, stderr)
+            with state_lock:
+                if not state["cancelled"]:
+                    state["error"] = error
         except _ProtocolError as exc:
             with state_lock:
-                if not ready.is_set() and not state["cancelled"]:
+                if not state["cancelled"]:
                     state["error"] = str(exc)
-        except (OSError, UnicodeError, ValueError, AttributeError, TypeError):
-            pass
+        except (OSError, UnicodeError, ValueError, AttributeError, TypeError, subprocess.TimeoutExpired):
+            with state_lock:
+                if not state["cancelled"]:
+                    state["error"] = "Codex delivery is uncertain. Check the target before retrying"
         finally:
-            _stop(process)
-            for stream in (process.stdin, process.stdout):
-                if stream:
-                    try:
-                        stream.close()
-                    except OSError:
-                        pass
+            for child in processes:
+                _stop(child)
+                for stream in (child.stdin, child.stdout, child.stderr):
+                    if stream:
+                        try:
+                            stream.close()
+                        except OSError:
+                            pass
             with _lock:
                 _active.pop(key, None)
             ready.set()
@@ -203,9 +202,10 @@ def send_message(session_id: str, workspace_path: Optional[str], prompt: str,
         with state_lock:
             if not ready.is_set():
                 state["cancelled"] = True
-                state["error"] = "Codex delivery timed out before acknowledgement"
-        if state["cancelled"]:
-            _stop(process)
+                state["error"] = "Codex delivery timed out. Check the target before retrying"
+            children = list(processes)
+        for child in children:
+            _stop(child)
     with state_lock:
         error = state["error"]
         return Delivery(error is None, session_id, error)

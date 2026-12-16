@@ -9,8 +9,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "sidecars" / "ovue"))
@@ -31,22 +31,33 @@ def main():
     marker = "OVUE_CHECK_" + secrets.token_hex(4)
     evidence = {"registration": False, "recovery": False, "delivery": False,
                 "reply_marker": False, "workspace": False, "completed": False}
-    finished = threading.Event()
-    read = codex._Client.read
-
-    def observe(client):
-        message = read(client)
-        params = message.get("params") or {}
-        if message.get("method") == "item/completed":
-            item = params.get("item") or {}
-            if item.get("type") == "agentMessage":
-                text = item.get("text") or ""
-                evidence["reply_marker"] |= marker in text
-                evidence["workspace"] |= str(workspace) in text
-        if message.get("method") == "turn/completed":
-            evidence["completed"] = (params.get("turn") or {}).get("status") == "completed"
-            finished.set()
-        return message
+    def read_test_thread():
+        process = subprocess.Popen(
+            ["codex", "app-server"], cwd=workspace, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            encoding="utf-8", start_new_session=True,
+        )
+        timer = threading.Timer(10, codex._stop, args=(process,))
+        timer.start()
+        try:
+            client = codex._Client(process)
+            client.request("initialize", {"clientInfo": {
+                "name": "ovue-check", "title": "Ovue check", "version": "1.0"
+            }})
+            client.write({"method": "initialized", "params": {}})
+            thread = client.request("thread/read", {
+                "threadId": args.session_id, "includeTurns": True
+            })["thread"]
+            if (thread.get("id") != args.session_id
+                    or not codex._workspace_matches(thread.get("cwd"), workspace)):
+                raise RuntimeError("Test thread or workspace changed")
+            return thread.get("turns", [])
+        finally:
+            timer.cancel()
+            codex._stop(process)
+            for stream in (process.stdin, process.stdout):
+                if stream:
+                    stream.close()
 
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
@@ -91,19 +102,31 @@ def main():
         server = _Server(("127.0.0.1", 0), make_handler(config))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            with patch.object(codex._Client, "read", observe):
-                body = json.dumps({"message": {"to": "@" + identity["name"], "prompt":
-                    f"Run pwd and reply with {marker} and the working directory. Do not edit files."
-                }}).encode()
-                request = urllib.request.Request(
-                    f"http://127.0.0.1:{server.server_port}/ovue", data=body,
-                    headers={"X-Ovue-Secret": secret, "Content-Type": "application/json"},
-                )
-                with urllib.request.urlopen(request, timeout=40) as response:
-                    result = json.load(response)
-                    evidence["delivery"] = (response.status == 200 and result.get("sent") == 1
-                        and result["results"][0]["conversation_id"] == args.session_id)
-                finished.wait(90)
+            body = json.dumps({"message": {"to": "@" + identity["name"], "prompt":
+                f"Run pwd and reply with {marker} and the working directory. Do not edit files."
+            }}).encode()
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{server.server_port}/ovue", data=body,
+                headers={"X-Ovue-Secret": secret, "Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=40) as response:
+                result = json.load(response)
+                evidence["delivery"] = (response.status == 200 and result.get("sent") == 1
+                    and result["results"][0]["conversation_id"] == args.session_id
+                    and result["results"][0].get("delivery_state") == "queued")
+            deadline = time.monotonic() + 90
+            while evidence["delivery"] and time.monotonic() < deadline:
+                for turn in read_test_thread():
+                    for item in turn.get("items", []):
+                        if item.get("type") == "agentMessage":
+                            text = item.get("text") or ""
+                            if marker in text:
+                                evidence["reply_marker"] = True
+                                evidence["workspace"] = str(workspace) in text
+                                evidence["completed"] = turn.get("status") == "completed"
+                if all(evidence.values()):
+                    break
+                time.sleep(2)
         finally:
             server.shutdown()
             server.server_close()

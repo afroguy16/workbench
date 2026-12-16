@@ -4,6 +4,7 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented Codex delivery and verification.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented the verified desktop writer limitation.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued Codex delivery.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -77,7 +78,9 @@ Run Ovue as the same OS user and on the same host as the signed-in Codex CLI. Th
 
 Register an existing Codex thread through the [identity skill](../../skills/identity/SKILL.md). The shared roster entry includes `harness: "codex"`, the thread UUID in `conversation_id`, and the absolute `workspace_path` alongside the existing name, role and project IDs. Legacy entries without `harness` continue to use Antigravity. Ovue rejects unsupported harnesses and mismatched thread workspaces.
 
-The adapter uses the [Codex app-server protocol](https://learn.chatgpt.com/docs/app-server) over local stdio. It reads the registered thread, verifies its ID and working directory, resumes it, and requests a turn. A successful response means the turn was accepted. It does not confirm completion. Interactive approvals are unsupported and are never granted by Ovue.
+The adapter reads the registered thread through the [Codex app-server protocol](https://learn.chatgpt.com/docs/app-server) and checks its ID and working directory. It then uses [`codex queue --resume`](https://learn.chatgpt.com/docs/developer-commands) to send a follow-up through the local Codex daemon. The daemon must be running and able to reach the thread. Ovue returns `delivery_state: "queued"` when Codex acknowledges the queue request. This does not confirm that the agent read or completed the message. Interactive approvals remain subject to Codex's normal controls.
+
+The CLI accepts the message as a command argument. Run Ovue on a trusted host where other users cannot inspect its processes. Ovue does not log the message.
 
 ### 6.1 Verify delivery
 
@@ -88,16 +91,16 @@ python3 sidecars/ovue/tests/e2e_codex.py --session-id "<test-thread-uuid>" \
   --workspace "<absolute-workspace-path>" --confirm-test-session
 ```
 
-The check sends a real Codex turn and may consume model usage. It does not create a thread. Do not select an active or production thread.
+The check queues a real Codex follow-up and may consume model usage. It does not create a thread. Do not select an active or production thread.
 
 ### 6.2 Troubleshoot
 
 - If the CLI cannot start, check `OVUE_CODEX_BIN`, PATH and the sidecar user's executable permissions.
 - If thread lookup fails, check the UUID, local Codex sign-in, `CODEX_HOME` and CLI version. Generate the installed protocol schema with `codex app-server generate-json-schema --out <temporary-directory>` when checking compatibility.
 - If the workspace does not match, register the actual thread working directory and verify the project mapping. Ovue refuses to send to a different directory.
-- A desktop thread is available only if the local CLI can read its persisted history. Remote, unavailable or incompatible desktop threads cannot be resumed by this adapter. The adapter does not attach to a live desktop UI. A separate app-server can report `notLoaded` for a thread that is active in another client. That status cannot establish global idleness. Confirm the thread is idle independently before sending.
-- An idle desktop thread can still have an active writer. In the Eghwo remote workspace, a separate app-server returned `-32600` with `already has an active writer` on resume. Ovue returns an error without starting a turn. Close the thread in its owning client and retry after the writer is released. For the disposable verification thread, archiving and restoring it through the desktop app released the writer and the subsequent Ovue check passed. Only archive a thread when that action is appropriate. The adapter never archives or takes ownership of a thread automatically.
-- If delivery times out, inspect the target session before retrying. An acknowledgement can be lost after a turn starts. Ovue does not retry automatically.
+- The local CLI must be able to read the persisted thread. A separate app-server can report `notLoaded` even while another client owns the thread. Ovue queues follow-ups through the daemon so that it does not open a competing writer.
+- If queueing fails, check `codex app-server daemon version`, `codex queue --help` and the local Codex sign-in. A successful CLI exit can still include a warning that resumption failed. Ovue reports this as uncertain and does not retry.
+- A timeout or unrecognized acknowledgement can leave a message queued. Check the target chat before retrying to avoid duplicate messages. Ovue does not retry automatically.
 - If a turn needs approval or fails after acceptance, inspect the Codex session directly. Ovue does not expose Codex status or replies through the status endpoint.
 
 ## 7. Implementation

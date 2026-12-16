@@ -3,6 +3,7 @@
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared routing and Codex delivery.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued follow-ups.
 
 ## 1. Request flow
 
@@ -18,7 +19,7 @@ flowchart LR
     route --> roster["Shared roster"]
     roster --> dispatch["Dispatch by harness"]
     dispatch -->|Antigravity| ag["ConversationService and agentapi"]
-    dispatch -->|Codex| cx["Local Codex app-server"]
+    dispatch -->|Codex| cx["Local Codex queue"]
 ```
 
 Fig. 1 · Request routing to registered sessions
@@ -33,9 +34,9 @@ The [registration script](../../agents/register_me.py) claims a name from the sh
 
 Antigravity delivery checks the conversation through its language server or local transcript directory and sends through `agentapi`. New conversations continue to use Antigravity's configured default project.
 
-The Codex adapter starts a local app-server over stdio. It initializes the connection, reads the exact registered thread, checks the recorded working directory, resumes the thread and requests a turn in that directory. It returns after the turn is acknowledged and drains events until completion. A local in-flight guard prevents simultaneous Ovue deliveries to the same thread. Interactive requests receive an unsupported response.
+The Codex adapter reads the exact registered thread through a local app-server and checks its working directory. It then asks the Codex CLI to queue a follow-up with `--resume`. The local daemon handles the thread, including when another client already owns it. A local in-flight guard prevents simultaneous Ovue submissions to the same thread.
 
-The local process is stopped after completion, on startup failure or when the service exits. An acknowledgement timeout can leave delivery uncertain. Ovue does not retry. The process does not attach to a desktop UI or guarantee coordination with another client on the same thread.
+A successful response confirms queue acknowledgement. It does not confirm that the agent read or completed the message. A warning, timeout or unknown response leaves delivery uncertain. Ovue stops only its own helper processes and never retries automatically. Codex retains its normal approval controls.
 
 ## 4. Status and boundaries
 

@@ -43,6 +43,13 @@ class DispatchTests(unittest.TestCase):
         ag.assert_called_once_with("old-1", "hi")
         cx.assert_called_once_with(SID, self.agents[1]["workspace_path"], "hi", executable="codex")
 
+    def test_codex_success_reports_queued_state(self):
+        registry = load_registry(self.config)
+        with patch("ovue.dispatch.codex.send_message", return_value=Delivery(True, SID)):
+            status, body = deliver(Message("hi", Route(conversations=(SID,))), registry, self.config)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["results"][0]["delivery_state"], "queued")
+
     def test_failures_are_reported_without_falling_back(self):
         registry = load_registry(self.config)
         with patch("ovue.dispatch.codex.send_message", return_value=Delivery(False, SID, "rejected")), \

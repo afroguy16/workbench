@@ -59,6 +59,8 @@ def _route_to_agents(message: Message, registry: Registry, config: Config, promp
                 continue
             delivery = agentapi.send_message(cid, prompt)
         if delivery.ok:
+            if harness == "codex":
+                item["delivery_state"] = "queued"
             results.append({**item, "ok": True, "status_url": f"/status/{cid}"})
         else:
             results.append({**item, "ok": False, "error": delivery.error})
