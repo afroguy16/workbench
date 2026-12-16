@@ -4,6 +4,7 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared routing and Codex delivery.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued follow-ups.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared sender and audience labels.
 
 ## 1. Request flow
 
@@ -27,6 +28,8 @@ Fig. 1 · Request routing to registered sessions
 ## 2. Routing and registration
 
 Ovue checks the shared secret before parsing protected requests. It reloads the roster, roles and projects on each request. Handles resolve to session IDs. Role and project filters intersect, explicit conversations are added, and exclusions and the sender are removed.
+
+Before dispatch, Ovue renders the registered sender's handle and role and the original audience selectors using the same prompt for both harnesses. Routing IDs stay internal. Missing or unregistered senders have no agent identity label, and external caller metadata is labelled separately. The shared secret does not independently authenticate a claimed sender.
 
 The [registration script](../../agents/register_me.py) claims a name from the shared pool under a host-local lock. It writes the shared roster and the matching profile. Identity recovery reads both under the same lock. Entries without a harness use Antigravity. Unknown harnesses and ambiguous session IDs fail without falling back to another harness.
 

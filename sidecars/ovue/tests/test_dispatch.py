@@ -20,11 +20,12 @@ class DispatchTests(unittest.TestCase):
         root = Path(self.tmp.name)
         self.roster = root / "roster.json"
         self.agents = [
-            {"name": "Legacy", "conversation_id": "old-1", "role_id": "dev", "project_id": "p"},
+            {"name": "Legacy", "conversation_id": "old-1", "role_id": "role-dev", "project_id": "p"},
             {"name": "Codex", "session_id": SID, "harness": "codex",
-             "workspace_path": str(root), "role_id": "dev", "project_id": "p"},
+             "workspace_path": str(root), "role_id": "role-dev", "project_id": "p"},
         ]
         self.roster.write_text(json.dumps({"agents": self.agents}))
+        (root / "roles").write_text(json.dumps({"roles": [{"id": "role-dev", "name": "dev"}]}))
         self.config = Config("127.0.0.1", 0, "test", str(self.roster),
                              str(root / "roles"), str(root), str(root), "", "")
 
@@ -37,11 +38,11 @@ class DispatchTests(unittest.TestCase):
         with patch("ovue.dispatch.conversations.exists", return_value=True) as exists, \
              patch("ovue.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
              patch("ovue.dispatch.codex.send_message", return_value=Delivery(True)) as cx:
-            status, body = deliver(Message("hi", Route(roles=("dev",))), registry, self.config)
+            status, body = deliver(Message("hi", Route(roles=("role-dev",))), registry, self.config)
         self.assertEqual((status, body["sent"]), (200, 2))
         exists.assert_called_once_with("old-1", self.config)
-        ag.assert_called_once_with("old-1", "hi")
-        cx.assert_called_once_with(SID, self.agents[1]["workspace_path"], "hi", executable="codex")
+        ag.assert_called_once_with("old-1", "To: @Dev\n\nhi")
+        cx.assert_called_once_with(SID, self.agents[1]["workspace_path"], "To: @Dev\n\nhi", executable="codex")
 
     def test_codex_success_reports_queued_state(self):
         registry = load_registry(self.config)

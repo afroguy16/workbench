@@ -11,7 +11,7 @@ from .routing import select_targets
 
 def deliver(message: Message, registry: Registry, config: Config) -> Tuple[int, dict]:
     """Return `(http_status, json_body)`."""
-    prompt = message.outgoing_prompt()
+    prompt = message.outgoing_prompt(registry)
     if message.route is None:
         return _start_conversation(prompt)
     return _route_to_agents(message, registry, config, prompt)

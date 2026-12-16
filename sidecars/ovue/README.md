@@ -5,6 +5,7 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented Codex delivery and verification.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented the verified desktop writer limitation.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued Codex delivery.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented sender and audience labels.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -33,6 +34,17 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `POST /` or `POST /ovue`: authenticated dispatch:
   - **New conversation:** Omit `message.to` to start a new conversation in the configured `projectId`.
   - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
+
+For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. Both harnesses receive the same prompt, with labels such as the following.
+
+```text
+From: @AgentA (Dev)
+To: @AgentB, @AgentC, @Dev in @ProjectA
+
+Please review the change.
+```
+
+The audience shows the requested selectors before expansion and exclusions. Role and project filters match together, named agents are added, and each remaining agent receives one message. The sender and excluded agents are skipped. A missing or unregistered sender has no `From` label. Optional top-level `id` fields appear separately as `Caller` metadata. The shared secret authorizes the request and does not independently authenticate the claimed sender.
 
 ## 5. Setup
 

@@ -15,12 +15,38 @@ def is_valid_id(value: str) -> bool:
     return isinstance(value, str) and bool(ID_RE.fullmatch(value))
 
 
+def role_label(name: str) -> str:
+    """Format the shared role names for display."""
+    return name.upper() if name.lower() in ("po", "qa", "tpm") else name[:1].upper() + name[1:]
+
+
 @dataclass(frozen=True)
 class Registry:
     agents: List[dict] = field(default_factory=list)
     agent_handles: Dict[str, str] = field(default_factory=dict)
     role_handles: Dict[str, str] = field(default_factory=dict)
     project_handles: Dict[str, str] = field(default_factory=dict)
+    role_names: Dict[str, str] = field(default_factory=dict)
+    project_names: Dict[str, str] = field(default_factory=dict)
+
+    def display_name(self, kind: str, value: str) -> str:
+        """Return a registered display name without exposing routing IDs."""
+        handles = getattr(self, f"{kind}_handles")
+        if kind == "agent":
+            try:
+                agent = registered_agent(self, value)
+            except ValueError:
+                return ""
+            name = agent.get("name", "")
+        else:
+            name = getattr(self, f"{kind}_names").get(value, "")
+        name = name.strip() if isinstance(name, str) else ""
+        if name and name != value and handles.get(name.lower()) == value and name.isprintable():
+            return name
+        # Also support registries constructed with handle maps alone.
+        matches = [name for name, target in handles.items() if target == value]
+        return (matches[0] if kind != "agent" and len(matches) == 1
+                and matches[0] != value and matches[0].isprintable() else "")
 
 
 def _read_json(path: str) -> dict:
@@ -47,6 +73,21 @@ def _handles(items: List[dict], id_key: str) -> Dict[str, str]:
                 duplicates.add(name)
             out[name] = value
     return {name: value for name, value in out.items() if name not in duplicates}
+
+
+def _display_names(items: List[dict], id_key: str) -> Dict[str, str]:
+    """Keep the registered spelling of unambiguous handles."""
+    handles = _handles(items, id_key)
+    names = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name, value = item.get("name"), item.get(id_key)
+        if isinstance(name, str) and isinstance(value, str):
+            name, value = name.strip(), value.strip()
+            if handles.get(name.lower()) == value:
+                names[value] = name
+    return names
 
 
 def target_harness(agent: dict) -> str:
@@ -98,6 +139,8 @@ def load_registry(config: Config) -> Registry:
         agent_handles=_handles(agents, "conversation_id"),
         role_handles=_handles(roles, "id"),
         project_handles=_handles(projects, "id"),
+        role_names=_display_names(roles, "id"),
+        project_names=_display_names(projects, "id"),
     )
 
 

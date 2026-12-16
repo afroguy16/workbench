@@ -4,8 +4,8 @@ from dataclasses import dataclass
 import json
 from typing import Optional
 
-from .registry import Registry, resolve_handle
-from .routing import Route, parse_route
+from .registry import Registry, registered_agent, resolve_handle, role_label
+from .routing import Route, audience_label, parse_route
 
 
 @dataclass(frozen=True)
@@ -22,19 +22,30 @@ class Message:
     caller: Optional[Caller] = None
     sender: Optional[str] = None
 
-    def outgoing_prompt(self) -> str:
-        """The prompt, prefixed with who sent it so the receiving agent knows."""
-        parts = []
+    def outgoing_prompt(self, registry: Registry) -> str:
+        """Render the same sender and original audience for every harness."""
+        lines = []
         if self.sender:
-            parts.append(f"from={self.sender}")
+            name = registry.display_name("agent", self.sender)
+            if name:
+                agent = registered_agent(registry, self.sender)
+                role = registry.display_name("role", agent.get("role_id")) if agent.get("role_id") else ""
+                lines.append(f"From: @{name}" + (f" ({role_label(role)})" if role else ""))
+        if self.route:
+            audience = audience_label(self.route, registry)
+            if audience:
+                lines.append(f"To: {audience}")
         if self.caller:
+            parts = []
             for key in ("name", "type", "role"):
                 value = getattr(self.caller, key)
                 if value:
-                    parts.append(f"{key}={value}")
-        if not parts:
+                    parts.append(f"{key}={' '.join(value.split())}")
+            if parts:
+                lines.append(f"Caller: {', '.join(parts)}")
+        if not lines:
             return self.prompt
-        return f"[caller: {', '.join(parts)}]\n\n{self.prompt}"
+        return "\n".join(lines) + "\n\n" + self.prompt
 
 
 def _optional_text(value, field_name: str) -> Optional[str]:
