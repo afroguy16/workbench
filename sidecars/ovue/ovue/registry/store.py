@@ -49,3 +49,8 @@ def load_registry(config: Config) -> Registry:
         role_names=_display_names(roles, "id"),
         project_names=_display_names(projects, "id"),
     )
+
+
+def empty_registry() -> Registry:
+    """Snapshot used for legacy new-conversation requests when the roster is unavailable."""
+    return Registry()
