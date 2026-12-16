@@ -1,0 +1,32 @@
+name: Ovue and identity tests
+
+on:
+  pull_request:
+    paths:
+      - 'agents/**'
+      - 'sidecars/ovue/**'
+      - 'skills/identity/**'
+      - 'skills/ovue/**'
+      - '.github/workflows/ovue-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'agents/**'
+      - 'sidecars/ovue/**'
+      - 'skills/identity/**'
+      - 'skills/ovue/**'
+      - '.github/workflows/ovue-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s agents/tests -v
+      - run: python3 -m unittest discover -s tests -v
+        working-directory: sidecars/ovue

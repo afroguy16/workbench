@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 from typing import Optional, Tuple
 
 ROW_RE = re.compile(
@@ -54,100 +55,183 @@ def _resolve_project(workspace: Path, projects_dir: Path) -> Tuple[str, str]:
     raise ValueError(f"No project in {projects_dir} matches workspace '{workspace}'")
 
 
-def _claim_name(names_path: Path, role_name: str) -> str:
+def _next_name(names_path: Path, role_name: str, roster: list, profiles: Path):
     lines = names_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    used = {str(agent.get("name", "")).lower() for agent in roster}
     for idx, line in enumerate(lines):
         match = ROW_RE.match(line.strip("\r\n"))
         if match:
             num, name, region = match.group(1), match.group(2).strip(), match.group(3).strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                raise ValueError("Invalid name in agent name pool")
+            if name.lower() in used or (profiles / f"{name.lower()}.json").exists():
+                continue
             lines[idx] = f"| {num} | {name} | {region} | Taken | {role_name} |\n"
-            names_path.write_text("".join(lines), encoding="utf-8")
-            return name
-    raise RuntimeError(f"No 'Not Taken' names left in {names_path}")
+            return name, "".join(lines)
+    raise RuntimeError(f"No unused names left in {names_path}")
 
 
-def register_me(
-    role: str,
-    conversation_id: str,
-    workspace: Path,
-    agents_dir: Path,
-    projects_dir: Path,
-) -> dict:
-    if not conversation_id:
-        raise ValueError("conversation_id is required (pass --conversation-id or set ANTIGRAVITY_CONVERSATION_ID)")
+def _write_atomic(path: Path, content: str) -> None:
+    """Replace one file atomically, retaining its existing permissions."""
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as fh:
+            temporary = Path(fh.name)
+            fh.write(content)
+        temporary.chmod(mode)
+        os.replace(temporary, path)
+    finally:
+        if temporary and temporary.exists():
+            temporary.unlink()
 
+
+def _validate_identity(harness: str, session_id: str) -> None:
+    if harness not in ("antigravity", "codex"):
+        raise ValueError("Unsupported harness")
+    if not session_id:
+        raise ValueError("A session ID is required")
+    if harness == "codex" and not re.fullmatch(
+        r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", session_id
+    ):
+        raise ValueError("Codex session ID must be a UUID")
+
+
+def _matches(agent: dict, harness: str, session_id: str) -> bool:
+    return (agent.get("harness", "antigravity") == harness
+            and str(agent.get("conversation_id") or agent.get("session_id") or "").lower() == session_id.lower())
+
+
+def register_me(role: str, conversation_id: str, workspace: Path, agents_dir: Path,
+                projects_dir: Path, harness: str = "antigravity") -> dict:
+    _validate_identity(harness, conversation_id)
     roles_path = agents_dir / "roles.json"
     names_path = agents_dir / "agent_names.md"
     roster_path = agents_dir / "roster.json"
-    lock_path = agents_dir / ".register_me.lock"
     agents_dir.mkdir(parents=True, exist_ok=True)
 
-    with open(lock_path, "w", encoding="utf-8") as lock_fh:
+    with open(agents_dir / ".register_me.lock", "a", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh, fcntl.LOCK_EX)
         try:
+            roster = json.loads(roster_path.read_text(encoding="utf-8"))
+            agents = roster["agents"]
+            # Session IDs must be unique across harnesses for Ovue's routing URLs.
+            if any(str(a.get("conversation_id") or a.get("session_id") or "").lower()
+                   == conversation_id.lower() for a in agents):
+                raise ValueError("Session ID is already registered")
             role_id, role_name, role_doc = _resolve_role(role, roles_path)
             project_id, project_name = _resolve_project(workspace, projects_dir)
-            name = _claim_name(names_path, role_name)
-
             profile_dir = agents_dir / "profiles"
             profile_dir.mkdir(parents=True, exist_ok=True)
+            name, names_content = _next_name(names_path, role_name, agents, profile_dir)
             profile_path = profile_dir / f"{name.lower()}.json"
             profile = {
-                "name": name,
-                "role": f"@{role_name}",
-                "project": f"@{project_name}",
-                "role_doc": role_doc,
-                "policies": DEFAULT_POLICIES_URL,
+                "name": name, "role": f"@{role_name}", "project": f"@{project_name}",
+                "role_doc": role_doc, "policies": DEFAULT_POLICIES_URL,
                 "roster_dir": str(agents_dir),
             }
-            profile_path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
-
-            roster = json.loads(roster_path.read_text(encoding="utf-8"))
-            roster.setdefault("agents", []).append({
-                "name": name,
-                "conversation_id": conversation_id,
-                "role_id": role_id,
-                "project_id": project_id,
-            })
-            roster_path.write_text(json.dumps(roster, indent=2) + "\n", encoding="utf-8")
+            entry = {
+                "name": name, "conversation_id": conversation_id, "harness": harness,
+                "role_id": role_id, "project_id": project_id,
+            }
+            if harness == "codex":
+                entry["workspace_path"] = str(workspace.resolve(strict=True))
+            agents.append(entry)
+            # All writers hold the same lock. Restore prior files if a write fails.
+            old_roster = roster_path.read_text(encoding="utf-8")
+            old_names = names_path.read_text(encoding="utf-8")
+            try:
+                _write_atomic(profile_path, json.dumps(profile, indent=2) + "\n")
+                _write_atomic(roster_path, json.dumps(roster, indent=2) + "\n")
+                _write_atomic(names_path, names_content)
+            except OSError:
+                _write_atomic(roster_path, old_roster)
+                _write_atomic(names_path, old_names)
+                profile_path.unlink(missing_ok=True)
+                raise
         finally:
             fcntl.flock(lock_fh, fcntl.LOCK_UN)
 
     return {
-        "ok": True,
-        "name": name,
-        "role": f"@{role_name}",
-        "role_id": role_id,
-        "project": f"@{project_name}",
-        "project_id": project_id,
-        "conversation_id": conversation_id,
-        "profile_path": str(profile_path),
-        "role_doc": role_doc,
-        "policies": DEFAULT_POLICIES_URL,
+        "ok": True, "name": name, "role": f"@{role_name}", "role_id": role_id,
+        "project": f"@{project_name}", "project_id": project_id,
+        "conversation_id": conversation_id, "harness": harness,
+        "profile_path": str(profile_path), "role_doc": role_doc, "policies": DEFAULT_POLICIES_URL,
     }
 
 
+def recover_identity(harness: str, session_id: str, agents_dir: Path) -> dict:
+    """Read the unique matching roster entry and its existing profile under the lock."""
+    _validate_identity(harness, session_id)
+    if not agents_dir.is_dir():
+        raise ValueError("Agent registry directory is unavailable")
+    with open(agents_dir / ".register_me.lock", "a", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh, fcntl.LOCK_SH)
+        try:
+            roster = json.loads((agents_dir / "roster.json").read_text(encoding="utf-8"))
+            matches = [a for a in roster["agents"] if _matches(a, harness, session_id)]
+            if len(matches) != 1:
+                raise ValueError("Identity not found or ambiguous in shared roster")
+            agent = matches[0]
+            if (agent.get("session_id") is not None
+                    and agent.get("conversation_id") is not None
+                    and agent["session_id"] != agent["conversation_id"]):
+                raise ValueError("Roster session_id and conversation_id disagree")
+            name = agent.get("name", "")
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                raise ValueError("Invalid agent name in roster")
+            profile_path = agents_dir / "profiles" / f"{name.lower()}.json"
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            if profile.get("name") != name:
+                raise ValueError("Profile does not match roster identity")
+            return {"ok": True, "harness": harness, "conversation_id": session_id,
+                    "role_id": agent.get("role_id"), "project_id": agent.get("project_id"),
+                    "profile_path": str(profile_path), "profile": profile}
+        finally:
+            fcntl.flock(lock_fh, fcntl.LOCK_UN)
+
+
+def _session_args(args):
+    if args.conversation_id and args.session_id:
+        raise ValueError("Pass only one of --conversation-id and --session-id")
+    if args.conversation_id:
+        return args.harness or "antigravity", args.conversation_id.strip()
+    if args.session_id:
+        return args.harness or "codex", args.session_id.strip()
+    ag = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
+    codex = os.environ.get("CODEX_THREAD_ID", "").strip()
+    if args.harness == "antigravity":
+        return args.harness, ag
+    if args.harness == "codex":
+        return args.harness, codex
+    if ag and codex:
+        raise ValueError("Both harness IDs are set, pass --harness explicitly")
+    return ("codex", codex) if codex else ("antigravity", ag)
+
+
 def main(argv: Optional[list] = None) -> int:
-    parser = argparse.ArgumentParser(description="Claim an agent name, create profile, and register in roster.json.")
-    parser.add_argument("--role", required=True, help="Role handle or ID (e.g. @dev, po)")
-    parser.add_argument("--conversation-id", default=os.environ.get("ANTIGRAVITY_CONVERSATION_ID", ""))
+    parser = argparse.ArgumentParser(description="Register or recover an identity in the shared roster.")
+    parser.add_argument("--role", help="Role handle or ID, required for registration")
+    parser.add_argument("--harness", choices=("antigravity", "codex"))
+    parser.add_argument("--conversation-id", help="Legacy Antigravity conversation ID")
+    parser.add_argument("--session-id", help="Codex thread UUID")
+    parser.add_argument("--recover", action="store_true", help="Read the existing identity and profile")
     parser.add_argument("--workspace", default=os.getcwd())
     parser.add_argument("--agents-dir", default=os.path.expanduser("~/.gemini/config/agents"))
     parser.add_argument("--projects-dir", default=os.path.expanduser("~/.gemini/config/projects"))
     args = parser.parse_args(argv)
-
+    if not args.recover and not args.role:
+        parser.error("--role is required for registration")
     try:
-        result = register_me(
-            role=args.role,
-            conversation_id=args.conversation_id.strip(),
-            workspace=Path(args.workspace),
-            agents_dir=Path(args.agents_dir),
-            projects_dir=Path(args.projects_dir),
-        )
+        harness, session_id = _session_args(args)
+        if args.recover:
+            result = recover_identity(harness, session_id, Path(args.agents_dir))
+        else:
+            result = register_me(args.role, session_id, Path(args.workspace),
+                                 Path(args.agents_dir), Path(args.projects_dir), harness)
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
         return 1
-
     print(json.dumps(result, indent=2))
     return 0
 

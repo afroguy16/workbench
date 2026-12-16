@@ -9,7 +9,7 @@ from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
 from .payload import parse_message
-from .registry import is_valid_id, load_registry
+from .registry import Registry, is_valid_id, load_registry, registered_agent, target_harness
 
 
 class _Server(ThreadingHTTPServer):
@@ -55,6 +55,24 @@ def make_handler(config: Config):
             if not is_valid_id(conversation_id):
                 self._send(400, {"ok": False, "error": "Invalid conversation_id"})
                 return
+            try:
+                registry = load_registry(config)
+            except ValueError as exc:
+                self._send(503, {"ok": False, "error": str(exc)})
+                return
+            try:
+                agent = registered_agent(registry, conversation_id)
+                harness = target_harness(agent)
+            except ValueError as exc:
+                self._send(409, {"ok": False, "error": str(exc)})
+                return
+            if harness == "codex":
+                self._send(501, {
+                    "ok": False, "conversation_id": conversation_id, "harness": "codex",
+                    "status_supported": False, "run_state": None, "latest_reply": None,
+                    "error": "Codex conversation status and latest reply are not supported",
+                })
+                return
             found = conversations.status(conversation_id, config)
             if found is None:
                 self._send(404, {"ok": False, "error": "Conversation not found"})
@@ -76,11 +94,21 @@ def make_handler(config: Config):
                 self._send(400, {"ok": False, "error": "Body missing or exceeds 1 MiB limit"})
                 return
 
-            registry = load_registry(config)
+            registry_error = None
+            try:
+                registry = load_registry(config)
+            except ValueError as exc:
+                registry, registry_error = Registry(), str(exc)
             try:
                 message = parse_message(self.rfile.read(length), self.headers.get("Content-Type", ""), registry)
             except (UnicodeDecodeError, ValueError) as exc:  # JSONDecodeError is a ValueError
-                self._send(400, {"ok": False, "error": str(exc)})
+                if registry_error:
+                    self._send(503, {"ok": False, "error": registry_error})
+                else:
+                    self._send(400, {"ok": False, "error": str(exc)})
+                return
+            if registry_error and message.route is not None:
+                self._send(503, {"ok": False, "error": registry_error})
                 return
 
             status, body = deliver(message, registry, config)

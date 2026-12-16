@@ -7,6 +7,8 @@ description: Install, update, configure, and verify the Ovue sidecar for the use
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: linked Codex receiver setup.
+
 Follow these sections in order to install, update, or verify Ovue for the user's current project.
 
 ## 1. Install or update the sidecar files
@@ -22,6 +24,8 @@ Follow these sections in order to install, update, or verify Ovue for the user's
 - Keep `OVUE_HOST` as `127.0.0.1` and `OVUE_PORT` as `8787` unless the user asks for another host/port (for example, a Docker bridge IP for a containerized reverse proxy).
 - Validate `sidecar.json` and run `python3 -m py_compile ~/.gemini/config/sidecars/ovue/server.py`.
 - For `@handle` and role routing, ensure `~/.gemini/config/agents/roster.json` and `roles.json` are set up (see `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/agents/SKILL.md`).
+
+For Codex receivers, follow [Codex receiver setup](../../sidecars/ovue/README.md#6-codex-receiver-setup) and register the existing thread through the identity skill.
 
 ## 3. Enable Ovue first, then pin `projectId`
 

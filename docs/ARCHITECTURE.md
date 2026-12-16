@@ -2,6 +2,8 @@
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added Codex to the delivery flow.
+
 ## 1. Overview
 
 1.1 `workbench` provides the shared building blocks for running a multi-agent software team:
@@ -21,7 +23,9 @@ flowchart LR
     registry --> routing["routing.py<br/>(roles / projects / exclude)"]
     routing --> dispatch["dispatch.py"]
     dispatch --> agentapi["agentapi.py"]
-    agentapi --> agents["Active agents<br/>(roster.json)"]
+    dispatch --> codex["codex.py<br/>(app-server)"]
+    codex --> agents["Active agents<br/>(roster.json)"]
+    agentapi --> agents
     agents -->|"internal messages"| agents
     http --> conv["conversations.py<br/>(status and latest reply)"]
 ```

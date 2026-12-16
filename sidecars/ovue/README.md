@@ -2,6 +2,8 @@
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented Codex delivery and verification.
+
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
 ## 1. Why Ovue exists
@@ -19,13 +21,13 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 ## 3. Requirements
 
 - **Sender:** Anything that can send an HTTP `POST` with a shared secret (another agent harness, CI, GitHub, cron, Postman).
-- **Receiver:** Currently requires **Antigravity** (running Ovue as a sidecar with `agentapi` and `roster.json` / `roles.json`). Other receiver harnesses such as OpenCode are planned.
+- **Receiver:** Registered Antigravity sessions use `agentapi`. Registered Codex sessions use the local Codex CLI app-server. Both use the shared roster and roles.
 
 ## 4. Endpoints
 
 - **Authentication:** All endpoints except `GET /health` require `X-Ovue-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
 - `GET /health`: liveness check (`200 OK`).
-- `GET /status/<conversation_id>`: authenticated status and latest reply lookup.
+- `GET /status/<conversation_id>`: authenticated status and latest reply lookup for Antigravity. Codex returns `501` with `status_supported: false` and null status fields.
 - `POST /` or `POST /ovue`: authenticated dispatch:
   - **New conversation:** Omit `message.to` to start a new conversation in the configured `projectId`.
   - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
@@ -60,6 +62,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `OVUE_PORT` (default `8787`)
 - `OVUE_ROSTER_PATH` (default `~/.gemini/config/agents/roster.json`)
 - `OVUE_ROLES_PATH` (default `~/.gemini/config/agents/roles.json`)
+- `OVUE_CODEX_BIN` (default `codex` on PATH), the local Codex executable
 
 ### 5.2 Automatic setup using the ovue skill
 
@@ -67,8 +70,34 @@ Paste this Skill URL into your Antigravity agent prompt:
 
 `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/ovue/SKILL.md`
 
-## 6. Implementation & future plans
+## 6. Codex receiver setup
 
-Ovue currently dispatches through Antigravity's `agentapi` over HTTP (see [Ovue's architecture](ARCHITECTURE.md), [the agent factory architecture](../../docs/ARCHITECTURE.md), and [the agent roster](../../agents/README.md)). Planned additions include:
-- Support for other agent harnesses (such as OpenCode) so teams can plug in their own dispatch adapter.
-- A structured `target` (`name`, `role`, `project`) field for deliberate new-agent creation and automatic `roster.json` registration (distinct from `message.to`, which routes to existing conversations).
+Run Ovue as the same OS user and on the same host as the signed-in Codex CLI. The CLI must have access to the persisted thread and its workspace using the same `CODEX_HOME` as the session. Check `codex login status` and `codex --version` without printing credentials. Keep authentication in the Codex credential store and the Ovue secret in host-local configuration outside the repository.
+
+Register an existing Codex thread through the [identity skill](../../skills/identity/SKILL.md). The shared roster entry includes `harness: "codex"`, the thread UUID in `conversation_id`, and the absolute `workspace_path` alongside the existing name, role and project IDs. Legacy entries without `harness` continue to use Antigravity. Ovue rejects unsupported harnesses and mismatched thread workspaces.
+
+The adapter uses the [Codex app-server protocol](https://learn.chatgpt.com/docs/app-server) over local stdio. It reads the registered thread, verifies its ID and working directory, resumes it, and requests a turn. A successful response means the turn was accepted. It does not confirm completion. Interactive approvals are unsupported and are never granted by Ovue.
+
+### 6.1 Verify delivery
+
+Use an idle, disposable Codex test thread in the target workspace. The opt-in check registers it in a temporary shared roster, recovers its profile and sends a bounded prompt through the HTTP endpoint. It checks the reply marker and working directory without printing conversation content.
+
+```bash
+python3 sidecars/ovue/tests/e2e_codex.py --session-id "<test-thread-uuid>" \
+  --workspace "<absolute-workspace-path>" --confirm-test-session
+```
+
+The check sends a real Codex turn and may consume model usage. It does not create a thread. Do not select an active or production thread.
+
+### 6.2 Troubleshoot
+
+- If the CLI cannot start, check `OVUE_CODEX_BIN`, PATH and the sidecar user's executable permissions.
+- If thread lookup fails, check the UUID, local Codex sign-in, `CODEX_HOME` and CLI version. Generate the installed protocol schema with `codex app-server generate-json-schema --out <temporary-directory>` when checking compatibility.
+- If the workspace does not match, register the actual thread working directory and verify the project mapping. Ovue refuses to send to a different directory.
+- A desktop thread is available only if the local CLI can read its persisted history. Remote, unavailable or incompatible desktop threads cannot be resumed by this adapter. The adapter does not attach to a live desktop UI. Avoid sending while the same thread is active elsewhere.
+- If delivery times out, inspect the target session before retrying. An acknowledgement can be lost after a turn starts. Ovue does not retry automatically.
+- If a turn needs approval or fails after acceptance, inspect the Codex session directly. Ovue does not expose Codex status or replies through the status endpoint.
+
+## 7. Implementation
+
+See [Ovue architecture](ARCHITECTURE.md) for routing and process boundaries. New conversations still use the configured Antigravity default project. Automatic Codex session creation is outside this service's scope.

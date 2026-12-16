@@ -1,38 +1,40 @@
 ---
 name: identity
-description: Claim, verify, and recover an agent's identity (name, role, project, and profile) using register_me.py, roster.json, and profiles/<name>.json. Use when booting an agent, signing work, or recovering identity after context compaction.
+description: Claim or recover an agent identity in the shared Workbench roster for Antigravity or Codex. Use when booting, signing work, or recovering identity after context compaction.
 ---
 
 # Identity Skill
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
-## 1. Claim and register identity (new session)
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added shared Codex registration and recovery.
+
+## 1. Claim and register identity
 
 ### 1.1 Ask for the boot JSON
 
-If the user has not yet sent a `{"boot": {"role": "...", "task": "..."}}` JSON payload, ask them for it now and wait for their reply.
+If the user has not yet sent a `{"boot": {"role": "...", "task": "..."}}` payload, ask for it and wait.
 
 ### 1.2 Register with `register_me.py`
 
-Once you have `boot.role`, run `register_me.py`:
+Run the script with the boot role. It detects `ANTIGRAVITY_CONVERSATION_ID` or `CODEX_THREAD_ID` when exactly one is set.
 
 ```bash
 python3 ~/.gemini/config/agents/register_me.py --role "<boot.role>"
 ```
 
-If `ANTIGRAVITY_CONVERSATION_ID` is not set in your shell, pass `--conversation-id "<your-conversation-id>"`.
+If the harness or ID cannot be detected, pass `--harness antigravity --conversation-id "<conversation-id>"` or `--harness codex --session-id "<thread-uuid>"`. Run from the intended project workspace or pass `--workspace` with its path. Both harnesses use the same name pool, roles, project registry, roster and profiles.
 
 ### 1.3 Onboard and start
 
-Read the `role_doc` and `policies` URLs returned by `register_me.py`. If `boot.task` was provided, start executing it immediately after onboarding; otherwise report your claimed `name`, `role`, and `project`, and wait for your first ticket.
+Read the `role_doc` and `policies` URLs returned by the script. If `boot.task` was provided, start it after onboarding. Otherwise report the claimed name, role and project and wait for a ticket.
 
-## 2. Recover identity (after context compaction)
+## 2. Recover identity
 
-If you are unsure of your name, role, or project (for example after context compaction), never copy a name from an example signature. Look up your `ANTIGRAVITY_CONVERSATION_ID` in `~/.gemini/config/agents/roster.json`:
+After context compaction, recover the existing identity without claiming another name. Use the same harness ID as at registration.
 
 ```bash
-python3 -c 'import json, os; r=json.load(open(os.path.expanduser("~/.gemini/config/agents/roster.json"))); cid=os.environ.get("ANTIGRAVITY_CONVERSATION_ID",""); print(next((a["name"] for a in r["agents"] if a["conversation_id"]==cid), "not found"))'
+python3 ~/.gemini/config/agents/register_me.py --recover
 ```
 
-Then read `~/.gemini/config/agents/profiles/<name>.json` (lowercase `<name>`) to restore your `name`, `role`, `project`, `role_doc`, and `policies`.
+Pass the explicit harness and ID options from [registration](#1-claim-and-register-identity) when the environment does not identify the session. The command looks up the shared roster and reads the matching profile. If the ID is missing, unknown or ambiguous, stop and establish the correct ID before signing work. Read the profile's role and policy links to restore context.

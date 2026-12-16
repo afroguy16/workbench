@@ -12,7 +12,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 
 
 def is_valid_id(value: str) -> bool:
-    return bool(ID_RE.match(value))
+    return isinstance(value, str) and bool(ID_RE.fullmatch(value))
 
 
 @dataclass(frozen=True)
@@ -33,19 +33,60 @@ def _read_json(path: str) -> dict:
 
 
 def _handles(items: List[dict], id_key: str) -> Dict[str, str]:
-    """Map lower-cased `name` to its id for every item that has both."""
-    out = {}
+    """Map unique lower-cased names to ids. Ambiguous names cannot be addressed."""
+    out, duplicates = {}, set()
     for item in items:
-        name = (item.get("name") or "").strip().lower()
-        value = (item.get(id_key) or "").strip()
+        if not isinstance(item, dict):
+            continue
+        name, value = item.get("name"), item.get(id_key)
+        if not isinstance(name, str) or not isinstance(value, str):
+            continue
+        name, value = name.strip().lower(), value.strip()
         if name and value:
+            if name in out:
+                duplicates.add(name)
             out[name] = value
-    return out
+    return {name: value for name, value in out.items() if name not in duplicates}
+
+
+def target_harness(agent: dict) -> str:
+    """Resolve legacy entries to Antigravity and reject inconsistent identities."""
+    cid, sid = agent.get("conversation_id"), agent.get("session_id")
+    if sid is not None and sid != cid:
+        raise ValueError("Roster session_id and conversation_id disagree")
+    harness = agent.get("harness", "antigravity")
+    if harness not in ("antigravity", "codex"):
+        raise ValueError("Unsupported agent harness")
+    return harness
+
+
+def registered_agent(registry: Registry, conversation_id: str) -> dict:
+    matches = [a for a in registry.agents if a.get("conversation_id") == conversation_id]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous registered conversation_id")
+    # Raw unregistered IDs retain the legacy Antigravity existence check.
+    return matches[0] if matches else {"conversation_id": conversation_id}
 
 
 def load_registry(config: Config) -> Registry:
     """Read roster, roles and projects fresh, so edits apply without a restart."""
-    agents = _read_json(config.roster_path).get("agents", [])
+    try:
+        with open(config.roster_path, encoding="utf-8") as fh:
+            roster = json.load(fh)
+        raw_agents = roster["agents"]
+        if not isinstance(raw_agents, list) or not all(isinstance(a, dict) for a in raw_agents):
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ValueError("Agent roster is unavailable or invalid") from None
+    # Keep conversation_id as the routing key for existing callers and handles.
+    agents = []
+    for raw in raw_agents:
+        agent = dict(raw)
+        if "conversation_id" not in agent and "session_id" in agent:
+            agent["conversation_id"] = agent["session_id"]
+        if not is_valid_id(agent.get("conversation_id")):
+            raise ValueError("Agent roster contains an invalid conversation_id")
+        agents.append(agent)
     roles = _read_json(config.roles_path).get("roles", [])
     projects = []
     if os.path.isdir(config.projects_dir):

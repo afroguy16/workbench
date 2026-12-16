@@ -1,11 +1,13 @@
 ---
 name: agents
-description: Manage Antigravity agents, roster entries, and roles (booting and registering an agent with register_me.py, adding or updating roles with add_role.py, and maintaining roster.json and roles.json). Use when booting or onboarding an agent, claiming an identity, or adding and managing agent roles.
+description: Manage shared Antigravity and Codex agents, roster entries, and roles (booting and registering an agent with register_me.py, adding or updating roles with add_role.py, and maintaining roster.json and roles.json). Use when booting or onboarding an agent, claiming an identity, or adding and managing agent roles.
 ---
 
 # Agents Skill
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
+
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: clarified shared harness registration.
 
 ## 1. Boot and register an agent
 
