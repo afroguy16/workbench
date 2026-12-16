@@ -2,16 +2,19 @@
 
 from typing import Tuple
 
-from . import agentapi, conversations
+from . import agentapi, codex, conversations
 from .config import Config
 from .payload import Message
-from .registry import Registry
+from .registry import Registry, registered_agent, target_harness
 from .routing import select_targets
 
 
 def deliver(message: Message, registry: Registry, config: Config) -> Tuple[int, dict]:
     """Return `(http_status, json_body)`."""
-    prompt = message.outgoing_prompt()
+    try:
+        prompt = message.outgoing_prompt(registry)
+    except ValueError as exc:
+        return 503, {"ok": False, "error": str(exc)}
     if message.route is None:
         return _start_conversation(prompt)
     return _route_to_agents(message, registry, config, prompt)
@@ -42,11 +45,25 @@ def _route_to_agents(message: Message, registry: Registry, config: Config, promp
     for agent in targets:
         cid = agent["conversation_id"]
         item = {"name": agent.get("name"), "conversation_id": cid}
-        if not conversations.exists(cid, config):
-            results.append({**item, "ok": False, "error": "Conversation not found"})
+        try:
+            agent = registered_agent(registry, cid)
+            harness = target_harness(agent)
+        except ValueError as exc:
+            results.append({**item, "ok": False, "error": str(exc)})
             continue
-        delivery = agentapi.send_message(cid, prompt)
+        item["harness"] = harness
+        if harness == "codex":
+            delivery = codex.send_message(
+                cid, agent.get("workspace_path"), prompt, executable=config.codex_bin
+            )
+        else:
+            if not conversations.exists(cid, config):
+                results.append({**item, "ok": False, "error": "Conversation not found"})
+                continue
+            delivery = agentapi.send_message(cid, prompt)
         if delivery.ok:
+            if harness == "codex":
+                item["delivery_state"] = "queued"
             results.append({**item, "ok": True, "status_url": f"/status/{cid}"})
         else:
             results.append({**item, "ok": False, "error": delivery.error})

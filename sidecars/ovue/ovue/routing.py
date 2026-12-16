@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from .registry import Registry, resolve_handle, resolve_handles
+from .registry import Registry, resolve_handle, resolve_handles, role_label
 
 
 @dataclass(frozen=True)
@@ -100,3 +100,44 @@ def select_targets(route: Route, registry: Registry, sender: Optional[str] = Non
         and agent.get("role_id") not in skip_roles
         and agent.get("project_id") not in skip_projects
     ]
+
+
+def _selector_label(registry: Registry, kind: str, value: str, fallback: str) -> str:
+    name = registry.display_name(kind, value)
+    if not name:
+        return fallback
+    if kind == "role":
+        name = role_label(name)
+    return f"@{name}"
+
+
+def audience_label(route: Route, registry: Registry) -> str:
+    """Describe the requested selectors before expansion and exclusions."""
+    def label(kind: str, value: str, fallback: str) -> str:
+        return _selector_label(registry, kind, value, fallback)
+
+    named = [label("agent", cid, "unregistered conversation") for cid in route.conversations]
+    roles = [label("role", rid, "unknown role") for rid in route.roles]
+    projects = [label("project", pid, "unknown project") for pid in route.projects]
+    group = ", ".join(roles) or "agents"
+    if projects:
+        group += " in " + ", ".join(projects)
+    if roles or projects:
+        named.append(group)
+    return ", ".join(named)
+
+
+def audience_exclusions(route: Route, registry: Registry, sender: Optional[str]) -> str:
+    """Show requested exclusions and the sender when selected by the route."""
+    excluded = [_selector_label(registry, "agent", cid, "unregistered conversation")
+                for cid in route.exclude.conversations]
+    excluded += ["role " + _selector_label(registry, "role", rid, "unknown role")
+                 for rid in route.exclude.roles]
+    excluded += ["project " + _selector_label(registry, "project", pid, "unknown project")
+                 for pid in route.exclude.projects]
+    requested = Route(route.conversations, route.roles, route.projects)
+    if sender and sender not in route.exclude.conversations and any(
+        agent["conversation_id"] == sender for agent in select_targets(requested, registry)
+    ):
+        excluded.append("sender " + _selector_label(registry, "agent", sender, "unregistered conversation"))
+    return ", ".join(excluded)

@@ -1,38 +1,42 @@
 ---
 name: identity
-description: Claim, verify, and recover an agent's identity (name, role, project, and profile) using register_me.py, roster.json, and profiles/<name>.json. Use when booting an agent, signing work, or recovering identity after context compaction.
+description: Claim or recover an agent identity in the shared Workbench roster for Antigravity or Codex. Use when booting, signing work, or recovering identity after context compaction.
 ---
 
 # Identity Skill
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
-## 1. Claim and register identity (new session)
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: clarified installed Codex boot and recovery.
+
+## 1. Claim and register identity
 
 ### 1.1 Ask for the boot JSON
 
-If the user has not yet sent a `{"boot": {"role": "...", "task": "..."}}` JSON payload, ask them for it now and wait for their reply.
+Use the same [boot JSON](https://github.com/afroguy16/workbench/blob/main/agents/boot.schema.json) for Antigravity and Codex. For example, `{"boot": {"role": "@dev", "task": "Take ticket 123"}}`. The task is optional. Ask for the payload if the user has not provided one.
 
 ### 1.2 Register with `register_me.py`
 
-Once you have `boot.role`, run `register_me.py`:
+Run the installed script with the boot role. It detects `ANTIGRAVITY_CONVERSATION_ID` or `CODEX_THREAD_ID` when exactly one is set.
 
 ```bash
 python3 ~/.gemini/config/agents/register_me.py --role "<boot.role>"
 ```
 
-If `ANTIGRAVITY_CONVERSATION_ID` is not set in your shell, pass `--conversation-id "<your-conversation-id>"`.
+If the harness or ID cannot be detected, pass `--harness antigravity --conversation-id "<conversation-id>"` or `--harness codex --session-id "<thread-uuid>"`. Run from the intended project workspace or pass `--workspace` with its path. For Codex, use the current thread UUID supplied by the runtime. Never substitute another thread. Both harnesses use the same name pool, roles, project registry, roster and profiles.
+
+If the script or flags are missing, follow the [installation and update guide](https://github.com/afroguy16/workbench/blob/main/agents/README.md#6-install-or-update-identity-for-codex). For a nondefault runtime, invoke `register_me.py` from its installed location and pass `--agents-dir` and `--projects-dir`. If `boot.profile` is supplied for an existing identity, use recovery and confirm it matches the returned profile. Do not claim a new name.
 
 ### 1.3 Onboard and start
 
-Read the `role_doc` and `policies` URLs returned by `register_me.py`. If `boot.task` was provided, start executing it immediately after onboarding; otherwise report your claimed `name`, `role`, and `project`, and wait for your first ticket.
+Read the `role_doc` and `policies` URLs returned by the script. If `boot.task` was provided, start it after onboarding. Otherwise report the claimed name, role and project and wait for a ticket.
 
-## 2. Recover identity (after context compaction)
+## 2. Recover identity
 
-If you are unsure of your name, role, or project (for example after context compaction), never copy a name from an example signature. Look up your `ANTIGRAVITY_CONVERSATION_ID` in `~/.gemini/config/agents/roster.json`:
+After context compaction, recover the existing identity without claiming another name. Use the same harness ID as at registration.
 
 ```bash
-python3 -c 'import json, os; r=json.load(open(os.path.expanduser("~/.gemini/config/agents/roster.json"))); cid=os.environ.get("ANTIGRAVITY_CONVERSATION_ID",""); print(next((a["name"] for a in r["agents"] if a["conversation_id"]==cid), "not found"))'
+python3 ~/.gemini/config/agents/register_me.py --recover
 ```
 
-Then read `~/.gemini/config/agents/profiles/<name>.json` (lowercase `<name>`) to restore your `name`, `role`, `project`, `role_doc`, and `policies`.
+Pass the explicit harness and ID options from [registration](#1-claim-and-register-identity) when the environment does not identify the session. The command looks up the shared roster and reads the matching profile. If the ID is missing, unknown or ambiguous, stop and establish the correct ID before signing work. Read the profile's role and policy links to restore context.

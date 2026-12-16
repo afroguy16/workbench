@@ -17,6 +17,7 @@ class Config:
     ls_address: str
     csrf_token: str
     max_body_bytes: int = 1024 * 1024
+    codex_bin: str = "codex"
 
     @property
     def has_language_server(self) -> bool:
@@ -37,4 +38,5 @@ class Config:
             brain_dir=env.get("OVUE_BRAIN_DIR", home("~/.gemini/antigravity/brain")),
             ls_address=env.get("ANTIGRAVITY_LS_ADDRESS", "").strip(),
             csrf_token=env.get("ANTIGRAVITY_CSRF_TOKEN", "").strip(),
+            codex_bin=env.get("OVUE_CODEX_BIN", "codex"),
         )

@@ -4,8 +4,8 @@ from dataclasses import dataclass
 import json
 from typing import Optional
 
-from .registry import Registry, resolve_handle
-from .routing import Route, parse_route
+from .registry import Registry, find_registered_agent, resolve_handle, role_label
+from .routing import Route, audience_exclusions, audience_label, parse_route
 
 
 @dataclass(frozen=True)
@@ -22,19 +22,38 @@ class Message:
     caller: Optional[Caller] = None
     sender: Optional[str] = None
 
-    def outgoing_prompt(self) -> str:
-        """The prompt, prefixed with who sent it so the receiving agent knows."""
-        parts = []
+    def outgoing_prompt(self, registry: Registry) -> str:
+        """Render the same sender and original audience for every harness."""
+        lines = []
         if self.sender:
-            parts.append(f"from={self.sender}")
+            agent = find_registered_agent(registry, self.sender)
+            if agent is not None:
+                name = registry.display_name("agent", self.sender)
+                if not name:
+                    raise ValueError("Registered sender has no unique handle")
+                role_id = agent.get("role_id")
+                role = registry.display_name("role", role_id) if isinstance(role_id, str) else ""
+                if not role:
+                    raise ValueError("Registered sender role is missing or unknown")
+                lines.append(f"From: @{name} ({role_label(role)})")
+        if self.route:
+            audience = audience_label(self.route, registry)
+            if audience:
+                lines.append(f"To: {audience}")
+            exclusions = audience_exclusions(self.route, registry, self.sender)
+            if exclusions:
+                lines.append(f"Except: {exclusions}")
         if self.caller:
+            parts = []
             for key in ("name", "type", "role"):
                 value = getattr(self.caller, key)
                 if value:
-                    parts.append(f"{key}={value}")
-        if not parts:
+                    parts.append(f"{key}={' '.join(value.split())}")
+            if parts:
+                lines.append(f"Caller: {', '.join(parts)}")
+        if not lines:
             return self.prompt
-        return f"[caller: {', '.join(parts)}]\n\n{self.prompt}"
+        return "\n".join(lines) + "\n\n" + self.prompt
 
 
 def _optional_text(value, field_name: str) -> Optional[str]:

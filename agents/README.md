@@ -2,6 +2,8 @@
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared harness registration and recovery.
+
 ## 1. Purpose
 
 Provides shared schemas, a reusable agent name pool, and an automated boot tool for multi-agent projects without committing live session IDs or runtime state into product repositories.
@@ -9,11 +11,11 @@ Provides shared schemas, a reusable agent name pool, and an automated boot tool 
 ## 2. Files
 
 - `roles.schema.json`: schema for defining reusable agent roles (`id`, `name`, `description`).
-- `roster.schema.json`: schema for tracking active agent sessions (`name`, `conversation_id`, `role_id`, `project_id`).
+- `roster.schema.json`: schema for tracking active agent sessions (`name`, `conversation_id`, `harness`, `role_id`, `project_id`).
 - `profile.schema.json` & `profile.example.json`: per-agent identity and onboarding config.
 - `boot.schema.json`: structured `{"boot": {"role": "...", "task": "..."}}` startup payload.
 - `agent_names.md`: pool of 20 short (1-2 syllable) Nigerian names for claiming agent identities.
-- `register_me.py`: CLI that claims the next free name, detects the workspace project, writes `profiles/<name>.json`, and registers the session in `roster.json`.
+- `register_me.py`: CLI that claims the next free name, detects the workspace project, recovers existing identities with `--recover`, writes `profiles/<name>.json`, and registers the session in `roster.json`.
 - `add_role.py`: CLI that adds a new role to `roles.schema.json` and appends `{id, name, description}` to `roles.json`.
 
 ## 3. Runtime Placement
@@ -34,3 +36,67 @@ Keep live `roles.json`, `roster.json`, `profiles/`, `register_me.py`, and `add_r
    }
    ```
 3. The agent runs `register_me.py`, reads its role doc and policies, and starts `task` (or waits if `task` is omitted).
+
+## 5. Shared harness identities
+
+Registration uses the same name pool, role and project registries, profile format and lock for both harnesses. New entries include `harness` and `conversation_id`, which holds the Codex thread UUID for Codex agents. Existing entries without `harness` remain Antigravity entries. Codex entries also record the absolute `workspace_path` used to verify delivery.
+
+The [identity skill](../skills/identity/SKILL.md) owns the boot and recovery commands. Set `--agents-dir` and `--projects-dir` when using a runtime directory outside the defaults. Keep live roster and profile files outside the repository. Registration claims a name under the shared lock and replaces each file atomically. Keep a backup of runtime state for recovery after a host failure.
+
+## 6. Install or update identity for Codex
+
+Use a Workbench checkout as `WORKBENCH`. The Codex skill location follows the [Codex skill discovery paths](https://learn.chatgpt.com/docs/build-skills). The shared agent directory defaults to the same location used by Antigravity. Set `AGENTS_DIR` to the existing shared directory if it differs.
+
+```bash
+: "${WORKBENCH:?Set WORKBENCH to the Workbench checkout}"
+AGENTS_DIR="${AGENTS_DIR:-$HOME/.gemini/config/agents}"
+CODEX_SKILLS="${CODEX_SKILLS:-$HOME/.agents/skills}"
+install -d "$AGENTS_DIR" "$CODEX_SKILLS/identity" "$CODEX_SKILLS/agents"
+install -m 0644 "$WORKBENCH/agents/register_me.py" "$AGENTS_DIR/register_me.py"
+cp -R "$WORKBENCH/skills/identity/." "$CODEX_SKILLS/identity/"
+cp -R "$WORKBENCH/skills/agents/." "$CODEX_SKILLS/agents/"
+```
+
+This updates the script and skill files only. It leaves the live roster, profiles, role registry, project registry and name pool in place. Back up customized skill instructions and the installed script before replacing them. If a skill does not appear, restart Codex and check for duplicate skills with the same name.
+
+### 6.1 Initialize a new shared runtime
+
+Skip this section when a shared runtime already exists. Reuse its role and project IDs and name pool. For a new host with no shared registry, the following initializes one development role and one project. Set `WORKSPACE` to the existing project directory and `PROJECTS_DIR` to the shared project registry directory if it differs from the default.
+
+```bash
+: "${WORKSPACE:?Set WORKSPACE to the existing project directory}"
+AGENTS_DIR="${AGENTS_DIR:-$HOME/.gemini/config/agents}"
+PROJECTS_DIR="${PROJECTS_DIR:-$HOME/.gemini/config/projects}"
+python3 - "$WORKBENCH" "$AGENTS_DIR" "$PROJECTS_DIR" "$WORKSPACE" <<'PY'
+import json
+from pathlib import Path
+import sys
+import uuid
+
+source, agents, projects, workspace = map(Path, sys.argv[1:])
+workspace = workspace.resolve(strict=True)
+if not workspace.is_dir():
+    raise SystemExit("Workspace must be a directory")
+files = [agents / "roles.json", agents / "roster.json", agents / "agent_names.md"]
+if any(path.exists() for path in files) or (agents / "profiles").exists() or any(projects.glob("*.json")):
+    raise SystemExit("Runtime state already exists. Reuse the shared registry.")
+agents.mkdir(parents=True, exist_ok=True)
+projects.mkdir(parents=True, exist_ok=True)
+roles = {"roles": [{"id": str(uuid.uuid4()), "name": "dev", "description": "Developer",
+                    "role_doc": "https://github.com/afroguy16/workbench/blob/main/roles/dev.md"}]}
+project = {"id": str(uuid.uuid4()), "name": workspace.name,
+           "projectResources": {"resources": [{"gitFolder": {"folderUri": workspace.as_uri()}}]}}
+for path, content in [
+    (files[0], json.dumps(roles, indent=2) + "\n"),
+    (files[1], '{"agents": []}\n'),
+    (files[2], (source / "agents/agent_names.md").read_text(encoding="utf-8")),
+    (projects / "workbench-project.json", json.dumps(project, indent=2) + "\n"),
+]:
+    with path.open("x", encoding="utf-8") as file:
+        file.write(content)
+PY
+```
+
+### 6.2 Verify the installed workflow
+
+Use an idle test session and its registered project workspace. With the default paths, the installed skill runs `python3 "$AGENTS_DIR/register_me.py" --role "@dev" --harness codex --session-id "$CODEX_THREAD_ID" --workspace "$WORKSPACE"`. Pass `--agents-dir "$AGENTS_DIR" --projects-dir "$PROJECTS_DIR"` if using nondefault paths. Recover with the same harness, session and agent directory and `--recover`. The result must name the same profile. A missing ID, unknown role or unmatched workspace fails before claiming a name. Do not register an existing session again to recover it.

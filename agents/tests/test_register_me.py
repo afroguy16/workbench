@@ -1,9 +1,14 @@
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from agents.register_me import register_me
+from agents import register_me as registration
+from agents.register_me import register_me, recover_identity
 
 ROLES = {
     "roles": [
@@ -75,6 +80,95 @@ class RegisterMeTests(unittest.TestCase):
 
         res2 = register_me("dev", "conv-2", self.workspace, self.agents_dir, self.projects_dir)
         self.assertEqual(res2["name"], "Efe")
+
+    def test_shared_codex_registration_and_recovery(self):
+        sid = "12345678-1234-7123-8123-123456789abc"
+        legacy = register_me("@dev", "old-session", self.workspace, self.agents_dir, self.projects_dir)
+        codex = register_me("@dev", sid, self.workspace, self.agents_dir, self.projects_dir, "codex")
+        roster = json.loads((self.agents_dir / "roster.json").read_text())["agents"]
+        self.assertEqual([a["name"] for a in roster], [legacy["name"], codex["name"]])
+        self.assertEqual(roster[1]["workspace_path"], str(self.workspace.resolve()))
+        self.assertEqual(roster[1]["harness"], "codex")
+        self.assertEqual(roster[0]["project_id"], roster[1]["project_id"])
+        self.assertEqual(roster[0]["role_id"], roster[1]["role_id"])
+        # Older Antigravity entries without a harness still recover.
+        roster[0].pop("harness")
+        (self.agents_dir / "roster.json").write_text(json.dumps({"agents": roster}))
+        for harness, session, expected in [("antigravity", "old-session", legacy),
+                                            ("codex", sid, codex)]:
+            recovered = recover_identity(harness, session, self.agents_dir)
+            self.assertEqual(recovered["profile"]["name"], expected["name"])
+            self.assertEqual(recovered["role_id"], expected["role_id"])
+            self.assertEqual(recovered["project_id"], expected["project_id"])
+
+    def test_unknown_duplicate_and_wrong_harness_fail_without_claiming(self):
+        sid = "12345678-1234-7123-8123-123456789abc"
+        register_me("@dev", sid, self.workspace, self.agents_dir, self.projects_dir, "codex")
+        before = (self.agents_dir / "agent_names.md").read_text()
+        with self.assertRaisesRegex(ValueError, "already registered"):
+            register_me("@dev", sid, self.workspace, self.agents_dir, self.projects_dir, "codex")
+        with self.assertRaisesRegex(ValueError, "UUID"):
+            register_me("@dev", "last", self.workspace, self.agents_dir, self.projects_dir, "codex")
+        with self.assertRaisesRegex(ValueError, "not found"):
+            recover_identity("antigravity", sid, self.agents_dir)
+        with self.assertRaisesRegex(ValueError, "not found"):
+            recover_identity("antigravity", "unknown", self.agents_dir)
+        self.assertEqual((self.agents_dir / "agent_names.md").read_text(), before)
+
+    def test_missing_or_mismatched_profile_fails(self):
+        result = register_me("@dev", "old-session", self.workspace, self.agents_dir, self.projects_dir)
+        profile = Path(result["profile_path"])
+        profile.write_text('{"name": "SomeoneElse"}')
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            recover_identity("antigravity", "old-session", self.agents_dir)
+        profile.unlink()
+        with self.assertRaises(FileNotFoundError):
+            recover_identity("antigravity", "old-session", self.agents_dir)
+
+    def test_concurrent_boots_claim_unique_names(self):
+        def boot(session):
+            return register_me("@dev", session, self.workspace, self.agents_dir, self.projects_dir)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(boot, ["session-one", "session-two"]))
+        self.assertEqual(len({r["name"] for r in results}), 2)
+        roster = json.loads((self.agents_dir / "roster.json").read_text())["agents"]
+        self.assertEqual(len(roster), 2)
+        for result in results:
+            self.assertEqual(recover_identity("antigravity", result["conversation_id"],
+                                              self.agents_dir)["profile"]["name"], result["name"])
+
+    def test_session_detection_and_ambiguity(self):
+        args = SimpleNamespace(harness=None, conversation_id=None, session_id=None)
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": "codex-id",
+                                     "ANTIGRAVITY_CONVERSATION_ID": ""}):
+            self.assertEqual(registration._session_args(args), ("codex", "codex-id"))
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": "codex-id",
+                                     "ANTIGRAVITY_CONVERSATION_ID": "ag-id"}):
+            with self.assertRaisesRegex(ValueError, "Both harness IDs"):
+                registration._session_args(args)
+            args.harness = "antigravity"
+            self.assertEqual(registration._session_args(args), ("antigravity", "ag-id"))
+
+    def test_failed_write_restores_shared_state(self):
+        write = registration._write_atomic
+        names = self.agents_dir / "agent_names.md"
+        roster = self.agents_dir / "roster.json"
+        original_names, original_roster = names.read_text(), roster.read_text()
+        failed = False
+
+        def fail_once(path, content):
+            nonlocal failed
+            if path == names and not failed:
+                failed = True
+                raise OSError("test write failure")
+            write(path, content)
+
+        with patch.object(registration, "_write_atomic", side_effect=fail_once):
+            with self.assertRaises(OSError):
+                register_me("@dev", "old-session", self.workspace, self.agents_dir, self.projects_dir)
+        self.assertEqual(names.read_text(), original_names)
+        self.assertEqual(roster.read_text(), original_roster)
+        self.assertFalse((self.agents_dir / "profiles" / "kome.json").exists())
 
     def test_unknown_role_raises(self):
         with self.assertRaises(ValueError):
