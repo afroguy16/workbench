@@ -40,6 +40,10 @@ for line in sys.stdin:
             thread["status"]["type"] = "active"
         result = {"thread": thread}
     elif method == "thread/resume":
+        if mode == "writer-conflict":
+            print(json.dumps({"id": request["id"], "error": {"code": -32600,
+                "message": "thread " + str(sid) + " already has an active writer"}}), flush=True)
+            continue
         if mode == "wrong-resume":
             thread["id"] = "wrong"
         result = {"thread": thread, "cwd": os.getcwd()}
@@ -111,6 +115,14 @@ class CodexTests(unittest.TestCase):
         self.assertFalse(codex.send_message(SESSION, "/does-not-exist", "hi").ok)
         self.assertIn("Could not start", codex.send_message(
             SESSION, str(self.root), "hi", "/does-not-exist").error)
+
+    def test_writer_conflict_is_actionable_and_does_not_start_a_turn(self):
+        result = self.send("writer-conflict")
+        self.assertFalse(result.ok)
+        self.assertIn("open in another client", result.error)
+        self.assertNotIn(SESSION, result.error)
+        calls = [json.loads(line)["method"] for line in self.record.read_text().splitlines()]
+        self.assertNotIn("turn/start", calls)
 
     def test_timeout_does_not_leave_a_live_delivery(self):
         result = self.send("timeout", timeout=0.1)

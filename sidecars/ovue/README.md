@@ -3,6 +3,7 @@
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented Codex delivery and verification.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented the verified desktop writer limitation.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -95,6 +96,7 @@ The check sends a real Codex turn and may consume model usage. It does not creat
 - If thread lookup fails, check the UUID, local Codex sign-in, `CODEX_HOME` and CLI version. Generate the installed protocol schema with `codex app-server generate-json-schema --out <temporary-directory>` when checking compatibility.
 - If the workspace does not match, register the actual thread working directory and verify the project mapping. Ovue refuses to send to a different directory.
 - A desktop thread is available only if the local CLI can read its persisted history. Remote, unavailable or incompatible desktop threads cannot be resumed by this adapter. The adapter does not attach to a live desktop UI. A separate app-server can report `notLoaded` for a thread that is active in another client. That status cannot establish global idleness. Confirm the thread is idle independently before sending.
+- An idle desktop thread can still have an active writer. In the Eghwo remote workspace, a separate app-server returned `-32600` with `already has an active writer` on resume. Ovue returns an error without starting a turn. Close the thread in its owning client and retry after the writer is released. For the disposable verification thread, archiving and restoring it through the desktop app released the writer and the subsequent Ovue check passed. Only archive a thread when that action is appropriate. The adapter never archives or takes ownership of a thread automatically.
 - If delivery times out, inspect the target session before retrying. An acknowledgement can be lost after a turn starts. Ovue does not retry automatically.
 - If a turn needs approval or fails after acceptance, inspect the Codex session directly. Ovue does not expose Codex status or replies through the status endpoint.
 

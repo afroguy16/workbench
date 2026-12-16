@@ -86,6 +86,14 @@ class _Client:
         while True:
             message = self.read()
             if "method" not in message and message.get("id") == request_id:
+                error = message.get("error")
+                if (method == "thread/resume" and isinstance(error, dict)
+                        and error.get("code") == -32600
+                        and "already has an active writer" in str(error.get("message", ""))):
+                    raise _ProtocolError(
+                        "Codex session is open in another client; close it there "
+                        "and retry after the writer is released"
+                    )
                 if "error" in message or "result" not in message:
                     raise _ProtocolError(f"Codex rejected {method}")
                 return message["result"]
