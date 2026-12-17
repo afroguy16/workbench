@@ -310,7 +310,7 @@ def validate_target(target, registry) -> None:
         raise ValueError("'target' must select at least one recipient")
 
 
-def dispatch_schedule(schedule: dict, registry, config):
+def dispatch_schedule(schedule: dict, registry, config, queue=None):
     """Send the stored prompt via Ovue's existing selector and delivery path."""
     from .delivery.dispatch import deliver
     from .messaging.models import Message
@@ -319,7 +319,7 @@ def dispatch_schedule(schedule: dict, registry, config):
     route = parse_route(schedule["target"], registry)
     if route is None:
         raise ScheduleError("Scheduled target cannot be empty")
-    return deliver(Message(prompt=schedule["prompt"], route=route), registry, config)
+    return deliver(Message(prompt=schedule["prompt"], route=route), registry, config, queue)
 
 
 def run_worker(store: ScheduleStore, registry_loader: Callable, sender: Callable, stop: threading.Event) -> None:

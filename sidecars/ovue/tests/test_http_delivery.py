@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, Mock, patch
 
 from ovue.config import Config
 from ovue.harnesses.result import Delivery
@@ -28,14 +28,13 @@ class HttpDeliveryTests(unittest.TestCase):
             roles.write_text(json.dumps({"roles": [{"id": "role-dev", "name": "dev"}]}), encoding="utf-8")
             config = Config("127.0.0.1", 0, "test", str(roster), str(roles),
                             str(root / "projects"), directory, "", "")
-            with _Server(("127.0.0.1", 0), make_handler(config)) as server:
+            queue = Mock()
+            queue.enqueue.return_value = "12345678-1234-7123-8123-123456789abc"
+            with _Server(("127.0.0.1", 0), make_handler(config, queue)) as server:
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
-                    with patch("ovue.harnesses.antigravity.conversations.exists", return_value=True), \
-                         patch("ovue.harnesses.antigravity.agentapi.send_message",
-                               return_value=Delivery(True)) as legacy, \
-                         patch("ovue.harnesses.codex.adapter.send_message",
+                    with patch("ovue.harnesses.codex.adapter.send_message",
                                return_value=Delivery(True)) as codex:
                         connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
                         try:
@@ -49,9 +48,12 @@ class HttpDeliveryTests(unittest.TestCase):
                             connection.close()
                     self.assertEqual(response.status, 200)
                     self.assertEqual(body["sent"], 2)
-                    prompt = "From: @Sender (Dev)\nTo: @Dev\nExcept: sender @Sender\n\nreview"
-                    legacy.assert_called_once_with("legacy", prompt, connection=ANY)
+                    recipient, prompt, sent_at = queue.enqueue.call_args.args
+                    self.assertEqual(recipient, "legacy")
+                    self.assertEqual(prompt, f"From: @Sender (Dev)\nTo: @Dev\nExcept: sender @Sender\nSent: {sent_at}\n\nreview")
                     codex.assert_called_once_with("codex-id", directory, prompt, executable="codex")
+                    self.assertEqual(body["results"][0]["message_url"], "/messages/" + queue.enqueue.return_value)
+
                 finally:
                     server.shutdown()
                     thread.join(timeout=5)

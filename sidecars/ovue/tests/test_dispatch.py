@@ -2,11 +2,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, Mock, patch
 
 from ovue.harnesses.result import Delivery
 from ovue.config import Config
 from ovue.delivery.dispatch import deliver
+from ovue.delivery.queue_store import QueueError
 from ovue.messaging.models import Message
 from ovue.registry.identity import registered_agent, target_harness
 from ovue.registry.store import load_registry
@@ -42,17 +43,44 @@ class DispatchTests(unittest.TestCase):
         registry = load_registry(self.config)
         self.assertEqual(registry.agent_handles["codex"], SID)
         self.assertEqual(registry.agent_handles["cloud"], REMOTE_SID)
-        with patch("ovue.delivery.dispatch.conversations.exists", return_value=True) as exists, \
-             patch("ovue.delivery.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
-             patch("ovue.delivery.dispatch.codex.send_message", return_value=Delivery(True)) as cx, \
+        queue = Mock()
+        queue.enqueue.return_value = "message-id"
+        message = Message("hi", Route(roles=("role-dev",)), sent_at="2026-01-02T03:04:05.000Z")
+        with patch("ovue.delivery.dispatch.codex.send_message", return_value=Delivery(True)) as cx, \
              patch("ovue.delivery.dispatch.antigravity_remote.send_message",
                    return_value=Delivery(True, REMOTE_SID, message_id="mid-1")) as ar:
-            status, body = deliver(Message("hi", Route(roles=("role-dev",))), registry, self.config)
+            status, body = deliver(message, registry, self.config, queue)
         self.assertEqual((status, body["sent"]), (200, 3))
-        exists.assert_called_once_with("old-1", self.config, ANY)
-        ag.assert_called_once_with("old-1", "To: @Dev\n\nhi", connection=ANY)
-        cx.assert_called_once_with(SID, self.agents[1]["workspace_path"], "To: @Dev\n\nhi", executable="codex")
-        ar.assert_called_once_with(REMOTE_SID, "To: @Dev\n\nhi", inbox_dir=self.inbox_dir)
+        prompt = "To: @Dev\nSent: 2026-01-02T03:04:05.000Z\n\nhi"
+        queue.enqueue.assert_called_once_with("old-1", prompt, message.sent_at)
+        cx.assert_called_once_with(SID, self.agents[1]["workspace_path"], prompt, executable="codex")
+        ar.assert_called_once_with(REMOTE_SID, prompt, inbox_dir=self.inbox_dir)
+        self.assertEqual(body["results"][0]["message_id"], "message-id")
+        self.assertEqual(body["results"][0]["delivery_state"], "queued")
+
+    def test_antigravity_never_falls_back_to_direct_send_when_queue_fails(self):
+        registry = load_registry(self.config)
+        queue = Mock()
+        queue.enqueue.side_effect = QueueError("storage unavailable")
+        with patch("ovue.harnesses.antigravity.agentapi.send_message") as send:
+            status, body = deliver(Message("hi", Route(conversations=("old-1",))),
+                                   registry, self.config, queue)
+        self.assertEqual(status, 502)
+        self.assertFalse(body["results"][0]["ok"])
+        self.assertEqual(body["results"][0]["error"], "Antigravity queue unavailable")
+        send.assert_not_called()
+
+    def test_registered_recipient_can_wait_when_language_server_is_unavailable(self):
+        registry = load_registry(self.config)
+        queue = Mock()
+        queue.enqueue.return_value = "message-id"
+        with patch("ovue.delivery.dispatch.conversations.exists", return_value=False) as exists:
+            status, body = deliver(Message("hi", Route(conversations=("old-1",))),
+                                   registry, self.config, queue)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["results"][0]["delivery_state"], "queued")
+        exists.assert_not_called()
+        queue.enqueue.assert_called_once()
 
     def test_codex_success_reports_queued_state(self):
         registry = load_registry(self.config)

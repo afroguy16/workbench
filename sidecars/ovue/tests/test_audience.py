@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import UUID
 
 from ovue.harnesses.result import Delivery
@@ -56,15 +56,19 @@ class AudienceTests(unittest.TestCase):
 
     def send(self, body):
         message = parse_message(json.dumps(body).encode(), "application/json", self.registry)
+        queue = Mock()
+        queue.enqueue.return_value = "test-message-id"
         with patch("ovue.delivery.dispatch.conversations.exists", return_value=True), \
-             patch("ovue.delivery.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
              patch("ovue.delivery.dispatch.codex.send_message", return_value=Delivery(True)) as cx, \
              patch("ovue.delivery.dispatch.antigravity_remote.send_message",
                    return_value=Delivery(True, message_id=uid(900))) as ar:
-            status, result = deliver(message, self.registry, self.config)
-        calls = [(call.args[0], call.args[1]) for call in ag.call_args_list]
+            status, result = deliver(message, self.registry, self.config, queue)
+        calls = [(call.args[0], call.args[1]) for call in queue.enqueue.call_args_list]
         calls += [(call.args[0], call.args[2]) for call in cx.call_args_list]
         calls += [(call.args[0], call.args[1]) for call in ar.call_args_list]
+        for _, prompt in calls:
+            self.assertIn(f"Sent: {message.sent_at}\n", prompt)
+        calls = [(cid, prompt.replace(f"Sent: {message.sent_at}\n", "")) for cid, prompt in calls]
         return status, result, calls
 
     def test_labels_and_targets_on_all_harnesses(self):

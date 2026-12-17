@@ -66,14 +66,15 @@ class ParseMessageTests(unittest.TestCase):
 
 
 class OutgoingPromptTests(unittest.TestCase):
-    def test_no_prefix_without_sender_or_caller(self):
-        self.assertEqual(render_prompt(parse({"message": {"prompt": "hi"}}), REGISTRY), "hi")
+    def test_timestamp_without_sender_or_caller(self):
+        message = parse({"message": {"prompt": "hi"}})
+        self.assertEqual(render_prompt(message, REGISTRY), f"Sent: {message.sent_at}\n\nhi")
 
     def test_prefix_names_sender_and_caller(self):
         message = parse({"id": {"name": "Kai", "role": "po"},
                          "message": {"from": "@one", "prompt": "hi"}})
         self.assertEqual(render_prompt(message, REGISTRY),
-                         "From: @One (Dev)\nCaller: name=Kai, role=po\n\nhi")
+                         f"From: @One (Dev)\nCaller: name=Kai, role=po\nSent: {message.sent_at}\n\nhi")
 
 
 if __name__ == "__main__":

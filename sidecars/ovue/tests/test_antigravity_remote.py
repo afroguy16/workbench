@@ -213,8 +213,14 @@ class AntigravityRemoteHttpTests(unittest.TestCase):
         self.assertEqual(inbox["conversation_id"], REMOTE_ID)
         self.assertEqual(inbox["count"], 2)
         self.assertEqual([m["message_id"] for m in inbox["messages"]], [first_mid, second_mid])
-        self.assertEqual(inbox["messages"][0]["prompt"], "From: @Sender (Dev)\nTo: @Cloud\n\nHello cloud")
-        self.assertEqual(inbox["messages"][1]["prompt"], "From: @Sender (Dev)\nTo: @Cloud\n\nSecond task")
+        self.assertRegex(
+            inbox["messages"][0]["prompt"],
+            r"^From: @Sender \(Dev\)\nTo: @Cloud\nSent: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\n\nHello cloud$",
+        )
+        self.assertRegex(
+            inbox["messages"][1]["prompt"],
+            r"^From: @Sender \(Dev\)\nTo: @Cloud\nSent: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\n\nSecond task$",
+        )
 
         # Read via raw conversation_id with X-Ovue-Secret.
         st_id, inbox_id = _http_request(f"{url}/inbox/{REMOTE_ID}", headers=self._auth_header())
