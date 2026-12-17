@@ -7,11 +7,12 @@ from ..harnesses.codex import adapter as codex
 from ..config import Config
 from ..messaging.labels import render_prompt
 from ..messaging.models import Message
-from ..registry.identity import Registry, registered_agent, target_harness
+from ..registry.identity import Registry, find_registered_agent, registered_agent, target_harness
 from ..messaging.routing import select_targets
+from .antigravity_queue import QueueError
 
 
-def deliver(message: Message, registry: Registry, config: Config) -> Tuple[int, dict]:
+def deliver(message: Message, registry: Registry, config: Config, queue=None) -> Tuple[int, dict]:
     """Return `(http_status, json_body)`."""
     try:
         prompt = render_prompt(message, registry)
@@ -19,7 +20,7 @@ def deliver(message: Message, registry: Registry, config: Config) -> Tuple[int, 
         return 503, {"ok": False, "error": str(exc)}
     if message.route is None:
         return _start_conversation(prompt)
-    return _route_to_agents(message, registry, config, prompt)
+    return _route_to_agents(message, registry, config, prompt, queue)
 
 
 def _start_conversation(prompt: str) -> Tuple[int, dict]:
@@ -37,7 +38,7 @@ def _start_conversation(prompt: str) -> Tuple[int, dict]:
     return 200, body
 
 
-def _route_to_agents(message: Message, registry: Registry, config: Config, prompt: str) -> Tuple[int, dict]:
+def _route_to_agents(message: Message, registry: Registry, config: Config, prompt: str, queue) -> Tuple[int, dict]:
     targets = select_targets(message.route, registry, message.sender)
     mode = "send-message" if message.route.is_direct else "broadcast"
     if not targets:
@@ -59,10 +60,23 @@ def _route_to_agents(message: Message, registry: Registry, config: Config, promp
                 cid, agent.get("workspace_path"), prompt, executable=config.codex_bin
             )
         else:
-            if not conversations.exists(cid, config):
+            # Raw legacy IDs still require an existence check. Registered agents
+            # can be queued while the language server is temporarily unavailable.
+            if find_registered_agent(registry, cid) is None and not conversations.exists(cid, config):
                 results.append({**item, "ok": False, "error": "Conversation not found"})
                 continue
-            delivery = agentapi.send_message(cid, prompt)
+            if queue is None:
+                results.append({**item, "ok": False, "error": "Antigravity queue unavailable"})
+                continue
+            try:
+                message_id = queue.enqueue(cid, prompt, message.sent_at)
+            except QueueError:
+                results.append({**item, "ok": False, "error": "Antigravity queue unavailable"})
+                continue
+            results.append({**item, "ok": True, "delivery_state": "queued",
+                            "message_id": message_id, "message_url": f"/messages/{message_id}",
+                            "status_url": f"/status/{cid}"})
+            continue
         if delivery.ok:
             if harness == "codex":
                 item["delivery_state"] = "queued"

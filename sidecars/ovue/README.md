@@ -8,6 +8,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented sender and audience labels.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and invalid sender roles.
 Updated 16 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan. Documented new-conversation behavior.
+Updated 17 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented timestamps and the Antigravity queue.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -33,6 +34,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - **Authentication:** All endpoints except `GET /health` require `X-Ovue-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
 - `GET /health`: liveness check (`200 OK`).
 - `GET /status/<conversation_id>`: authenticated status and latest reply lookup for Antigravity. Codex returns `501` with `status_supported: false` and null status fields.
+- `GET /messages/<message_id>`: authenticated Antigravity queue state and original timestamp. The response omits message content.
 - `POST /` or `POST /ovue`: authenticated dispatch:
   - **New conversation:** Omit `message.to` to start an Antigravity conversation in its configured default project. See [Starting a new conversation](#41-starting-a-new-conversation).
   - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
@@ -43,11 +45,12 @@ For agent messages, set `message.from` to the sender's registered `@handle` or s
 From: @AgentA (Dev)
 To: @AgentB, @AgentC, @Dev in @ProjectA
 Except: @AgentC, role @QA, project @ProjectB
+Sent: 2026-12-17T09:00:00.000Z
 
 Please review the change.
 ```
 
-The audience shows the requested selectors before expansion. The `Except` label shows explicit exclusions and identifies the sender when the route selects it. Role and project filters match together, named agents are added, and each remaining agent receives one message. A missing or unregistered sender has no `From` label. A registered sender with a missing or unknown role causes HTTP 503 before delivery. Optional top-level `id` fields appear separately as `Caller` metadata. The shared secret authorizes the request and does not independently authenticate the claimed sender.
+The audience shows the requested selectors before expansion. The `Except` label shows explicit exclusions and identifies the sender when the route selects it. Role and project filters match together, named agents are added, and each remaining agent receives one message. A missing or unregistered sender has no `From` label. A registered sender with a missing or unknown role causes HTTP 503 before delivery. Optional top-level `id` fields appear separately as `Caller` metadata. The shared secret authorizes the request and does not independently authenticate the claimed sender. The `Sent` timestamp is the UTC time Ovue accepted the message. It stays the same when delivery is delayed.
 
 ### 4.1 Starting a new conversation
 
@@ -96,6 +99,7 @@ To reach an existing agent on either harness, provide a recipient in `message.to
 - `OVUE_ROSTER_PATH` (default `~/.gemini/config/agents/roster.json`)
 - `OVUE_ROLES_PATH` (default `~/.gemini/config/agents/roles.json`)
 - `OVUE_CODEX_BIN` (default `codex` on PATH), the local Codex executable
+- `OVUE_QUEUE_PATH` (default `~/.local/state/ovue/queue.sqlite3` expanded to an absolute path), the private Antigravity queue database
 
 ### 5.2 Automatic setup using the ovue skill
 
@@ -137,3 +141,42 @@ The check queues a real Codex follow-up and may consume model usage. It does not
 ## 7. Implementation
 
 See [Ovue architecture](ARCHITECTURE.md) for routing and process boundaries. New conversations still use the configured Antigravity default project. Automatic Codex session creation is outside this service's scope.
+
+## 8. Antigravity queue operations
+
+Antigravity responses include `delivery_state: "queued"`, a `message_id` and a
+`message_url`. The response confirms durable acceptance by Ovue. The message
+endpoint reports `pending`, `sending`, `uncertain`, `delivered` or `discarded`.
+A delivered state means the Antigravity command acknowledged the send. It does
+not confirm that the agent read the message. The response's `sent` count
+includes accepted queue entries.
+
+The worker waits for an explicit idle state and preserves arrival order for
+each recipient. Missing or unknown status leaves messages pending. The idle
+check and send are separate operations, so a new turn can start between them.
+See [the architecture guide](ARCHITECTURE.md#8-message-time-and-antigravity-queue)
+for the limitation and the live verification result.
+
+Use an absolute queue path in a directory owned by the Ovue user with mode
+`0700`. The database and lock file must be owned by that user with mode
+`0600`. The database contains pending message content in plaintext. Protect
+backups and the host account accordingly. Completed or discarded entries
+clear their content from the database row. The service refuses an insecure
+directory or file and permits one worker per database.
+
+Inspect active entries from `sidecars/ovue` using the service account.
+
+```bash
+python3 -m ovue.delivery.queue_admin --db "$HOME/.local/state/ovue/queue.sqlite3" list
+python3 -m ovue.delivery.queue_admin --db "$HOME/.local/state/ovue/queue.sqlite3" inspect "<message-id>"
+```
+
+Check the recipient's conversation before resolving an uncertain send. Choose
+`delivered` if it arrived, `discard` to remove it, or `retry` only if it did not
+arrive. Retrying can duplicate a message if the outcome was misjudged. A pending
+entry can also be discarded. The command displays metadata only.
+
+```bash
+python3 -m ovue.delivery.queue_admin --db "$HOME/.local/state/ovue/queue.sqlite3" \
+  resolve "<message-id>" --decision delivered
+```

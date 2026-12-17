@@ -18,6 +18,7 @@ class Config:
     csrf_token: str
     max_body_bytes: int = 1024 * 1024
     codex_bin: str = "codex"
+    queue_path: str = ""
 
     @property
     def has_language_server(self) -> bool:
@@ -39,4 +40,5 @@ class Config:
             ls_address=env.get("ANTIGRAVITY_LS_ADDRESS", "").strip(),
             csrf_token=env.get("ANTIGRAVITY_CSRF_TOKEN", "").strip(),
             codex_bin=env.get("OVUE_CODEX_BIN", "codex"),
+            queue_path=env.get("OVUE_QUEUE_PATH", home("~/.local/state/ovue/queue.sqlite3")),
         )

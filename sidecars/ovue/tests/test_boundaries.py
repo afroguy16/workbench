@@ -14,7 +14,7 @@ EDGES = {
     "config": set(),
     "http": {"http.server"},
     "http.auth": set(),
-    "http.server": {"http.auth", "config", "delivery.dispatch", "delivery.status",
+    "http.server": {"http.auth", "config", "delivery.dispatch", "delivery.status", "delivery.antigravity_queue",
                     "messaging.payload", "registry.store"},
     "registry": set(),
     "registry.identity": set(),
@@ -25,9 +25,13 @@ EDGES = {
     "messaging.routing": {"registry.identity", "messaging.models"},
     "messaging.labels": {"registry.identity", "messaging.models", "messaging.routing"},
     "delivery": set(),
-    "delivery.dispatch": {"config", "messaging.labels", "messaging.models", "messaging.routing",
+    "delivery.dispatch": {"delivery.antigravity_queue", "config", "messaging.labels", "messaging.models", "messaging.routing",
                           "registry.identity", "harnesses.antigravity.agentapi",
                           "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
+    "delivery.antigravity_queue": {"delivery.queue_store", "harnesses.antigravity.agentapi",
+                                    "harnesses.antigravity.conversations"},
+    "delivery.queue_store": set(),
+    "delivery.queue_admin": {"delivery.queue_store"},
     "delivery.status": {"config", "registry.identity", "harnesses.antigravity.conversations"},
     "harnesses": set(),
     "harnesses.result": set(),
@@ -113,10 +117,11 @@ def check_graph(graph, allowed):
 # Limit side effects to the modules that own them. This is a static architecture
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
-    "file": {"registry.store", "harnesses.antigravity.conversations"},
+    "file": {"registry.store", "harnesses.antigravity.conversations", "delivery.queue_store"},
     "environment": {"config"},
     "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process"},
-    "path": {"config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
+    "path": {"delivery.queue_store", "config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
+    "storage": {"delivery.queue_store"},
     "network": {"harnesses.antigravity.conversations", "http.server"},
 }
 
@@ -156,6 +161,8 @@ def capability_errors(name, source):
                     cap = "environment"
                 elif symbol in {"os.open", "io.open", "builtins.open", "os.listdir", "os.scandir", "os.walk"}:
                     cap = "file"
+                elif symbol in {"sqlite3", "fcntl"} or symbol.startswith(("sqlite3.", "fcntl.")):
+                    cap = "storage"
                 elif symbol.startswith(("shutil", "tempfile", "glob")):
                     errors.append(f"{name}: filesystem import via {symbol}")
                 elif symbol.startswith("pathlib"):
@@ -169,7 +176,8 @@ def capability_errors(name, source):
             if symbol in {"os.remove", "os.unlink", "os.mkdir", "os.makedirs", "os.rename", "os.replace"} or symbol.endswith(
                 (".write_text", ".write_bytes", ".unlink", ".mkdir", ".rmdir", ".rename")
             ):
-                errors.append(f"{name}: filesystem mutation {symbol}")
+                if name != "delivery.queue_store":
+                    errors.append(f"{name}: filesystem mutation {symbol}")
             if symbol in {"open", "builtins.open", "io.open", "os.open"} or symbol.endswith(".open"):
                 mode = next((kw.value for kw in node.keywords if kw.arg == "mode"), None)
                 if mode is None and len(node.args) > 1:
@@ -189,10 +197,12 @@ def capability_errors(name, source):
                 cap = "environment"
             elif symbol in {"os.listdir", "os.scandir", "os.walk"}:
                 cap = "file"
-            elif symbol.startswith(("os.path.", "os.stat")) or symbol in {
+            elif symbol.startswith(("os.path.", "os.stat", "os.lstat", "os.fstat")) or symbol in {
                 "pathlib.Path", "Path", "os.path.abspath"
             }:
                 cap = "path"
+            elif symbol.startswith(("sqlite3.", "fcntl.")):
+                cap = "storage"
             elif symbol.startswith(("urllib.request.", "socket.", "http.client.")) or symbol in {
                 "http.server.HTTPServer", "http.server.ThreadingHTTPServer"
             }:
@@ -246,6 +256,7 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("registry.store", "open('file', 'w')"))
         self.assertTrue(capability_errors("harnesses.codex.adapter", "import os; os.listdir('/')"))
         self.assertTrue(capability_errors("registry.store", "import os; os.unlink('file')"))
+        self.assertTrue(capability_errors("messaging.payload", "import sqlite3"))
 
 
 if __name__ == "__main__":
