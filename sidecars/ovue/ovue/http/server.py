@@ -3,10 +3,12 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sys
+from uuid import UUID
 
 from .auth import is_authorized
 from ..config import Config
 from ..delivery.dispatch import deliver
+from ..delivery.antigravity_queue import AntigravityQueue, QueueError
 from ..delivery import status as delivery_status
 from ..messaging.payload import parse_message
 from ..registry.store import empty_registry, load_registry
@@ -17,7 +19,7 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def make_handler(config: Config):
+def make_handler(config: Config, queue=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             sys.stderr.write(f"[ovue] {self.address_string()} - {format % args}\n")
@@ -46,8 +48,32 @@ def make_handler(config: Config):
                 self._send(200, {"status": "ok", "service": "ovue"})
             elif path.startswith("/status/"):
                 self._get_status(path[len("/status/"):].strip("/"))
+            elif path.startswith("/messages/"):
+                self._get_message(path[len("/messages/"):].strip("/"))
             else:
                 self._send(404, {"ok": False, "error": "Not found"})
+
+        def _get_message(self, message_id):
+            if not self._authorized():
+                return
+            try:
+                if str(UUID(message_id)) != message_id:
+                    raise ValueError
+            except ValueError:
+                self._send(404, {"ok": False, "error": "Message not found"})
+                return
+            if queue is None:
+                self._send(503, {"ok": False, "error": "Antigravity queue unavailable"})
+                return
+            try:
+                message = queue.status(message_id)
+            except QueueError:
+                self._send(503, {"ok": False, "error": "Antigravity queue unavailable"})
+                return
+            if message is None:
+                self._send(404, {"ok": False, "error": "Message not found"})
+            else:
+                self._send(200, {"ok": True, **message})
 
         def _get_status(self, conversation_id: str):
             if not self._authorized():
@@ -95,14 +121,15 @@ def make_handler(config: Config):
                 self._send(503, {"ok": False, "error": registry_error})
                 return
 
-            status, body = deliver(message, registry, config)
+            status, body = deliver(message, registry, config, queue)
             self._send(status, body)
 
     return Handler
 
 
 def serve(config: Config) -> None:
-    server = _Server((config.host, config.port), make_handler(config))
-    sys.stderr.write(f"[ovue] Listening on http://{config.host}:{config.port}\n")
-    sys.stderr.flush()
-    server.serve_forever()
+    with AntigravityQueue(config) as queue:
+        with _Server((config.host, config.port), make_handler(config, queue)) as server:
+            sys.stderr.write(f"[ovue] Listening on http://{config.host}:{config.port}\n")
+            sys.stderr.flush()
+            server.serve_forever()

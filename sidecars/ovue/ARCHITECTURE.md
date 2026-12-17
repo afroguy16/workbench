@@ -7,6 +7,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared sender and audience labels.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and sender validation.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented package boundaries, test discovery and rollback.
+Updated 17 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented message timestamps and Antigravity queue recovery.
 
 ## 1. Request flow
 
@@ -104,3 +105,32 @@ after each revert. When the slices are squash-merged together, retain the
 original PR commits so a rollback branch can apply the reverse patch for the
 relevant slice with `git revert --no-commit <slice-commit>`. Review the resulting
 diff and submit the rollback through a PR.
+
+## 8. Message time and Antigravity queue
+
+Ovue records a UTC timestamp when it parses a message. The `Sent` label
+retains that time for both harnesses, including after a delay. It records
+Ovue's acceptance time and does not claim that the recipient has read it.
+
+Antigravity deliveries enter a private SQLite queue. One worker owns the queue
+file using a host-local file lock. It processes the oldest pending entry for
+each recipient and checks the Antigravity conversation state before sending.
+Only an explicit `RUN_STATE_IDLE` permits a send. Busy, missing and unknown
+states leave the entry pending. The worker checks again after claiming the
+entry. The status check and `agentapi send-message` are separate operations,
+so another turn can start between them. The interface provides no documented
+atomic queue option. Ovue cannot guarantee that a send never steers a new turn.
+
+A successful command marks the entry delivered, meaning the command
+acknowledged it. It does not confirm that the agent read or completed it.
+A failed or ambiguous command marks the entry uncertain. An uncertain entry
+blocks later entries for the same recipient. On restart, entries left in
+`sending` become uncertain. An operator must resolve them before the
+recipient's queue continues. Ovue does not retry them automatically.
+
+The installed `agy agentapi send-message --help` in the development environment
+listed a title option and no queue option. The [Google sidecar documentation](https://antigravity.google/docs/sidecars/)
+also documents sending without a queue option. A live disposable Antigravity
+session was unavailable because this host lacked the language-server context.
+The effect of the app's queue setting on `agentapi` remains unverified.
+The automated tests use simulated metadata and sends.

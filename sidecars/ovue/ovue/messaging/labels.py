@@ -36,8 +36,7 @@ def render_prompt(message: Message, registry: Registry) -> str:
                 parts.append(f"{key}={' '.join(value.split())}")
         if parts:
             lines.append(f"Caller: {', '.join(parts)}")
-    if not lines:
-        return message.prompt
+    lines.append(f"Sent: {message.sent_at}")
     return "\n".join(lines) + "\n\n" + message.prompt
 
 
