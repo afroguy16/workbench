@@ -6,6 +6,8 @@ Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: clarified skill i
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared Codex identity installation.
 
+Updated 19 Dec 2026 by Dapo (Antigravity Agent) · Driver: Jonathan: added the reusable isolated self-hosted runner guide and kit.
+
 ## 1. Why this map exists
 
 Workbench contains shared rules, agent setup resources, skills, roles, and reusable GitHub workflows. A project onboarding path needs to show an agent what is available, when it applies, and what to do with it. Otherwise a working resource can still be missed during onboarding.
@@ -32,6 +34,7 @@ An onboarding agent inspects the target repository first. It applies only the re
 | [Security](../SECURITY.md) | The private route for reporting vulnerabilities in Workbench. | When someone needs to report a security problem in Workbench. | Leave in Workbench. Each adopting repository needs its own security contact and reporting route. |
 | [Licence](../LICENSE) | The terms for using Workbench content. | When the project uses or redistributes Workbench resources. | Link or preserve the licence notice as required; do not treat it as an operating rule. |
 | [Policy trigger table](../policies/README.md) and [machine-readable manifest](../policies/manifest.json) | A just-in-time index that tells agents which policy to read before an action. | Every adopting project whose agents use Workbench policies. | Link the trigger table from the project's agent instructions. Install the complete [Workbench policies skill directory](../skills/workbench-policies/) where the agent runtime supports skills; otherwise link its canonical source. Keep one canonical policy source in Workbench. |
+| [Isolated self-hosted runners](self-hosted-runners.md) and [runner kit](../runners/self-hosted/README.md) | Reusable hardened ephemeral runner image, JIT supervisor, network egress fence, health check, and automated configuration tests. | When an adopting repository moves eligible read-only CI and review-gate jobs off shared GitHub-hosted minutes. | Configure on an owner-approved host outside the product repository; update only eligible read-only workflow jobs and retain privileged deployment and write-capable automation on hosted or separate trusted runners. |
 
 ## 4. Policies
 

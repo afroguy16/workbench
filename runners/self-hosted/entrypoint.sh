@@ -31,4 +31,5 @@ mkdir -p \
   "${PIP_CACHE_DIR}" \
   "${XDG_CACHE_HOME}"
 
-exec /runner/run.sh --jitconfig "${JIT_VALUE}"
+# Invoke Runner.Listener directly so --read-only rootfs does not fail on run.sh copying run-helper.sh.
+exec /runner/bin/Runner.Listener run --jitconfig "${JIT_VALUE}"

@@ -15,11 +15,12 @@ The companion configuration, container build, firewall script, supervisor, and a
 Every job executes inside a fresh, disposable container created for that single job and destroyed immediately on exit:
 
 1. A host-side supervisor holds the repository-scoped runner registration credential in a host-only root-readable file outside every container and repository (see [secrets and keys](../policies/secrets-and-keys.md)).
-2. Before launching a slot, the supervisor requests a single-use, auto-ephemeral just-in-time (JIT) runner configuration from GitHub's REST API (`POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig`).
-3. The container receives only the single-use JIT configuration through its process environment, never via command-line arguments and never with a reusable registration token or personal access token.
+2. Before launching a slot, the supervisor requests a single-use, auto-ephemeral just-in-time (JIT) runner configuration from GitHub's REST API (`POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig`), explicitly merging `self-hosted`, `linux`, and `<arch>` with the repository-specific labels (GitHub's JIT endpoint does not auto-populate default OS/arch labels).
+3. The container receives only the single-use JIT configuration through its process environment, never via command-line arguments and never with a reusable registration token or personal access token. The entrypoint invokes `Runner.Listener run --jitconfig` directly.
 4. The container runs as an unprivileged user (`10001:10001`) with `--rm`, `--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, no host bind mounts, and no Docker socket access.
-5. Writable scratch stays strictly ephemeral: `/runner/_work` uses a newly created per-job Docker volume destroyed immediately on container exit (keeping build artifacts off container RAM under cgroup v2 `tmpfs` accounting), while small runtime directories (`/tmp`, `/home/runner`, and `/runner/_diag`) use size-bounded `tmpfs` mounts.
-6. A dedicated bridge network and host firewall fence (`runners/self-hosted/egress-fence.sh`) allow outbound DNS and HTTPS (`443/tcp`) to public addresses while blocking traffic to the host interface, loopback, link-local, carrier-grade NAT, and RFC 1918 private networks.
+5. Writable scratch stays strictly ephemeral: `/runner` (including `/runner/_work` and diagnostics) uses a newly created per-job Docker volume destroyed immediately on container exit (keeping build artifacts off container RAM under cgroup v2 `tmpfs` accounting while keeping the container OS root filesystem strictly `--read-only`), and small runtime directories (`/tmp` and `/home/runner`) use size-bounded `tmpfs` mounts.
+6. A dedicated bridge network (`enable_icc=false`) and host firewall fence (`runners/self-hosted/egress-fence.sh`) enforce both `DOCKER-USER` (forward) and `INPUT` (host-bound) rules so containers can reach only outbound DNS and HTTPS (`443/tcp`) on public addresses while blocking traffic to the host interface, loopback, link-local, carrier-grade NAT, and RFC 1918 private networks.
+7. When a slot stops cleanly while idle or exits with an error before completing a job, the supervisor removes the orphaned container, ephemeral volume, and GitHub runner registration automatically so stale offline runners do not accumulate.
 
 ### 2.2 Eligible and excluded jobs
 
@@ -55,7 +56,7 @@ Use deterministic labels so workflows target only the isolated runner registered
   - `CPU_LIMIT`: `1.0` vCPU.
   - `MEMORY_LIMIT`: `1280m` (`MEMORY_SWAP_LIMIT=1536m`).
   - `PIDS_LIMIT`: `256`.
-  - `TMPFS_TMP_SIZE`: `128m`, `TMPFS_HOME_SIZE`: `64m`, `TMPFS_DIAG_SIZE`: `64m` (`/runner/_work` uses a per-job ephemeral Docker volume deleted on exit).
+  - `TMPFS_TMP_SIZE`: `128m` and `TMPFS_HOME_SIZE`: `64m` (`/runner` uses a per-job ephemeral Docker volume deleted on exit).
   - `MIN_FREE_DISK_MIB`: `3072` (supervisor refuses to spawn a slot if host free disk drops below this floor).
   - `JOB_TIMEOUT_SECONDS`: `1800`.
 
@@ -122,7 +123,7 @@ Run `runners/self-hosted/healthcheck.py --env-file /etc/gha-runner/<repo>.env` o
 - Disk headroom against `MIN_FREE_DISK_MIB`.
 - Active container state and uptime.
 - Optional systemd unit active state (`--service gha-runner@<repo>.service`).
-- Optional GitHub runner registration status (`--check-github`) without echoing credentials.
+- Optional GitHub runner registration status (`--check-github`, requiring `online_count >= 1` for healthy status) without echoing credentials.
 
 ### 5.2 Concurrency and backpressure
 

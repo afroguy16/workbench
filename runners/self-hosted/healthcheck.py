@@ -76,7 +76,13 @@ def query_github_runners(repo_owner: str, repo_name: str, token: str) -> dict[st
         }
         for r in data.get("runners", [])
     ]
-    return {"ok": True, "total_count": int(data.get("total_count", len(runners))), "runners": runners}
+    online_count = sum(1 for r in runners if r.get("status") == "online")
+    return {
+        "ok": True,
+        "total_count": int(data.get("total_count", len(runners))),
+        "online_count": online_count,
+        "runners": runners,
+    }
 
 
 def evaluate_health(
@@ -93,7 +99,7 @@ def evaluate_health(
     if systemd_state is not None:
         healthy = healthy and systemd_state == "active"
     if github_state is not None:
-        healthy = healthy and bool(github_state.get("ok"))
+        healthy = healthy and bool(github_state.get("ok")) and int(github_state.get("online_count", 0)) >= 1
 
     result: dict[str, object] = {
         "status": "healthy" if healthy else "degraded",

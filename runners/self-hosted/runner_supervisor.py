@@ -16,6 +16,7 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -47,7 +48,6 @@ class RunnerConfig:
     pids_limit: int
     tmpfs_tmp_size: str
     tmpfs_home_size: str
-    tmpfs_diag_size: str
     disk_check_path: str
     min_free_disk_mib: int
     job_timeout_seconds: int
@@ -165,10 +165,8 @@ def validate_config(env: Mapping[str, str]) -> RunnerConfig:
 
     tmpfs_tmp_size = _require_str(env, "TMPFS_TMP_SIZE", "128m")
     tmpfs_home_size = _require_str(env, "TMPFS_HOME_SIZE", "64m")
-    tmpfs_diag_size = _require_str(env, "TMPFS_DIAG_SIZE", "64m")
     _parse_size_mib(tmpfs_tmp_size, "TMPFS_TMP_SIZE")
     _parse_size_mib(tmpfs_home_size, "TMPFS_HOME_SIZE")
-    _parse_size_mib(tmpfs_diag_size, "TMPFS_DIAG_SIZE")
 
     disk_check_path = _require_str(env, "DISK_CHECK_PATH", "/")
     min_free_disk_mib = _parse_int(env, "MIN_FREE_DISK_MIB", 3072, minimum=512, maximum=1048576)
@@ -195,7 +193,6 @@ def validate_config(env: Mapping[str, str]) -> RunnerConfig:
         pids_limit=pids_limit,
         tmpfs_tmp_size=tmpfs_tmp_size,
         tmpfs_home_size=tmpfs_home_size,
-        tmpfs_diag_size=tmpfs_diag_size,
         disk_check_path=disk_check_path,
         min_free_disk_mib=min_free_disk_mib,
         job_timeout_seconds=job_timeout_seconds,
@@ -229,13 +226,24 @@ def read_token(token_file: str, *, strict_perms: bool) -> str:
     return token
 
 
-def generate_jit_config(config: RunnerConfig, runner_name: str, token: str) -> str:
+def build_jit_labels(config: RunnerConfig) -> list[str]:
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for label in ("self-hosted", "linux", config.runner_arch, *config.runner_labels):
+        key = label.lower()
+        if key not in seen:
+            seen.add(key)
+            ordered.append(label)
+    return ordered
+
+
+def generate_jit_config(config: RunnerConfig, runner_name: str, token: str) -> tuple[str, int | None]:
     url = f"https://api.github.com/repos/{config.repo_owner}/{config.repo_name}/actions/runners/generate-jitconfig"
     payload = json.dumps(
         {
             "name": runner_name,
             "runner_group_id": config.runner_group_id,
-            "labels": list(config.runner_labels),
+            "labels": build_jit_labels(config),
             "work_folder": "_work",
         }
     ).encode("utf-8")
@@ -261,7 +269,31 @@ def generate_jit_config(config: RunnerConfig, runner_name: str, token: str) -> s
     encoded = body.get("encoded_jit_config", "")
     if not encoded:
         raise RuntimeError("GitHub JIT config response omitted encoded_jit_config")
-    return str(encoded)
+    runner_obj = body.get("runner")
+    runner_id = int(runner_obj["id"]) if isinstance(runner_obj, dict) and runner_obj.get("id") is not None else None
+    return str(encoded), runner_id
+
+
+def delete_runner(config: RunnerConfig, runner_id: int, token: str) -> None:
+    url = f"https://api.github.com/repos/{config.repo_owner}/{config.repo_name}/actions/runners/{runner_id}"
+    req = urllib.request.Request(
+        url,
+        method="DELETE",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "workbench-isolated-runner-supervisor",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15):
+            pass
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            _log("runner_deregister_warning", repository=config.repository, runner_id=runner_id, http_status=exc.code)
+    except Exception as exc:
+        _log("runner_deregister_warning", repository=config.repository, runner_id=runner_id, error=str(exc))
 
 
 def build_docker_run_cmd(
@@ -298,10 +330,8 @@ def build_docker_run_cmd(
         f"/tmp:rw,nosuid,nodev,size={config.tmpfs_tmp_size}",
         "--tmpfs",
         f"/home/runner:rw,nosuid,nodev,uid=10001,gid=10001,size={config.tmpfs_home_size}",
-        "--tmpfs",
-        f"/runner/_diag:rw,nosuid,nodev,uid=10001,gid=10001,size={config.tmpfs_diag_size}",
         "--mount",
-        f"type=volume,src={work_volume_name},dst=/runner/_work",
+        f"type=volume,src={work_volume_name},dst=/runner",
         "--label",
         f"workbench.runner.repo={config.repository}",
         "--label",
@@ -339,7 +369,7 @@ def _cleanup_ephemeral_volumes(repo: str) -> None:
             subprocess.run(["docker", "volume", "rm", "-f", vol_name], capture_output=True, check=False)
 
 
-def run_single_slot(config: RunnerConfig) -> int:
+def run_single_slot(config: RunnerConfig, stop_event: threading.Event | None = None) -> int:
     ok, free_mib = check_disk_headroom(config.disk_check_path, config.min_free_disk_mib)
     if not ok:
         _log(
@@ -356,7 +386,7 @@ def run_single_slot(config: RunnerConfig) -> int:
     work_volume_name = f"gha-work-{config.repo_name}-{suffix}"
 
     token = read_token(config.github_token_file, strict_perms=config.strict_token_perms)
-    encoded_jit = generate_jit_config(config, runner_name, token)
+    encoded_jit, runner_id = generate_jit_config(config, runner_name, token)
 
     subprocess.run(
         [
@@ -386,16 +416,33 @@ def run_single_slot(config: RunnerConfig) -> int:
 
     started = time.monotonic()
     exit_code = 1
+    proc = subprocess.Popen(cmd, env=child_env)
     try:
-        proc = subprocess.run(cmd, env=child_env, timeout=config.job_timeout_seconds, check=False)
-        exit_code = proc.returncode
-    except subprocess.TimeoutExpired:
-        _log("runner_slot_timeout", container_name=container_name, timeout_seconds=config.job_timeout_seconds)
-        subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, check=False)
-        exit_code = 124
+        while True:
+            ret = proc.poll()
+            if ret is not None:
+                exit_code = ret
+                break
+            if stop_event is not None and stop_event.is_set():
+                subprocess.run(["docker", "stop", "-t", "10", container_name], capture_output=True, check=False)
+                try:
+                    exit_code = proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    exit_code = 143
+                break
+            if (time.monotonic() - started) > config.job_timeout_seconds:
+                _log("runner_slot_timeout", container_name=container_name, timeout_seconds=config.job_timeout_seconds)
+                subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, check=False)
+                proc.kill()
+                exit_code = 124
+                break
+            time.sleep(0.5)
     finally:
         subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, check=False)
         subprocess.run(["docker", "volume", "rm", "-f", work_volume_name], capture_output=True, check=False)
+        if runner_id is not None and (exit_code != 0 or (stop_event is not None and stop_event.is_set())):
+            delete_runner(config, runner_id, token)
         elapsed = round(time.monotonic() - started, 2)
         _log(
             "runner_slot_finished",
@@ -438,11 +485,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2, sort_keys=True))
         return 0
 
-    stop_requested = False
+    stop_event = threading.Event()
 
     def _handle_stop(signum: int, _frame: object) -> None:
-        nonlocal stop_requested
-        stop_requested = True
+        stop_event.set()
         _log("supervisor_stop_requested", signal=signum)
 
     signal.signal(signal.SIGTERM, _handle_stop)
@@ -451,17 +497,17 @@ def main(argv: list[str] | None = None) -> int:
     _cleanup_ephemeral_volumes(config.repository)
 
     if args.once:
-        return run_single_slot(config)
+        return run_single_slot(config, stop_event=stop_event)
 
-    while not stop_requested:
+    while not stop_event.is_set():
         try:
-            code = run_single_slot(config)
+            code = run_single_slot(config, stop_event=stop_event)
             sleep_for = config.poll_backoff_seconds if code == 0 else config.error_backoff_seconds
         except Exception as exc:
             _log("runner_slot_error", repository=config.repository, error=str(exc))
             sleep_for = config.error_backoff_seconds
-        if not stop_requested:
-            time.sleep(sleep_for)
+        if not stop_event.is_set():
+            stop_event.wait(sleep_for)
 
     _cleanup_ephemeral_volumes(config.repository)
     return 0

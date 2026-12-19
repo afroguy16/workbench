@@ -34,6 +34,10 @@ class RunnerConfigTests(unittest.TestCase):
         self.assertEqual(cfg.runner_network, "gha_runner_net")
         self.assertEqual(cfg.pids_limit, 256)
         self.assertGreaterEqual(cfg.min_free_disk_mib, 512)
+        self.assertEqual(
+            runner_supervisor.build_jit_labels(cfg),
+            ["self-hosted", "linux", "arm64", "example-repo-isolated"],
+        )
 
     def test_rejects_default_or_host_docker_network(self) -> None:
         for forbidden in ("host", "bridge", "none"):
@@ -135,12 +139,23 @@ class HealthcheckTests(unittest.TestCase):
             min_free_disk_mib=3072,
             containers=[{"name": "gha-example-repo-aaaa", "status": "Up 2 minutes", "image": "workbench-gha-runner:latest"}],
             systemd_state="active",
-            github_state={"ok": True, "total_count": 1, "runners": []},
+            github_state={"ok": True, "total_count": 1, "online_count": 1, "runners": [{"status": "online"}]},
         )
         self.assertEqual(report["status"], "healthy")
         self.assertTrue(report["concurrency_within_limit"])
         serialized = json.dumps(report)
         self.assertNotIn("token", serialized.lower())
+
+        offline_github = healthcheck.evaluate_health(
+            repository="example-org/example-repo",
+            disk_ok=True,
+            free_mib=5120,
+            min_free_disk_mib=3072,
+            containers=[],
+            systemd_state="active",
+            github_state={"ok": True, "total_count": 1, "online_count": 0, "runners": [{"status": "offline"}]},
+        )
+        self.assertEqual(offline_github["status"], "degraded")
 
         degraded = healthcheck.evaluate_health(
             repository="example-org/example-repo",
