@@ -6,7 +6,7 @@ Author: Dapo (Antigravity Agent) · Driver: Jonathan
 
 Repeated pull request checks and review gates consume shared GitHub-hosted Actions minutes. This guide defines a reusable, isolated, repository-restricted self-hosted runner setup that shifts eligible read-only jobs onto an owner-approved host while keeping Workbench checks, required check names, and security boundaries intact.
 
-The companion configuration, container build, firewall script, supervisor, and automated tests live in [the self-hosted runner kit](../runners/self-hosted/README.md).
+The companion configuration, container build, firewall script, supervisor, and automated tests live in [the self-hosted runner kit](../runners/self-hosted/README.md). Agents executing this workflow end to end can load [the self-hosted runners skill](../skills/self-hosted-runners/SKILL.md).
 
 ## 2. Isolation model and safe job policy
 

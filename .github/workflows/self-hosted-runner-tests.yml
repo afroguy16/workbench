@@ -6,6 +6,7 @@ on:
     paths:
       - 'runners/self-hosted/**'
       - 'docs/self-hosted-runners.md'
+      - 'skills/self-hosted-runners/**'
       - '.github/workflows/self-hosted-runner-tests.yml'
   push:
     branches: [main]

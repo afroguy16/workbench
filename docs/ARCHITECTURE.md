@@ -11,7 +11,7 @@ Updated 19 Dec 2026 by Dapo (Antigravity Agent) · Driver: Jonathan: added forwa
 - **Roles & Roster ([`agents/`](../agents/README.md)):** Defines reusable role schemas (`roles.schema.json`), active session schemas (`roster.schema.json`), and a short-name pool (`agent_names.md`).
 - **Just-in-time Policies & Skills ([`policies/`](../policies/README.md), [`skills/`](../skills/workbench-policies/README.md)):** Keeps per-turn prompt overhead small while loading the exact rule right before an agent acts.
 - **Ovue ([`sidecars/ovue/`](../sidecars/ovue/README.md)):** The HTTP front door for external callers (GitHub, CI, Postman, cron) that have no internal access to agent sessions.
-- **Isolated Self-Hosted Runners ([`docs/self-hosted-runners.md`](self-hosted-runners.md), [`runners/self-hosted/`](../runners/self-hosted/README.md)):** Reusable, disposable, repository-restricted GitHub Actions runner kit for eligible read-only CI and review checks.
+- **Isolated Self-Hosted Runners ([`docs/self-hosted-runners.md`](self-hosted-runners.md), [`runners/self-hosted/`](../runners/self-hosted/README.md), [`skills/self-hosted-runners/`](../skills/self-hosted-runners/SKILL.md)):** Reusable, disposable, repository-restricted GitHub Actions runner kit and domain skill for eligible read-only CI and review checks.
 
 ## 2. Request Flow
 

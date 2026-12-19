@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -180,6 +181,64 @@ class HygieneTests(unittest.TestCase):
         guide = (REPO_ROOT / "docs" / "self-hosted-runners.md").read_text(encoding="utf-8")
         self.assertNotIn("\u2014", guide)
         self.assertIn("Author: Dapo (Antigravity Agent) · Driver: Jonathan", guide)
+
+    def test_runner_skill_frontmatter_links_and_workflow_are_valid(self) -> None:
+        skill_path = REPO_ROOT / "skills" / "self-hosted-runners" / "SKILL.md"
+        self.assertTrue(skill_path.is_file(), "Missing skills/self-hosted-runners/SKILL.md")
+        content = skill_path.read_text(encoding="utf-8")
+        self.assertNotIn("\u2014", content)
+        self.assertIn("Author: Dapo (Antigravity Agent) · Driver: Jonathan", content)
+        self.assertTrue(content.startswith("---\nname: self-hosted-runners\ndescription: "))
+
+        def heading_slugs(md_path: Path) -> set[str]:
+            slugs: set[str] = set()
+            for line in md_path.read_text(encoding="utf-8").splitlines():
+                m = re.match(r"^#{1,6}\s+(.+?)\s*$", line)
+                if not m:
+                    continue
+                raw = m.group(1).lower()
+                raw = re.sub(r"[^a-z0-9\s-]", "", raw)
+                slug = re.sub(r"\s+", "-", raw.strip())
+                slugs.add(slug)
+            return slugs
+
+        links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", content)
+        self.assertGreaterEqual(len(links), 10)
+        linked_files: set[Path] = set()
+        for target in links:
+            if target.startswith(("http://", "https://")):
+                continue
+            rel_path, _, anchor = target.partition("#")
+            resolved = (skill_path.parent / rel_path).resolve()
+            self.assertTrue(resolved.is_file(), f"Broken link target in SKILL.md: {target}")
+            linked_files.add(resolved)
+            if anchor:
+                self.assertIn(
+                    anchor,
+                    heading_slugs(resolved),
+                    f"Broken anchor #{anchor} in {resolved.relative_to(REPO_ROOT)}",
+                )
+
+        self.assertIn((REPO_ROOT / "docs" / "self-hosted-runners.md").resolve(), linked_files)
+        self.assertIn((REPO_ROOT / "runners" / "self-hosted" / "README.md").resolve(), linked_files)
+        for required_anchor in (
+            "#21-execution-boundary",
+            "#22-eligible-and-excluded-jobs",
+            "#31-host-requirements",
+            "#32-repository-scoped-credential",
+            "#33-runner-labels-and-resource-limits",
+            "#34-build-and-install",
+            "#35-cleanup-and-decommissioning",
+            "#41-workflow-configuration",
+            "#42-verification-checklist",
+            "#51-availability-monitoring",
+            "#52-concurrency-and-backpressure",
+            "#53-failure-recovery",
+            "#54-rollback-to-github-hosted-runners",
+            "#6-measuring-before-and-after-usage",
+            "#7-automated-configuration-checks",
+        ):
+            self.assertIn(required_anchor, content, f"SKILL.md missing link to {required_anchor}")
 
 
 if __name__ == "__main__":
