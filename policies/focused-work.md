@@ -18,8 +18,14 @@ Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: clarified that pl
 
 ## 3. Proportionate scope
 
-3.1 Prefer the smallest change that meets the agreed outcome. Use the existing application flows, settings and tests when they can do the job. Do not introduce a parallel workflow, fixed contact list, service or approval step solely to verify behavior the application already supports.
+### 3.1 Reuse existing flows
 
-3.2 Separate implementation, deployment and live verification when they depend on one another. Keep follow-up usability improvements and post-deploy checks nonblocking for unrelated merges. Batch related work where the same review can safely cover it.
+Prefer the smallest change that meets the agreed outcome. Use the existing application flows, settings and tests when they can do the job. Do not introduce a parallel workflow, fixed contact list, service or approval step solely to verify behavior the application already supports.
 
-3.3 Preserve real authorization, spending limits, privacy and production protections. Use the existing configurable controls and obtain any genuinely required consent. If a necessary control prevents testing, explain the specific restriction and choose the smallest safe change or supported operator action.
+### 3.2 Sequence verification
+
+Separate implementation, deployment and live verification when they depend on one another. Keep follow-up usability improvements and post-deploy checks nonblocking for unrelated merges. Batch related work where the same review can safely cover it.
+
+### 3.3 Preserve safeguards
+
+Preserve real authorization, spending limits, privacy and production protections. Use the existing configurable controls and obtain any genuinely required consent. If a necessary control prevents testing, explain the specific restriction and choose the smallest safe change or supported operator action.
