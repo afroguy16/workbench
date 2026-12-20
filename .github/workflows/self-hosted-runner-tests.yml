@@ -1,0 +1,27 @@
+# Author: Dapo (Antigravity Agent) · Driver: Jonathan
+name: Self-hosted runner kit tests
+
+on:
+  pull_request:
+    paths:
+      - 'runners/self-hosted/**'
+      - 'docs/self-hosted-runners.md'
+      - 'skills/self-hosted-runners/**'
+      - '.github/workflows/self-hosted-runner-tests.yml'
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run self-hosted runner kit tests
+        run: python3 -m unittest discover -s runners/self-hosted/tests -v
+      - name: Validate example runner configuration
+        run: python3 runners/self-hosted/runner_supervisor.py --env-file runners/self-hosted/runner.env.example --check-config
+      - name: Validate shell scripts syntax
+        run: bash -n runners/self-hosted/entrypoint.sh runners/self-hosted/egress-fence.sh

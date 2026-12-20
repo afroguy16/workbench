@@ -1,0 +1,24 @@
+# Author: Dapo (Antigravity Agent) · Driver: Jonathan
+# Template systemd unit for one isolated, repo-restricted ephemeral Actions runner slot.
+# Install to /etc/systemd/system/gha-runner@.service and configure /etc/gha-runner/%i.env (0600 root:root).
+
+[Unit]
+Description=Isolated Ephemeral GitHub Actions Runner Supervisor (%i)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/gha-runner/%i.env
+ExecStartPre=/opt/workbench-runner/egress-fence.sh apply --network ${RUNNER_NETWORK} --subnet ${RUNNER_SUBNET}
+ExecStart=/usr/bin/python3 /opt/workbench-runner/runner_supervisor.py --env-file /etc/gha-runner/%i.env
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target
