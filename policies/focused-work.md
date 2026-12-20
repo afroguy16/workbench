@@ -24,7 +24,7 @@ Prefer the smallest change that meets the agreed outcome. Use the existing appli
 
 ### 3.2 Sequence verification
 
-Separate implementation, deployment and live verification when they depend on one another. Keep follow-up usability improvements and post-deploy checks nonblocking for unrelated merges. Batch related work where the same review can safely cover it.
+Separate implementation, deployment and live verification when they depend on one another. Keep follow-up usability improvements and post-deploy checks nonblocking for unrelated merges. Avoid separate tickets for small corrections already covered by active work. Batch related work where the same review can safely cover it.
 
 ### 3.3 Preserve safeguards
 
