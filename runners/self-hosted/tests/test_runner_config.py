@@ -177,6 +177,13 @@ class HygieneTests(unittest.TestCase):
         self.assertIn("sha256sum -c -", content)
         self.assertIn("USER 10001:10001", content)
 
+    def test_entrypoint_uses_env_jitconfig_without_cli_argument(self) -> None:
+        entry = (KIT_DIR / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn("ACTIONS_RUNNER_INPUT_JITCONFIG", entry)
+        self.assertIn("unset ENCODED_JIT_CONFIG", entry)
+        self.assertIn("exec /runner/bin/Runner.Listener run", entry)
+        self.assertNotIn("--jitconfig", entry)
+
     def test_guide_follows_workbench_style_and_has_no_em_dash(self) -> None:
         guide = (REPO_ROOT / "docs" / "self-hosted-runners.md").read_text(encoding="utf-8")
         self.assertNotIn("\u2014", guide)
@@ -239,6 +246,9 @@ class HygieneTests(unittest.TestCase):
             "#7-automated-configuration-checks",
         ):
             self.assertIn(required_anchor, content, f"SKILL.md missing link to {required_anchor}")
+        # Credential lifecycle stays owner-only per policies/secrets-and-keys.md.
+        self.assertNotIn("revoke and delete", content.lower())
+        self.assertIn("credential owner", content.lower())
 
 
 if __name__ == "__main__":

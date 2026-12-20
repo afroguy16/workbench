@@ -7,10 +7,13 @@ if [[ -z "${ENCODED_JIT_CONFIG:-}" ]]; then
   exit 2
 fi
 
-JIT_VALUE="${ENCODED_JIT_CONFIG}"
+# Pass the single-use JIT configuration exclusively via Runner.Listener's native
+# environment variable input (which Runner.Listener removes immediately on startup)
+# so the JIT payload never appears in process command-line arguments.
+export ACTIONS_RUNNER_INPUT_JITCONFIG="${ENCODED_JIT_CONFIG}"
 unset ENCODED_JIT_CONFIG
 
-# Keep large caches and tool downloads on the ephemeral disk-backed /runner/_work volume
+# Keep large caches and tool downloads on the ephemeral disk-backed /runner volume
 # so they do not consume container RAM under cgroup v2 tmpfs accounting.
 export HOME="${HOME:-/home/runner}"
 export TMPDIR="${TMPDIR:-/tmp}"
@@ -31,5 +34,4 @@ mkdir -p \
   "${PIP_CACHE_DIR}" \
   "${XDG_CACHE_HOME}"
 
-# Invoke Runner.Listener directly so --read-only rootfs does not fail on run.sh copying run-helper.sh.
-exec /runner/bin/Runner.Listener run --jitconfig "${JIT_VALUE}"
+exec /runner/bin/Runner.Listener run

@@ -17,7 +17,7 @@ Use this workflow to take an adopting repository end to end from prerequisites a
 
 ## 2. Provision and register the isolated runner
 
-- Obtain a least-privilege, single-repository credential and store it host-only (`0600 root:root`) outside containers and repositories per [secrets and keys](../../policies/secrets-and-keys.md) and [repository-scoped credential](../../docs/self-hosted-runners.md#32-repository-scoped-credential).
+- Request that the account or credential owner create a least-privilege, single-repository credential and store it host-only (`0600 root:root`) outside containers and repositories per [secrets and keys](../../policies/secrets-and-keys.md) and [repository-scoped credential](../../docs/self-hosted-runners.md#32-repository-scoped-credential).
 - Review the kit components in [runner kit files](../../runners/self-hosted/README.md#1-files) and set labels, concurrency, CPU, memory, PID, and disk-floor caps per [runner labels and resource limits](../../docs/self-hosted-runners.md#33-runner-labels-and-resource-limits).
 - Build the runner image, validate configuration without contacting GitHub, apply the network egress fence, and enable the systemd unit following [build and install](../../docs/self-hosted-runners.md#34-build-and-install).
 - Confirm the kit checks pass locally per [running automated checks](../../runners/self-hosted/README.md#2-running-automated-checks) and [automated configuration checks](../../docs/self-hosted-runners.md#7-automated-configuration-checks).
@@ -47,4 +47,4 @@ Test rollback during pilot adoption and execute the same procedure during any ho
 
 ## 8. Decommission and clean up
 
-When retiring a runner slot permanently, stop the supervisor, confirm zero running containers or ephemeral volumes, remove the egress fence and isolated bridge if unused, verify no stale runner remains in GitHub settings, and revoke and delete host credential files per [cleanup and decommissioning](../../docs/self-hosted-runners.md#35-cleanup-and-decommissioning).
+When retiring a runner slot permanently, stop the supervisor, confirm zero running containers or ephemeral volumes, remove the egress fence and isolated bridge if unused, verify no stale runner remains in GitHub settings, and hand token revocation and host credential-file removal to the account or credential owner per [cleanup and decommissioning](../../docs/self-hosted-runners.md#35-cleanup-and-decommissioning) and [secrets and keys](../../policies/secrets-and-keys.md) (agents do not delete or revoke tokens).

@@ -16,7 +16,7 @@ Every job executes inside a fresh, disposable container created for that single 
 
 1. A host-side supervisor holds the repository-scoped runner registration credential in a host-only root-readable file outside every container and repository (see [secrets and keys](../policies/secrets-and-keys.md)).
 2. Before launching a slot, the supervisor requests a single-use, auto-ephemeral just-in-time (JIT) runner configuration from GitHub's REST API (`POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig`), explicitly merging `self-hosted`, `linux`, and `<arch>` with the repository-specific labels (GitHub's JIT endpoint does not auto-populate default OS/arch labels).
-3. The container receives only the single-use JIT configuration through its process environment, never via command-line arguments and never with a reusable registration token or personal access token. The entrypoint invokes `Runner.Listener run --jitconfig` directly.
+3. The container receives only the single-use JIT configuration through its process environment (`docker run -e ENCODED_JIT_CONFIG`), never via command-line arguments and never with a reusable registration token or personal access token. The entrypoint forwards it through `ACTIONS_RUNNER_INPUT_JITCONFIG`, unsets `ENCODED_JIT_CONFIG`, and invokes `Runner.Listener run` with no `--jitconfig` command-line argument; `Runner.Listener` removes `ACTIONS_RUNNER_INPUT_JITCONFIG` from its environment before spawning job worker processes (the single-use JIT payload is consumed at listener startup and never passed to job steps).
 4. The container runs as an unprivileged user (`10001:10001`) with `--rm`, `--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, no host bind mounts, and no Docker socket access.
 5. Writable scratch stays strictly ephemeral: `/runner` (including `/runner/_work` and diagnostics) uses a newly created per-job Docker volume destroyed immediately on container exit (keeping build artifacts off container RAM under cgroup v2 `tmpfs` accounting while keeping the container OS root filesystem strictly `--read-only`), and small runtime directories (`/tmp` and `/home/runner`) use size-bounded `tmpfs` mounts.
 6. A dedicated bridge network (`enable_icc=false`) and host firewall fence (`runners/self-hosted/egress-fence.sh`) enforce both `DOCKER-USER` (forward) and `INPUT` (host-bound) rules so containers can reach only outbound DNS and HTTPS (`443/tcp`) on public addresses while blocking traffic to the host interface, loopback, link-local, carrier-grade NAT, and RFC 1918 private networks.
@@ -62,20 +62,29 @@ Use deterministic labels so workflows target only the isolated runner registered
 
 ### 3.4 Build and install
 
-1. Build the runner image from [the Dockerfile](../runners/self-hosted/Dockerfile) for the host architecture (`linux/arm64` or `linux/amd64`):
+1. Create the host-only installation and configuration directories and install the runner kit scripts and systemd template with root ownership:
+   ```bash
+   install -d -m 0755 -o root -g root /opt/workbench-runner
+   install -d -m 0700 -o root -g root /etc/gha-runner
+   install -m 0755 -o root -g root runners/self-hosted/runner_supervisor.py /opt/workbench-runner/runner_supervisor.py
+   install -m 0755 -o root -g root runners/self-hosted/healthcheck.py /opt/workbench-runner/healthcheck.py
+   install -m 0755 -o root -g root runners/self-hosted/egress-fence.sh /opt/workbench-runner/egress-fence.sh
+   install -m 0644 -o root -g root runners/self-hosted/gha-runner@.service /etc/systemd/system/gha-runner@.service
+   ```
+2. Build the runner image from [the Dockerfile](../runners/self-hosted/Dockerfile) for the host architecture (`linux/arm64` or `linux/amd64`):
    ```bash
    docker build --build-arg TARGETARCH=arm64 -t workbench-gha-runner:latest runners/self-hosted
    ```
-2. Copy [the example environment file](../runners/self-hosted/runner.env.example) to `/etc/gha-runner/<repo>.env` (`0600 root:root`) and fill in `REPO_OWNER`, `REPO_NAME`, `RUNNER_ARCH`, `RUNNER_LABELS`, resource limits, and `GITHUB_TOKEN_FILE`.
-3. Validate the configuration without contacting GitHub:
+3. Copy [the example environment file](../runners/self-hosted/runner.env.example) to `/etc/gha-runner/<repo>.env` (`0600 root:root`) and fill in `REPO_OWNER`, `REPO_NAME`, `RUNNER_ARCH`, `RUNNER_LABELS`, resource limits, and `GITHUB_TOKEN_FILE`. Have the repository owner place the single-repository credential in `GITHUB_TOKEN_FILE` (`0600 root:root`).
+4. Validate the configuration without contacting GitHub:
    ```bash
    python3 /opt/workbench-runner/runner_supervisor.py --env-file /etc/gha-runner/<repo>.env --check-config
    ```
-4. Create the isolated Docker bridge network and apply the egress fence:
+5. Create the isolated Docker bridge network and apply the egress fence:
    ```bash
    /opt/workbench-runner/egress-fence.sh apply --network gha_runner_net --subnet 172.30.0.0/24
    ```
-5. Install and start the systemd template unit from [the service file](../runners/self-hosted/gha-runner@.service):
+6. Reload systemd and start `/etc/systemd/system/gha-runner@.service`:
    ```bash
    systemctl daemon-reload
    systemctl enable --now gha-runner@<repo>.service
@@ -86,10 +95,10 @@ Use deterministic labels so workflows target only the isolated runner registered
 To remove a runner cleanly:
 
 1. Stop and disable the unit: `systemctl disable --now gha-runner@<repo>.service`.
-2. Verify no runner container remains (`docker ps -a --filter label=workbench.runner.repo=<owner>/<repo>`).
+2. Verify no runner container or ephemeral volume remains (`docker ps -a --filter label=workbench.runner.repo=<owner>/<repo>` and `docker volume ls --filter label=workbench.runner.repo=<owner>/<repo>`).
 3. Remove the egress fence rules and isolated bridge if no other runner uses them: `/opt/workbench-runner/egress-fence.sh remove --network gha_runner_net --subnet 172.30.0.0/24`.
 4. Confirm the repository's GitHub Settings -> Actions -> Runners page shows no active stale runner (ephemeral JIT runners deregister automatically on clean exit; remove any offline entry left by a hard kill).
-5. Revoke the repository-scoped token in GitHub settings and delete `/etc/gha-runner/<repo>.token` and `/etc/gha-runner/<repo>.env`.
+5. Ask the account or credential owner to revoke the repository-scoped token in GitHub settings and remove `/etc/gha-runner/<repo>.token` and `/etc/gha-runner/<repo>.env` (per [secrets and keys](../policies/secrets-and-keys.md), agents do not delete or revoke tokens).
 
 ## 4. Adopting in a repository
 
