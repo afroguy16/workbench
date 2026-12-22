@@ -9,6 +9,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented sender
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and invalid sender roles.
 Updated 16 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan. Documented new-conversation behavior.
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents C1 findings, durable inbox delivery, endpoints, and Network Secrets setup.
+Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented authenticated POST /agents/register endpoint, OVUE_REGISTER_ME_PATH, and retired-name handling.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -39,6 +40,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
   - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`. For `antigravity-remote` recipients, Ovue persists the formatted message to disk and returns `delivery_state: "queued"` with a unique `message_id`.
 - `GET /inbox/<recipient>`: authenticated read for a registered `antigravity-remote` recipient (accepts `@handle` or `conversation_id`). Returns pending messages in FIFO arrival order (`message_id`, UTC ISO `created_at`, and formatted `prompt`). Supports optional bounded long-poll `?wait=<seconds>` (capped at 30 seconds) that returns immediately when a message is queued.
 - `POST /inbox/<recipient>/ack`: authenticated explicit acknowledgement for a registered `antigravity-remote` recipient. Accepts `{"message_ids": ["<uuid>", ...]}` (or `{"message_id": "<uuid>"}`) and idempotently removes acknowledged messages so subsequent reads do not return them.
+- `POST /agents/register`: authenticated host-backed agent registration. Validates `role`, `harness` (`antigravity`, `codex`, or `antigravity-remote`), `conversation_id` (or `session_id`), and `project_id` or `workspace_path` (`workspace_path` is required for `codex`), delegates atomic name allocation to the host `register_me.py` lock and registry, returns idempotently (`200`, `already_registered: true`) on retries from the same session, and returns only the caller's own safe identity fields (`name`, `role`, `role_id`, `project`, `project_id`, `harness`, `conversation_id`, `role_doc`, `policies`).
 
 For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. All three harnesses receive the same prompt, with labels such as the example shown here.
 
@@ -100,6 +102,7 @@ To reach an existing agent on any harness, provide a recipient in `message.to`. 
 - `OVUE_ROLES_PATH` (default `~/.gemini/config/agents/roles.json`)
 - `OVUE_CODEX_BIN` (default `codex` on PATH), the local Codex executable
 - `OVUE_INBOX_DIR` (default `~/.gemini/config/ovue/inbox`), the host directory for durable `antigravity-remote` recipient inboxes
+- `OVUE_REGISTER_ME_PATH` (default `<directory of OVUE_ROSTER_PATH>/register_me.py`), the shared registration script delegated to by `POST /agents/register`
 
 ### 5.2 Automatic setup using the ovue skill
 
@@ -151,13 +154,23 @@ Because the host cannot push directly into a cloud session, Ovue's `antigravity-
 
 ### 7.2 Register the cloud session and configure outbound Network Secrets
 
-Register the cloud conversation UUID on the Ovue host through the [identity skill](../../skills/identity/SKILL.md) using `--harness antigravity-remote --conversation-id "<cloud-conversation-uuid>"` and `--project-id "<project-uuid-or-handle>"` (or `--workspace`). No local `workspace_path` is required.
-
-For outbound requests from an Antigravity Remote Agents cloud session to your Ovue HTTPS URL:
+For outbound requests from an Antigravity Remote Agents cloud session to your configured Ovue HTTPS endpoint (`OVUE_URL`):
 
 - Configure a host-scoped Network Secret (named `OVUE_SECRET`, scoped strictly to your Ovue reverse-proxy hostname) in Antigravity Remote Agents under `Project Settings > Environment > Network secrets` or via `/credentials`.
 - Send `Authorization: Bearer $OVUE_SECRET` on outbound HTTP requests so the cloud proxy injects the real secret only on requests to the allowed host and never exposes the raw token inside the cloud VM.
 - Keep `OVUE_INBOX_DIR` in host-local runtime state outside any repository. Ovue creates inbox files with mode `0600`.
+
+Register the cloud session directly from the cloud VM via `POST /agents/register` (no local `workspace_path` is required):
+
+```bash
+curl -fsS -X POST \
+  -H "Authorization: Bearer $OVUE_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"role": "@dev", "harness": "antigravity-remote", "conversation_id": "<cloud-conversation-uuid>", "project_id": "<project-uuid-or-handle>"}' \
+  "$OVUE_URL/agents/register"
+```
+
+Ovue delegates allocation under the host `register_me.py` file lock so local, Codex, and cloud agents never clash and retired or archived names are never recycled (see [retiring names and expanding the pool](../../agents/README.md#71-retiring-names-and-expanding-the-pool)). The response returns only the caller's own safe identity fields (`name`, `role`, `role_id`, `project`, `project_id`, `harness`, `conversation_id`, `role_doc`, `policies`, `registered`, and `already_registered`) and omits secrets, host paths, full profiles, and other agents' session IDs. Retrying with the same `(harness, conversation_id, role, project_id)` returns HTTP `200` idempotently. You can also register on the host directly through the [identity skill](../../skills/identity/SKILL.md).
 
 ### 7.3 Receive and acknowledge messages
 
@@ -185,8 +198,10 @@ Both `/inbox/<recipient>` and `/inbox/<recipient>/ack` accept either the registe
 - `401 Unauthorized`: check that the cloud Network Secret is scoped to the exact Ovue HTTPS hostname and that the request sends `Authorization: Bearer $OVUE_SECRET` (or `X-Ovue-Secret`).
 - `404 Unknown inbox recipient`: register the cloud session in the host's shared `roster.json` with `harness: "antigravity-remote"` and verify the `@handle` or UUID matches.
 - `404 Unknown message_id for recipient`: the acknowledgement request included a valid UUID that was never queued for this recipient. Verify the `message_id` from `GET /inbox/<recipient>` before retrying.
-- `409 Conflict`: the recipient is registered under `antigravity` or `codex` instead of `antigravity-remote`, or has an ambiguous or non-UUID `conversation_id`.
-- `400 Bad Request`: check that `wait` is a single non-negative number (values greater than 30 are capped at 30) and that `message_ids` is a non-empty array of valid UUID strings.
+- `404 Unknown role` or `Unknown project` on `POST /agents/register`: confirm the role exists in the host `roles.json` and the project exists in `OVUE_PROJECTS_DIR`.
+- `409 Conflict`: for `/inbox`, the recipient is registered under `antigravity` or `codex` instead of `antigravity-remote`, or has an ambiguous or non-UUID `conversation_id`. For `POST /agents/register`, either the session ID is already registered under a different harness, role, project, or workspace, or no vacant names remain in `agent_names.md` (see [retiring names and expanding the pool](../../agents/README.md#71-retiring-names-and-expanding-the-pool)).
+- `400 Bad Request`: for `/inbox`, check that `wait` is a single non-negative number (values greater than 30 are capped at 30) and that `message_ids` is a non-empty array of valid UUID strings. For `POST /agents/register`, check that `role`, `harness`, `conversation_id` (UUID for `codex` and `antigravity-remote`), and `project_id` or `workspace_path` (`workspace_path` required for `codex`) are valid.
+- `503` on `POST /agents/register`: check that `OVUE_REGISTER_ME_PATH` (or `<roster-directory>/register_me.py`) and the host registry files exist and are readable by the Ovue OS user.
 - `500` or `502` storage error: check that `OVUE_INBOX_DIR` is a writable directory owned by the Ovue OS user and that the per-recipient `.json` file is valid JSON. Ovue does not log prompt content or credentials on error.
 - `GET /status/<conversation_id>` returns `501`: live cloud turn status and replies are not exposed through Ovue. Read `pending_inbox_count` from the `501` response or inspect the cloud session directly.
 

@@ -236,6 +236,83 @@ class RegisterMeTests(unittest.TestCase):
         self.assertEqual(item["allOf"][0]["if"]["properties"]["harness"]["const"], "codex")
         self.assertEqual(item["allOf"][0]["then"]["required"], ["workspace_path"])
 
+    def test_retired_and_archived_names_are_never_recycled(self):
+        pool = """# Agent Names Registry
+
+| # | Name | Region / Origin | Status | Role of Taker |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Ovie | Niger Delta | Retired | po |
+| 2 | Ese | Niger Delta | Archived | dev |
+| 3 | Kome | Niger Delta | Not Taken | — |
+| 4 | Efe | Niger Delta | Not Taken | — |
+| 5 | Tari | Niger Delta | Not Taken | — |
+| 6 | Ima | Niger Delta | Not Taken | — |
+"""
+        (self.agents_dir / "agent_names.md").write_text(pool, encoding="utf-8")
+        # Kome has an archived profile in archive/, Efe in archived_profiles/, Tari in an archived roster.
+        archive_dir = self.agents_dir / "archive"
+        archive_dir.mkdir()
+        (archive_dir / "kome.json").write_text('{"name": "Kome"}', encoding="utf-8")
+        (archive_dir / "old-roster.json").write_text(
+            json.dumps({"agents": [{"name": "Tari"}]}), encoding="utf-8"
+        )
+        archived_profiles = self.agents_dir / "archived_profiles"
+        archived_profiles.mkdir()
+        (archived_profiles / "efe.json").write_text('{"name": "Efe"}', encoding="utf-8")
+
+        res = register_me(
+            "@dev", "44444444-4444-4444-8444-444444444444", self.workspace,
+            self.agents_dir, self.projects_dir, "antigravity-remote",
+        )
+        self.assertEqual(res["name"], "Ima")
+
+        # Next registration fails cleanly because only retired/archived/taken names remain.
+        with self.assertRaisesRegex(RuntimeError, "No unused names left"):
+            register_me(
+                "@dev", "55555555-5555-4555-8555-555555555555", self.workspace,
+                self.agents_dir, self.projects_dir, "antigravity-remote",
+            )
+
+    def test_idempotent_same_session_retry_and_conflict_rejection(self):
+        cid = "44444444-4444-4444-8444-444444444444"
+        first = register_me(
+            "@dev", cid, self.workspace, self.agents_dir, self.projects_dir,
+            "antigravity-remote", project_id="@email-management", idempotent=True,
+        )
+        self.assertFalse(first["already_registered"])
+        second = register_me(
+            "@dev", cid, self.workspace, self.agents_dir, self.projects_dir,
+            "antigravity-remote", project_id="@email-management", idempotent=True,
+        )
+        self.assertTrue(second["already_registered"])
+        self.assertEqual(second["name"], first["name"])
+        roster = json.loads((self.agents_dir / "roster.json").read_text(encoding="utf-8"))["agents"]
+        self.assertEqual(len(roster), 1)
+
+        with self.assertRaisesRegex(ValueError, "different role"):
+            register_me(
+                "@po", cid, self.workspace, self.agents_dir, self.projects_dir,
+                "antigravity-remote", project_id="@email-management", idempotent=True,
+            )
+        with self.assertRaisesRegex(ValueError, "different harness"):
+            register_me(
+                "@dev", cid, self.workspace, self.agents_dir, self.projects_dir,
+                "antigravity", project_id="@email-management", idempotent=True,
+            )
+
+        # Concurrent idempotent retries for the same session claim only one name.
+        cid2 = "55555555-5555-4555-8555-555555555555"
+        def boot_retry(_):
+            return register_me(
+                "@dev", cid2, self.workspace, self.agents_dir, self.projects_dir,
+                "antigravity-remote", project_id="@email-management", idempotent=True,
+            )
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(boot_retry, range(4)))
+        self.assertEqual(len({r["name"] for r in results}), 1)
+        self.assertEqual(sum(1 for r in results if not r["already_registered"]), 1)
+        self.assertEqual(sum(1 for r in results if r["already_registered"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

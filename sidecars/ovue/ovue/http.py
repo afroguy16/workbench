@@ -6,7 +6,7 @@ import math
 import sys
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import antigravity_remote, conversations
+from . import antigravity_remote, conversations, registration
 from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
@@ -277,9 +277,26 @@ def make_handler(config: Config):
                 "remaining": remaining,
             })
 
+        def _post_agents_register(self):
+            if not self._authorized():
+                return
+            raw_body = self._read_body()
+            if raw_body is None:
+                return
+            try:
+                req = registration.parse_request(raw_body)
+            except (UnicodeDecodeError, ValueError) as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            status, body = registration.register_agent(req, config)
+            self._send(status, body)
+
         def do_POST(self):
             path = urlsplit(self.path).path
             trimmed = path.rstrip("/")
+            if trimmed == "/agents/register":
+                self._post_agents_register()
+                return
             if trimmed.startswith("/inbox/") and trimmed.endswith("/ack"):
                 middle = trimmed[len("/inbox/"):-len("/ack")]
                 if not middle or "/" in middle:
