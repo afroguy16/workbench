@@ -5,7 +5,7 @@ description: Coordinate cross-project priorities, executive briefings, decision 
 
 # Chief of Staff
 
-Author: Kome (Antigravity Agent) · Driver: Jonathan
+Author: Ebi (Antigravity Agent) · Driver: Jonathan
 
 ## 1. Establish the live cross-project picture
 

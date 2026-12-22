@@ -1,6 +1,6 @@
 # Chief of Staff
 
-Author: Kome (Antigravity Agent) · Driver: Jonathan
+Author: Ebi (Antigravity Agent) · Driver: Jonathan
 
 ## 1. Why the role exists
 
