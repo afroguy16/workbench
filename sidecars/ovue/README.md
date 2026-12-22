@@ -8,6 +8,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented sender and audience labels.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and invalid sender roles.
 Updated 16 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan. Documented new-conversation behavior.
+Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents C1 findings, durable inbox delivery, endpoints, and Network Secrets setup.
 
 Ovue is a one-way messaging service that gives you a URL, takes a prompt, and fires a message to an agent or a group of agents.
 
@@ -21,23 +22,25 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 
 - **Not a chat tool.** It is not built for back-and-forth conversation or long, chatty threads.
 - **No bloat messaging.** Prompts stay short and focused on dispatching work.
-- **Fire and forget.** Ovue delivers the message and returns immediately. It does not wait around for what the receiver does with it.
+- **Fire and forget.** Ovue delivers or queues the message and returns immediately. It does not wait around for what the receiver does with it.
 
 ## 3. Requirements
 
 - **Sender:** Anything that can send an HTTP `POST` with a shared secret (another agent harness, CI, GitHub, cron, Postman).
-- **Receiver:** Registered Antigravity sessions use `agentapi`. Registered Codex sessions use the local Codex CLI app-server. Both use the shared roster and roles.
+- **Receiver:** Registered local Antigravity sessions use `agentapi`. Registered Codex sessions use the local Codex CLI app-server. Registered Antigravity Remote Agents sessions (`harness: "antigravity-remote"`) use Ovue's durable per-recipient inbox. All three use the shared roster and roles.
 
 ## 4. Endpoints
 
 - **Authentication:** All endpoints except `GET /health` require `X-Ovue-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
 - `GET /health`: liveness check (`200 OK`).
-- `GET /status/<conversation_id>`: authenticated status and latest reply lookup for Antigravity. Codex returns `501` with `status_supported: false` and null status fields.
+- `GET /status/<conversation_id>`: authenticated status and latest reply lookup for local Antigravity. Codex returns `501` with `status_supported: false` and null status fields. Antigravity Remote Agents returns `501` with `status_supported: false`, null status fields, and `pending_inbox_count`.
 - `POST /` or `POST /ovue`: authenticated dispatch:
   - **New conversation:** Omit `message.to` to start an Antigravity conversation in its configured default project. See [Starting a new conversation](#41-starting-a-new-conversation).
-  - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`.
+  - **Existing conversation(s):** Set `message.to` to a `@handle` or `conversation_id`, or `{ "roles": [...], "projects": [...], "conversations": [...], "exclude": { ... } }` to route via `roster.json`. For `antigravity-remote` recipients, Ovue persists the formatted message to disk and returns `delivery_state: "queued"` with a unique `message_id`.
+- `GET /inbox/<recipient>`: authenticated read for a registered `antigravity-remote` recipient (accepts `@handle` or `conversation_id`). Returns pending messages in FIFO arrival order (`message_id`, UTC ISO `created_at`, and formatted `prompt`). Supports optional bounded long-poll `?wait=<seconds>` (capped at 30 seconds) that returns immediately when a message is queued.
+- `POST /inbox/<recipient>/ack`: authenticated explicit acknowledgement for a registered `antigravity-remote` recipient. Accepts `{"message_ids": ["<uuid>", ...]}` (or `{"message_id": "<uuid>"}`) and idempotently removes acknowledged messages so subsequent reads do not return them.
 
-For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. Both harnesses receive the same prompt, with labels such as the following.
+For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. All three harnesses receive the same prompt, with labels such as the example shown here.
 
 ```text
 From: @AgentA (Dev)
@@ -61,9 +64,9 @@ A request without `message.to` starts a new Antigravity conversation.
 }
 ```
 
-Antigravity chooses its configured default project. This can be the Ovue project. The request cannot select a different project or create a new Codex thread.
+Antigravity chooses its configured default project. This can be the Ovue project. The request cannot select a different project or create a new Codex thread or Remote Agents conversation.
 
-To reach an existing agent on either harness, provide a recipient in `message.to`. A `projects` selector filters registered agents and does not set the project for a new conversation.
+To reach an existing agent on any harness, provide a recipient in `message.to`. A `projects` selector filters registered agents and does not set the project for a new conversation.
 
 ## 5. Setup
 
@@ -96,6 +99,7 @@ To reach an existing agent on either harness, provide a recipient in `message.to
 - `OVUE_ROSTER_PATH` (default `~/.gemini/config/agents/roster.json`)
 - `OVUE_ROLES_PATH` (default `~/.gemini/config/agents/roles.json`)
 - `OVUE_CODEX_BIN` (default `codex` on PATH), the local Codex executable
+- `OVUE_INBOX_DIR` (default `~/.gemini/config/ovue/inbox`), the host directory for durable `antigravity-remote` recipient inboxes
 
 ### 5.2 Automatic setup using the ovue skill
 
@@ -134,6 +138,58 @@ The check queues a real Codex follow-up and may consume model usage. It does not
 - A timeout or unrecognized acknowledgement can leave a message queued. Check the target chat before retrying to avoid duplicate messages. Ovue does not retry automatically.
 - If a turn needs approval or fails after acceptance, inspect the Codex session directly. Ovue does not expose Codex status or replies through the status endpoint.
 
-## 7. Implementation
+## 7. Antigravity Remote Agents setup
 
-See [Ovue architecture](ARCHITECTURE.md) for routing and process boundaries. New conversations still use the configured Antigravity default project. Automatic Codex session creation is outside this service's scope.
+### 7.1 Verified transport findings
+
+Host verification against Antigravity CLI `agy` v1.4.8 and the local desktop `agentapi` confirmed that neither CLI pushes prompts non-interactively into an existing Remote Agents cloud conversation:
+
+- Running `agy --remote-agent --conversation=<cloud-conversation-uuid>` with `-p` or `--input-format stream-json` exits with status `2` and prints `error: --remote-agent does not support --print yet`.
+- Running local desktop `agentapi send-message <cloud-conversation-uuid> -- "<prompt>"` exits with status `0` without delivering any message to the cloud conversation, and `GET /status/<cloud-conversation-uuid>` returns `404`.
+
+Because the host cannot push directly into a cloud session, Ovue's `antigravity-remote` adapter stores formatted messages in a durable per-recipient disk inbox under `OVUE_INBOX_DIR` (default `~/.gemini/config/ovue/inbox`). Messages survive Ovue restarts, remain ordered FIFO, wake waiting long-poll readers immediately when `POST /ovue` queues a message, and stay pending until explicitly acknowledged.
+
+### 7.2 Register the cloud session and configure outbound Network Secrets
+
+Register the cloud conversation UUID on the Ovue host through the [identity skill](../../skills/identity/SKILL.md) using `--harness antigravity-remote --conversation-id "<cloud-conversation-uuid>"` and `--project-id "<project-uuid-or-handle>"` (or `--workspace`). No local `workspace_path` is required.
+
+For outbound requests from an Antigravity Remote Agents cloud session to your Ovue HTTPS URL:
+
+- Configure a host-scoped Network Secret (named `OVUE_SECRET`, scoped strictly to your Ovue reverse-proxy hostname) in Antigravity Remote Agents under `Project Settings > Environment > Network secrets` or via `/credentials`.
+- Send `Authorization: Bearer $OVUE_SECRET` on outbound HTTP requests so the cloud proxy injects the real secret only on requests to the allowed host and never exposes the raw token inside the cloud VM.
+- Keep `OVUE_INBOX_DIR` in host-local runtime state outside any repository. Ovue creates inbox files with mode `0600`.
+
+### 7.3 Receive and acknowledge messages
+
+Set `OVUE_URL` to your configured Ovue HTTPS endpoint. Poll pending messages with an optional bounded long-poll (`?wait=<seconds>`, capped at 30 seconds):
+
+```bash
+curl -fsS -H "Authorization: Bearer $OVUE_SECRET" \
+  "$OVUE_URL/inbox/@AgentHandle?wait=25"
+```
+
+After processing the returned messages, acknowledge their `message_id` values explicitly so subsequent reads do not return them again:
+
+```bash
+curl -fsS -X POST \
+  -H "Authorization: Bearer $OVUE_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"message_ids": ["<message-uuid>"]}' \
+  "$OVUE_URL/inbox/@AgentHandle/ack"
+```
+
+Both `/inbox/<recipient>` and `/inbox/<recipient>/ack` accept either the registered `@handle` or the registered `conversation_id` UUID. Re-acknowledging an already acknowledged message UUID succeeds idempotently (`200`), while acknowledging a UUID that was never queued for that recipient returns `404` without mutating the inbox.
+
+### 7.4 Troubleshoot
+
+- `401 Unauthorized`: check that the cloud Network Secret is scoped to the exact Ovue HTTPS hostname and that the request sends `Authorization: Bearer $OVUE_SECRET` (or `X-Ovue-Secret`).
+- `404 Unknown inbox recipient`: register the cloud session in the host's shared `roster.json` with `harness: "antigravity-remote"` and verify the `@handle` or UUID matches.
+- `404 Unknown message_id for recipient`: the acknowledgement request included a valid UUID that was never queued for this recipient. Verify the `message_id` from `GET /inbox/<recipient>` before retrying.
+- `409 Conflict`: the recipient is registered under `antigravity` or `codex` instead of `antigravity-remote`, or has an ambiguous or non-UUID `conversation_id`.
+- `400 Bad Request`: check that `wait` is a single non-negative number (values greater than 30 are capped at 30) and that `message_ids` is a non-empty array of valid UUID strings.
+- `500` or `502` storage error: check that `OVUE_INBOX_DIR` is a writable directory owned by the Ovue OS user and that the per-recipient `.json` file is valid JSON. Ovue does not log prompt content or credentials on error.
+- `GET /status/<conversation_id>` returns `501`: live cloud turn status and replies are not exposed through Ovue. Read `pending_inbox_count` from the `501` response or inspect the cloud session directly.
+
+## 8. Implementation
+
+See [Ovue architecture](ARCHITECTURE.md) for routing and process boundaries. New conversations still use the configured Antigravity default project. Automatic Codex session or Remote Agents conversation creation is outside this service's scope.

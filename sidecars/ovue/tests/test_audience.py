@@ -27,7 +27,7 @@ class AudienceTests(unittest.TestCase):
         projects.mkdir()
         self.dev, self.qa, self.pa, self.pb = map(uid, (101, 102, 201, 202))
         self.ids = {name: uid(i) for i, name in enumerate(
-            ("AgentA", "AgentB", "AgentC", "AgentD", "AgentE", "AgentF"), 1)}
+            ("AgentA", "AgentB", "AgentC", "AgentD", "AgentE", "AgentF", "AgentG"), 1)}
         agents = [
             {"name": "AgentA", "conversation_id": self.ids["AgentA"],
              "role_id": self.dev, "project_id": self.pa},
@@ -41,6 +41,8 @@ class AudienceTests(unittest.TestCase):
              "workspace_path": str(root), "role_id": self.dev, "project_id": self.pa},
             {"name": "AgentF", "conversation_id": self.ids["AgentF"],
              "role_id": self.dev, "project_id": self.pa},
+            {"name": "AgentG", "conversation_id": self.ids["AgentG"], "harness": "antigravity-remote",
+             "role_id": self.dev, "project_id": self.pa},
         ]
         (root / "roster.json").write_text(json.dumps({"agents": agents}))
         (root / "roles.json").write_text(json.dumps({"roles": [
@@ -48,29 +50,35 @@ class AudienceTests(unittest.TestCase):
         for name, pid in (("ProjectA", self.pa), ("ProjectB", self.pb)):
             (projects / f"{name}.json").write_text(json.dumps({"id": pid, "name": name}))
         self.config = Config("127.0.0.1", 0, "test", str(root / "roster.json"),
-                             str(root / "roles.json"), str(projects), str(root), "", "")
+                             str(root / "roles.json"), str(projects), str(root), "", "",
+                             inbox_dir=str(root / "inbox"))
         self.registry = load_registry(self.config)
 
     def send(self, body):
         message = parse_message(json.dumps(body).encode(), "application/json", self.registry)
         with patch("ovue.dispatch.conversations.exists", return_value=True), \
              patch("ovue.dispatch.agentapi.send_message", return_value=Delivery(True)) as ag, \
-             patch("ovue.dispatch.codex.send_message", return_value=Delivery(True)) as cx:
+             patch("ovue.dispatch.codex.send_message", return_value=Delivery(True)) as cx, \
+             patch("ovue.dispatch.antigravity_remote.send_message",
+                   return_value=Delivery(True, message_id=uid(900))) as ar:
             status, result = deliver(message, self.registry, self.config)
         calls = [(call.args[0], call.args[1]) for call in ag.call_args_list]
         calls += [(call.args[0], call.args[2]) for call in cx.call_args_list]
+        calls += [(call.args[0], call.args[1]) for call in ar.call_args_list]
         return status, result, calls
 
-    def test_labels_and_targets_on_both_harnesses(self):
+    def test_labels_and_targets_on_all_harnesses(self):
         cases = [
             ("@AgentB", "@AgentB", {"AgentB"}),
             ("@AgentC", "@AgentC", {"AgentC"}),
-            ({"conversations": ["@AgentB", "@AgentC"]}, "@AgentB, @AgentC", {"AgentB", "AgentC"}),
-            ({"roles": ["@dev"]}, "@Dev", {"AgentB", "AgentD", "AgentE", "AgentF"}),
+            ("@AgentG", "@AgentG", {"AgentG"}),
+            ({"conversations": ["@AgentB", "@AgentC", "@AgentG"]},
+             "@AgentB, @AgentC, @AgentG", {"AgentB", "AgentC", "AgentG"}),
+            ({"roles": ["@dev"]}, "@Dev", {"AgentB", "AgentD", "AgentE", "AgentF", "AgentG"}),
             ({"roles": ["@dev"], "projects": ["@ProjectA"]},
-             "@Dev in @ProjectA", {"AgentB", "AgentE", "AgentF"}),
+             "@Dev in @ProjectA", {"AgentB", "AgentE", "AgentF", "AgentG"}),
             ({"conversations": ["@AgentB", "@AgentC"], "roles": ["@dev"], "projects": ["@ProjectA"]},
-             "@AgentB, @AgentC, @Dev in @ProjectA", {"AgentB", "AgentC", "AgentE", "AgentF"}),
+             "@AgentB, @AgentC, @Dev in @ProjectA", {"AgentB", "AgentC", "AgentE", "AgentF", "AgentG"}),
         ]
         for route, audience, expected in cases:
             with self.subTest(route=route):
@@ -96,11 +104,15 @@ class AudienceTests(unittest.TestCase):
                              "projects": ["@ProjectB"]}}
         status, result, calls = self.send({"message": {
             "from": "@AgentA", "to": route, "prompt": "hello"}})
-        self.assertEqual((status, result["sent"]), (200, 2))
+        self.assertEqual((status, result["sent"]), (200, 3))
         expected = ("From: @AgentA (Dev)\nTo: @AgentB, @AgentC, @AgentD, @AgentE, @AgentA, "
                     "@Dev in @ProjectA\nExcept: @AgentE, role @QA, project @ProjectB, "
                     "sender @AgentA\n\nhello")
-        self.assertCountEqual(calls, [(self.ids["AgentB"], expected), (self.ids["AgentF"], expected)])
+        self.assertCountEqual(calls, [
+            (self.ids["AgentB"], expected),
+            (self.ids["AgentF"], expected),
+            (self.ids["AgentG"], expected),
+        ])
         for _, prompt in calls:
             for routing_id in [*self.ids.values(), self.dev, self.qa, self.pa, self.pb]:
                 self.assertNotIn(routing_id, prompt.split("\n\n", 1)[0])
