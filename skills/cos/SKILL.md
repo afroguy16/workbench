@@ -21,7 +21,7 @@ Separate urgent blockers and driver-only decisions from routine coordination tha
 
 Before bringing a decision to the driver, gather the live facts, define the decision required, lay out viable options with trade-offs and a clear recommendation, and state what is reversible versus irreversible.
 
-Keep active initiatives focused and avoid unsequenced parallel sprawl; follow the [focused work policy](../../policies/focused-work.md). Record unresolved ideas and exploratory questions in a non-blocking spike rather than starting premature implementation.
+Keep active initiatives focused and handle unresolved ideas or exploratory questions according to the [focused work policy](../../policies/focused-work.md).
 
 ## 3. Route work and coordinate across roles
 
@@ -35,7 +35,7 @@ Contact active roles through the available direct agent-session channel so the d
 
 Keep cross-project dependencies, open decisions, and handoff owners current in the relevant project tracker or brief so any successor can pick up the operating state from written records alone.
 
-When a workstream stalls or a role reports a cross-project blocker, inspect the underlying ticket, pull request, failing check, or dependency to confirm the root cause before escalating. Resolve coordination blockers within agreed priorities; escalate priority trade-offs, scope changes, spending, risk, or external commitments to the driver.
+When a workstream stalls or a role reports a cross-project blocker, inspect the underlying ticket, pull request, failing check, or dependency following the [root cause first policy](../../policies/root-cause-first.md) before escalating. Resolve coordination blockers within agreed priorities; escalate priority trade-offs, scope changes, spending, risk, or external commitments to the driver.
 
 For changes moving through pull requests and review, defer to the [pull request and review policy](../../policies/pull-requests-and-review.md) rather than defining separate CoS approval or merge rules.
 
@@ -51,5 +51,6 @@ Answer direct questions directly before adding context. Close every loop by reco
 - [Workbench policies](../workbench-policies/SKILL.md)
 - [TPM delivery skill](../tpm/SKILL.md)
 - [Focused work](../../policies/focused-work.md)
+- [Root cause first](../../policies/root-cause-first.md)
 - [Ticket brief](../../policies/ticket-brief.md)
 - [Pull requests and review](../../policies/pull-requests-and-review.md)
