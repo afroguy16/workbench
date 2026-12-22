@@ -22,6 +22,14 @@ class InboxError(Exception):
     """A safe, non-sensitive inbox storage error."""
 
 
+class UnknownMessageError(Exception):
+    """One or more message_ids were never queued for this recipient."""
+
+    def __init__(self, unknown_ids: List[str]):
+        self.unknown_ids = list(unknown_ids)
+        super().__init__("Unknown message_id for recipient")
+
+
 class _InboxState:
     def __init__(self):
         self.cond = threading.Condition()
@@ -103,10 +111,10 @@ def _inbox_file(root: Path, key: str) -> Path:
     return root / f"{key}.json"
 
 
-def _load_messages(root: Path, key: str) -> List[dict]:
+def _load_state(root: Path, key: str) -> Tuple[List[dict], List[str]]:
     path = _inbox_file(root, key)
     if not path.exists():
-        return []
+        return [], []
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError):
@@ -123,12 +131,21 @@ def _load_messages(root: Path, key: str) -> List[dict]:
         if not (is_valid_message_id(mid) and isinstance(created_at, str) and isinstance(prompt, str)):
             raise InboxError("Antigravity remote inbox storage is corrupted")
         messages.append({"message_id": mid, "created_at": created_at, "prompt": prompt})
-    return messages
+
+    raw_acked = data.get("acknowledged_ids", [])
+    if not isinstance(raw_acked, list) or not all(is_valid_message_id(mid) for mid in raw_acked):
+        raise InboxError("Antigravity remote inbox storage is corrupted")
+    return messages, list(raw_acked)
 
 
-def _save_messages(root: Path, key: str, conversation_id: str, messages: List[dict]) -> None:
+def _save_state(root: Path, key: str, conversation_id: str,
+                messages: List[dict], acknowledged_ids: List[str]) -> None:
     path = _inbox_file(root, key)
-    payload = json.dumps({"conversation_id": conversation_id, "messages": messages}, indent=2) + "\n"
+    payload = json.dumps({
+        "conversation_id": conversation_id,
+        "messages": messages,
+        "acknowledged_ids": acknowledged_ids,
+    }, indent=2) + "\n"
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -172,9 +189,9 @@ def send_message(conversation_id: str, prompt: str, inbox_dir: str) -> Delivery:
         }
         with state.cond:
             with _FileLock(root, key, shared=False):
-                messages = _load_messages(root, key)
+                messages, acknowledged_ids = _load_state(root, key)
                 messages.append(entry)
-                _save_messages(root, key, conversation_id, messages)
+                _save_state(root, key, conversation_id, messages, acknowledged_ids)
             state.cond.notify_all()
         return Delivery(True, conversation_id=conversation_id, message_id=message_id)
     except InboxError as exc:
@@ -193,7 +210,7 @@ def read_messages(conversation_id: str, inbox_dir: str, wait_seconds: float = 0.
     with state.cond:
         while True:
             with _FileLock(root, key, shared=True):
-                messages = _load_messages(root, key)
+                messages, _ = _load_state(root, key)
             if messages or wait <= 0:
                 return messages
             remaining = deadline - time.monotonic()
@@ -204,7 +221,7 @@ def read_messages(conversation_id: str, inbox_dir: str, wait_seconds: float = 0.
 
 def ack_messages(conversation_id: str, message_ids: List[str],
                  inbox_dir: str) -> Tuple[List[str], List[str], int]:
-    """Acknowledge specified message_ids idempotently so they are no longer returned."""
+    """Acknowledge queued message_ids idempotently; reject unknown IDs atomically."""
     if not is_valid_conversation_id(conversation_id):
         raise InboxError("Antigravity remote conversation_id must be a UUID")
     unique_ids = []
@@ -222,14 +239,29 @@ def ack_messages(conversation_id: str, message_ids: List[str],
     state = _state_for(root, key)
     with state.cond:
         with _FileLock(root, key, shared=False):
-            messages = _load_messages(root, key)
+            messages, acknowledged_ids = _load_state(root, key)
             present = {m["message_id"].lower() for m in messages}
+            acked_history = {mid.lower() for mid in acknowledged_ids}
+            unknown = [
+                mid for mid in unique_ids
+                if mid.lower() not in present and mid.lower() not in acked_history
+            ]
+            if unknown:
+                raise UnknownMessageError(unknown)
             acked = [mid for mid in unique_ids if mid.lower() in present]
-            already_acked = [mid for mid in unique_ids if mid.lower() not in present]
+            already_acked = [
+                mid for mid in unique_ids
+                if mid.lower() not in present and mid.lower() in acked_history
+            ]
             if acked:
                 acked_set = {mid.lower() for mid in acked}
                 remaining_messages = [m for m in messages if m["message_id"].lower() not in acked_set]
-                _save_messages(root, key, conversation_id, remaining_messages)
+                updated_history = list(acknowledged_ids)
+                for mid in acked:
+                    if mid.lower() not in acked_history:
+                        updated_history.append(mid)
+                        acked_history.add(mid.lower())
+                _save_state(root, key, conversation_id, remaining_messages, updated_history)
                 return acked, already_acked, len(remaining_messages)
             return acked, already_acked, len(messages)
 
@@ -243,4 +275,5 @@ def pending_count(conversation_id: str, inbox_dir: str) -> int:
     state = _state_for(root, key)
     with state.cond:
         with _FileLock(root, key, shared=True):
-            return len(_load_messages(root, key))
+            messages, _ = _load_state(root, key)
+            return len(messages)

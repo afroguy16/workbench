@@ -88,11 +88,24 @@ class AntigravityRemoteUnitTests(unittest.TestCase):
         )
         self.assertEqual((acked, already, remaining), ([first.message_id], [], 1))
 
-        # Re-acking the same message_id is idempotent.
+        # Re-acking the same message_id is idempotent even after a restart.
+        with antigravity_remote._states_lock:
+            antigravity_remote._states.clear()
         acked2, already2, remaining2 = antigravity_remote.ack_messages(
             REMOTE_ID, [first.message_id], self.inbox_dir
         )
         self.assertEqual((acked2, already2, remaining2), ([], [first.message_id], 1))
+
+        # A valid UUID that was never queued for this recipient fails cleanly without mutation.
+        never_queued = "88888888-8888-4888-8888-888888888888"
+        with self.assertRaises(antigravity_remote.UnknownMessageError) as ctx:
+            antigravity_remote.ack_messages(REMOTE_ID, [never_queued], self.inbox_dir)
+        self.assertEqual(ctx.exception.unknown_ids, [never_queued])
+
+        # Mixed batch with a pending ID and an unknown ID rejects atomically without mutating state.
+        with self.assertRaises(antigravity_remote.UnknownMessageError) as mixed_ctx:
+            antigravity_remote.ack_messages(REMOTE_ID, [second.message_id, never_queued], self.inbox_dir)
+        self.assertEqual(mixed_ctx.exception.unknown_ids, [never_queued])
 
         remaining_msgs = antigravity_remote.read_messages(REMOTE_ID, self.inbox_dir)
         self.assertEqual([m["message_id"] for m in remaining_msgs], [second.message_id])
@@ -225,9 +238,16 @@ class AntigravityRemoteHttpTests(unittest.TestCase):
         self.assertEqual(ack_body["already_acknowledged"], [])
         self.assertEqual(ack_body["remaining"], 1)
 
-        # Idempotent re-ack of first_mid succeeds without error.
+        # Idempotent re-ack of first_mid succeeds with 200 after restart.
+        restarted.shutdown()
+        restarted.server_close()
+        with antigravity_remote._states_lock:
+            antigravity_remote._states.clear()
+        restarted2 = self._start_server(self.config)
+        url2 = f"http://127.0.0.1:{restarted2.server_port}"
+
         st_ack2, ack_body2 = _http_request(
-            f"{url}/inbox/{REMOTE_ID}/ack", method="POST", headers=self._auth_header(),
+            f"{url2}/inbox/{REMOTE_ID}/ack", method="POST", headers=self._auth_header(),
             body={"message_id": first_mid},
         )
         self.assertEqual(st_ack2, 200)
@@ -235,8 +255,18 @@ class AntigravityRemoteHttpTests(unittest.TestCase):
         self.assertEqual(ack_body2["already_acknowledged"], [first_mid])
         self.assertEqual(ack_body2["remaining"], 1)
 
-        # Only second message remains.
-        st_after, inbox_after = _http_request(f"{url}/inbox/@Cloud", headers=self._auth_bearer())
+        # Acking a valid UUID that was never queued for this recipient returns 404 without mutating state.
+        never_queued = "88888888-8888-4888-8888-888888888888"
+        st_unknown, unknown_body = _http_request(
+            f"{url2}/inbox/@Cloud/ack", method="POST", headers=self._auth_bearer(),
+            body={"message_ids": [second_mid, never_queued]},
+        )
+        self.assertEqual(st_unknown, 404)
+        self.assertFalse(unknown_body["ok"])
+        self.assertEqual(unknown_body["unknown_message_ids"], [never_queued])
+
+        # Only second message remains unacknowledged.
+        st_after, inbox_after = _http_request(f"{url2}/inbox/@Cloud", headers=self._auth_bearer())
         self.assertEqual(st_after, 200)
         self.assertEqual([m["message_id"] for m in inbox_after["messages"]], [second_mid])
 

@@ -161,11 +161,11 @@ For outbound requests from an Antigravity Remote Agents cloud session to your Ov
 
 ### 7.3 Receive and acknowledge messages
 
-Poll pending messages with an optional bounded long-poll (`?wait=<seconds>`, capped at 30 seconds):
+Set `OVUE_URL` to your configured Ovue HTTPS endpoint. Poll pending messages with an optional bounded long-poll (`?wait=<seconds>`, capped at 30 seconds):
 
 ```bash
 curl -fsS -H "Authorization: Bearer $OVUE_SECRET" \
-  "https://ovue.example.com/inbox/@AgentHandle?wait=25"
+  "$OVUE_URL/inbox/@AgentHandle?wait=25"
 ```
 
 After processing the returned messages, acknowledge their `message_id` values explicitly so subsequent reads do not return them again:
@@ -175,15 +175,16 @@ curl -fsS -X POST \
   -H "Authorization: Bearer $OVUE_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"message_ids": ["<message-uuid>"]}' \
-  "https://ovue.example.com/inbox/@AgentHandle/ack"
+  "$OVUE_URL/inbox/@AgentHandle/ack"
 ```
 
-Both `/inbox/<recipient>` and `/inbox/<recipient>/ack` accept either the registered `@handle` or the registered `conversation_id` UUID. Re-acknowledging an already acknowledged UUID succeeds idempotently.
+Both `/inbox/<recipient>` and `/inbox/<recipient>/ack` accept either the registered `@handle` or the registered `conversation_id` UUID. Re-acknowledging an already acknowledged message UUID succeeds idempotently (`200`), while acknowledging a UUID that was never queued for that recipient returns `404` without mutating the inbox.
 
 ### 7.4 Troubleshoot
 
 - `401 Unauthorized`: check that the cloud Network Secret is scoped to the exact Ovue HTTPS hostname and that the request sends `Authorization: Bearer $OVUE_SECRET` (or `X-Ovue-Secret`).
 - `404 Unknown inbox recipient`: register the cloud session in the host's shared `roster.json` with `harness: "antigravity-remote"` and verify the `@handle` or UUID matches.
+- `404 Unknown message_id for recipient`: the acknowledgement request included a valid UUID that was never queued for this recipient. Verify the `message_id` from `GET /inbox/<recipient>` before retrying.
 - `409 Conflict`: the recipient is registered under `antigravity` or `codex` instead of `antigravity-remote`, or has an ambiguous or non-UUID `conversation_id`.
 - `400 Bad Request`: check that `wait` is a single non-negative number (values greater than 30 are capped at 30) and that `message_ids` is a non-empty array of valid UUID strings.
 - `500` or `502` storage error: check that `OVUE_INBOX_DIR` is a writable directory owned by the Ovue OS user and that the per-recipient `.json` file is valid JSON. Ovue does not log prompt content or credentials on error.

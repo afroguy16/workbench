@@ -253,6 +253,14 @@ def make_handler(config: Config):
                 acked, already_acked, remaining = antigravity_remote.ack_messages(
                     cid, message_ids, config.inbox_dir
                 )
+            except antigravity_remote.UnknownMessageError as exc:
+                self._send(404, {
+                    "ok": False,
+                    "conversation_id": cid,
+                    "unknown_message_ids": exc.unknown_ids,
+                    "error": str(exc),
+                })
+                return
             except ValueError as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return
