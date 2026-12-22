@@ -14,6 +14,7 @@ class Delivery:
     ok: bool
     conversation_id: Optional[str] = None
     error: Optional[str] = None
+    message_id: Optional[str] = None
 
 
 def _run(args: list, timeout: int):

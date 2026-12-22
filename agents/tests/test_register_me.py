@@ -178,6 +178,64 @@ class RegisterMeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             register_me("@broken", "conv-1", self.workspace, self.agents_dir, self.projects_dir)
 
+    def test_antigravity_remote_registration_project_id_and_recovery(self):
+        cid = "44444444-4444-4444-8444-444444444444"
+        unrelated_dir = Path(self.tmp.name) / "elsewhere"
+        unrelated_dir.mkdir()
+        res = register_me(
+            "@dev", cid, unrelated_dir, self.agents_dir, self.projects_dir,
+            harness="antigravity-remote", project_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        )
+        self.assertEqual(res["harness"], "antigravity-remote")
+        self.assertEqual(res["conversation_id"], cid)
+        self.assertEqual(res["project"], "@email-management")
+        roster = json.loads((self.agents_dir / "roster.json").read_text(encoding="utf-8"))["agents"]
+        self.assertEqual(len(roster), 1)
+        self.assertEqual(roster[0]["harness"], "antigravity-remote")
+        self.assertEqual(roster[0]["conversation_id"], cid)
+        self.assertNotIn("workspace_path", roster[0])
+
+        recovered = recover_identity("antigravity-remote", cid, self.agents_dir)
+        self.assertEqual(recovered["harness"], "antigravity-remote")
+        self.assertEqual(recovered["profile"]["name"], res["name"])
+        self.assertEqual(recovered["project_id"], res["project_id"])
+        with self.assertRaisesRegex(ValueError, "not found"):
+            recover_identity("antigravity", cid, self.agents_dir)
+
+        cid2 = "12345678-1234-4123-8123-123456789def"
+        exit_code = registration.main([
+            "--role", "@po", "--harness", "antigravity-remote",
+            "--conversation-id", cid2, "--project-id", "@email-management",
+            "--workspace", str(unrelated_dir),
+            "--agents-dir", str(self.agents_dir), "--projects-dir", str(self.projects_dir),
+        ])
+        self.assertEqual(exit_code, 0)
+        recovered2 = recover_identity("antigravity-remote", cid2, self.agents_dir)
+        self.assertEqual(recovered2["profile"]["role"], "@po")
+
+    def test_antigravity_remote_validation_fails_without_claiming_name(self):
+        before = (self.agents_dir / "agent_names.md").read_text(encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "UUID"):
+            register_me("@dev", "not-a-uuid", self.workspace, self.agents_dir,
+                        self.projects_dir, "antigravity-remote")
+        with self.assertRaisesRegex(ValueError, "Unknown project"):
+            register_me("@dev", "44444444-4444-4444-8444-444444444444", self.workspace,
+                        self.agents_dir, self.projects_dir, "antigravity-remote",
+                        project_id="missing-project")
+        self.assertEqual((self.agents_dir / "agent_names.md").read_text(encoding="utf-8"), before)
+
+    def test_roster_schema_supports_antigravity_remote(self):
+        schema_path = Path(__file__).resolve().parents[1] / "roster.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        item = schema["properties"]["agents"]["items"]
+        self.assertEqual(
+            item["properties"]["harness"]["enum"],
+            ["antigravity", "codex", "antigravity-remote"],
+        )
+        self.assertNotIn("harness", item["required"])
+        self.assertEqual(item["allOf"][0]["if"]["properties"]["harness"]["const"], "codex")
+        self.assertEqual(item["allOf"][0]["then"]["required"], ["workspace_path"])
+
 
 if __name__ == "__main__":
     unittest.main()

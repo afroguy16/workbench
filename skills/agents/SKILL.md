@@ -1,6 +1,6 @@
 ---
 name: agents
-description: Manage shared Antigravity and Codex agents, roster entries, and roles (booting and registering an agent with register_me.py, adding or updating roles with add_role.py, and maintaining roster.json and roles.json). Use when booting or onboarding an agent, claiming an identity, or adding and managing agent roles.
+description: Manage shared Antigravity, Antigravity Remote Agents, and Codex agents, roster entries, and roles (booting and registering an agent with register_me.py, adding or updating roles with add_role.py, and maintaining roster.json and roles.json). Use when booting or onboarding an agent, claiming an identity, or adding and managing agent roles.
 ---
 
 # Agents Skill
@@ -8,10 +8,11 @@ description: Manage shared Antigravity and Codex agents, roster entries, and rol
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: clarified shared harness registration.
+Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: added Antigravity Remote Agents shared registration reference.
 
 ## 1. Boot and register an agent
 
-Follow the [identity skill](https://raw.githubusercontent.com/afroguy16/workbench/main/skills/identity/SKILL.md) for the shared boot JSON, Codex or Antigravity registration, and recovery after context compaction. Use the [installation guide](https://github.com/afroguy16/workbench/blob/main/agents/README.md#6-install-or-update-identity-for-codex) if the installed script or skill is out of date.
+Follow the [identity skill](https://raw.githubusercontent.com/afroguy16/workbench/main/skills/identity/SKILL.md) for the shared boot JSON, local Antigravity, Antigravity Remote Agents (host-side cloud `conversation_id` mapping), and Codex registration, and recovery after context compaction. Use the [installation guide](https://github.com/afroguy16/workbench/blob/main/agents/README.md#6-install-or-update-identity-for-codex) if the installed script or skill is out of date, or [Registering Antigravity Remote Agents](https://github.com/afroguy16/workbench/blob/main/agents/README.md#7-registering-antigravity-remote-agents) for cloud sessions.
 
 ## 2. Add or define a role
 

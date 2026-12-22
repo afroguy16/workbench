@@ -6,10 +6,11 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued follow-ups.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared sender and audience labels.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and sender validation.
+Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents durable inbox adapter, long-poll endpoints, and status contract.
 
 ## 1. Request flow
 
-Ovue receives work from external callers and routes it to registered agent sessions on the host.
+Ovue receives work from external callers and routes it to registered agent sessions on the host or to durable per-recipient inboxes for cloud sessions.
 
 ```mermaid
 flowchart LR
@@ -22,6 +23,8 @@ flowchart LR
     roster --> dispatch["Dispatch by harness"]
     dispatch -->|Antigravity| ag["ConversationService and agentapi"]
     dispatch -->|Codex| cx["Local Codex queue"]
+    dispatch -->|Antigravity Remote| ar["Durable per-recipient inbox"]
+    cloud["Cloud agent"] -->|GET /inbox and POST /ack| proxy
 ```
 
 Fig. 1 · Request routing to registered sessions
@@ -30,7 +33,7 @@ Fig. 1 · Request routing to registered sessions
 
 Ovue checks the shared secret before parsing protected requests. It reloads the roster, roles and projects on each request. Handles resolve to session IDs. Role and project filters intersect, explicit conversations are added, and exclusions and the sender are removed.
 
-Before dispatch, Ovue renders the registered sender's handle and role, the original audience selectors and any exclusions using the same prompt for both harnesses. The sender is shown as excluded when selected by the route. Routing IDs stay internal. Missing or unregistered senders have no agent identity label. A registered sender with no resolvable role fails before delivery. External caller metadata is labelled separately. The shared secret does not independently authenticate a claimed sender.
+Before dispatch, Ovue renders the registered sender's handle and role, the original audience selectors and any exclusions using the same prompt for all three harnesses. The sender is shown as excluded when selected by the route. Routing IDs stay internal. Missing or unregistered senders have no agent identity label. A registered sender with no resolvable role fails before delivery. External caller metadata is labelled separately. The shared secret does not independently authenticate a claimed sender.
 
 The [registration script](../../agents/register_me.py) claims a name from the shared pool under a host-local lock. It writes the shared roster and the matching profile. Identity recovery reads both under the same lock. Entries without a harness use Antigravity. Unknown harnesses and ambiguous session IDs fail without falling back to another harness.
 
@@ -40,10 +43,12 @@ Antigravity delivery checks the conversation through its language server or loca
 
 The Codex adapter reads the exact registered thread through a local app-server and checks its working directory. It then asks the Codex CLI to queue a follow-up with `--resume`. The local daemon handles the thread, including when another client already owns it. A local in-flight guard prevents simultaneous Ovue submissions to the same thread.
 
-A successful response confirms queue acknowledgement. It does not confirm that the agent read or completed the message. A warning, timeout or unknown response leaves delivery uncertain. Ovue stops only its own helper processes and never retries automatically. Codex retains its normal approval controls.
+A successful Codex response confirms queue acknowledgement. It does not confirm that the agent read or completed the message. A warning, timeout or unknown response leaves delivery uncertain. Ovue stops only its own helper processes and never retries automatically. Codex retains its normal approval controls.
+
+The Antigravity Remote Agents adapter (`harness: "antigravity-remote"`) writes each formatted prompt atomically under lock into a per-recipient JSON inbox under `OVUE_INBOX_DIR` (mode `0600`) and returns `delivery_state: "queued"` with a unique `message_id`. Messages persist across Ovue restarts in FIFO arrival order. Cloud agents poll `GET /inbox/<recipient>` (with optional bounded `?wait=<seconds>` up to 30 seconds, handled on `ThreadingHTTPServer` worker threads so concurrent `POST /ovue` calls wake waiting readers immediately without blocking other requests) and remove processed messages idempotently with `POST /inbox/<recipient>/ack`.
 
 ## 4. Status and boundaries
 
-Antigravity status uses conversation metadata and the local transcript. Codex status and latest reply are explicitly unsupported and return HTTP `501` with null fields. Ovue never reads Antigravity transcripts for a registered Codex thread.
+Antigravity status uses conversation metadata and the local transcript. Codex status and latest reply are explicitly unsupported and return HTTP `501` with null fields. Antigravity Remote Agents status and latest reply are likewise unsupported and return HTTP `501` with null fields plus `pending_inbox_count`. Ovue never reads local Antigravity transcripts for a registered Codex or Antigravity Remote Agents session.
 
-One shared secret authorizes access to the host's registered agents. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [setup and troubleshooting](README.md#6-codex-receiver-setup) for runtime requirements and the opt-in verification procedure.
+One shared secret authorizes access to the host's registered agents and remote inboxes (`X-Ovue-Secret` or `Authorization: Bearer`). Cloud senders should configure `OVUE_SECRET` as a host-scoped Network Secret and send `Authorization: Bearer $OVUE_SECRET` so the raw secret never enters the cloud environment. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [Codex receiver setup](README.md#6-codex-receiver-setup) and [Antigravity Remote Agents setup](README.md#7-antigravity-remote-agents-setup) for runtime requirements and troubleshooting.

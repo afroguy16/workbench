@@ -2,7 +2,7 @@
 
 from typing import Tuple
 
-from . import agentapi, codex, conversations
+from . import agentapi, antigravity_remote, codex, conversations
 from .config import Config
 from .payload import Message
 from .registry import Registry, registered_agent, target_harness
@@ -56,14 +56,20 @@ def _route_to_agents(message: Message, registry: Registry, config: Config, promp
             delivery = codex.send_message(
                 cid, agent.get("workspace_path"), prompt, executable=config.codex_bin
             )
+        elif harness == "antigravity-remote":
+            delivery = antigravity_remote.send_message(
+                cid, prompt, inbox_dir=config.inbox_dir
+            )
         else:
             if not conversations.exists(cid, config):
                 results.append({**item, "ok": False, "error": "Conversation not found"})
                 continue
             delivery = agentapi.send_message(cid, prompt)
         if delivery.ok:
-            if harness == "codex":
+            if harness in ("codex", "antigravity-remote"):
                 item["delivery_state"] = "queued"
+            if delivery.message_id:
+                item["message_id"] = delivery.message_id
             results.append({**item, "ok": True, "status_url": f"/status/{cid}"})
         else:
             results.append({**item, "ok": False, "error": delivery.error})
