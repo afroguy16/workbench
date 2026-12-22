@@ -158,10 +158,16 @@ def register_agent(req: RegistrationRequest, config: Config, timeout: float = 15
     """Delegate atomic, idempotent registration to host `register_me.py` and return safe identity fields."""
     script_path = _resolve_script(config)
     roster_path = Path(os.path.expanduser(config.roster_path))
+    roles_path = Path(os.path.expanduser(config.roles_path))
     agents_dir = roster_path.parent
     projects_dir = Path(os.path.expanduser(config.projects_dir))
 
-    if not script_path.is_file() or not agents_dir.is_dir() or not roster_path.is_file():
+    if (
+        not script_path.is_file()
+        or not agents_dir.is_dir()
+        or not roster_path.is_file()
+        or not roles_path.is_file()
+    ):
         return 503, {"ok": False, "error": "Agent registration service is unavailable"}
 
     cmd = [
@@ -172,6 +178,8 @@ def register_agent(req: RegistrationRequest, config: Config, timeout: float = 15
         f"--harness={req.harness}",
         f"--conversation-id={req.conversation_id}",
         f"--agents-dir={agents_dir}",
+        f"--roster-path={roster_path}",
+        f"--roles-path={roles_path}",
         f"--projects-dir={projects_dir}",
     ]
     if req.project_id is not None:

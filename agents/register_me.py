@@ -190,11 +190,13 @@ def _matches(agent: dict, harness: str, session_id: str) -> bool:
 
 def register_me(role: str, conversation_id: str, workspace: Path, agents_dir: Path,
                 projects_dir: Path, harness: str = "antigravity",
-                project_id: Optional[str] = None, idempotent: bool = False) -> dict:
+                project_id: Optional[str] = None, idempotent: bool = False,
+                roster_path: Optional[Path] = None,
+                roles_path: Optional[Path] = None) -> dict:
     _validate_identity(harness, conversation_id)
-    roles_path = agents_dir / "roles.json"
+    roles_path = roles_path if roles_path is not None else agents_dir / "roles.json"
     names_path = agents_dir / "agent_names.md"
-    roster_path = agents_dir / "roster.json"
+    roster_path = roster_path if roster_path is not None else agents_dir / "roster.json"
     agents_dir.mkdir(parents=True, exist_ok=True)
 
     with open(agents_dir / ".register_me.lock", "a", encoding="utf-8") as lock_fh:
@@ -290,15 +292,17 @@ def register_me(role: str, conversation_id: str, workspace: Path, agents_dir: Pa
     }
 
 
-def recover_identity(harness: str, session_id: str, agents_dir: Path) -> dict:
+def recover_identity(harness: str, session_id: str, agents_dir: Path,
+                     roster_path: Optional[Path] = None) -> dict:
     """Read the unique matching roster entry and its existing profile under the lock."""
     _validate_identity(harness, session_id)
     if not agents_dir.is_dir():
         raise _CodedError("Agent registry directory is unavailable", "unavailable")
+    resolved_roster = roster_path if roster_path is not None else agents_dir / "roster.json"
     with open(agents_dir / ".register_me.lock", "a", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh, fcntl.LOCK_SH)
         try:
-            roster = json.loads((agents_dir / "roster.json").read_text(encoding="utf-8"))
+            roster = json.loads(resolved_roster.read_text(encoding="utf-8"))
             matches = [a for a in roster["agents"] if _matches(a, harness, session_id)]
             if len(matches) != 1:
                 raise _CodedError("Identity not found or ambiguous in shared roster", "not_found")
@@ -352,18 +356,25 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--workspace", default=os.getcwd())
     parser.add_argument("--agents-dir", default=os.path.expanduser("~/.gemini/config/agents"))
     parser.add_argument("--projects-dir", default=os.path.expanduser("~/.gemini/config/projects"))
+    parser.add_argument("--roster-path", help="Override roster JSON file path (default: <agents-dir>/roster.json)")
+    parser.add_argument("--roles-path", help="Override roles JSON file path (default: <agents-dir>/roles.json)")
     args = parser.parse_args(argv)
     if not args.recover and not args.role:
         parser.error("--role is required for registration")
     try:
         harness, session_id = _session_args(args)
+        roster_path = Path(args.roster_path) if args.roster_path else None
+        roles_path = Path(args.roles_path) if args.roles_path else None
         if args.recover:
-            result = recover_identity(harness, session_id, Path(args.agents_dir))
+            result = recover_identity(harness, session_id, Path(args.agents_dir),
+                                      roster_path=roster_path)
         else:
             result = register_me(args.role, session_id, Path(args.workspace),
                                  Path(args.agents_dir), Path(args.projects_dir),
                                  harness, project_id=args.project_id,
-                                 idempotent=args.idempotent)
+                                 idempotent=args.idempotent,
+                                 roster_path=roster_path,
+                                 roles_path=roles_path)
     except Exception as exc:
         error_code = getattr(exc, "error_code", "unavailable" if isinstance(exc, OSError) else "invalid_input")
         print(json.dumps({"ok": False, "error_code": error_code, "error": str(exc)}), file=sys.stderr)

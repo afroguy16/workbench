@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -312,6 +313,70 @@ class RegisterMeTests(unittest.TestCase):
         self.assertEqual(len({r["name"] for r in results}), 1)
         self.assertEqual(sum(1 for r in results if not r["already_registered"]), 1)
         self.assertEqual(sum(1 for r in results if r["already_registered"]), 3)
+
+    def test_custom_roster_path_and_roles_path(self):
+        # Remove default roster.json to ensure the override never creates or writes it.
+        default_roster = self.agents_dir / "roster.json"
+        default_roster.unlink()
+        custom_roster = self.agents_dir / "team-roster.json"
+        custom_roster.write_text('{"agents": []}\n', encoding="utf-8")
+
+        custom_roles_dir = Path(self.tmp.name) / "external-roles"
+        custom_roles_dir.mkdir()
+        custom_roles = custom_roles_dir / "custom-roles.json"
+        qa_role_id = "33333333-3333-4333-8333-333333333333"
+        custom_roles.write_text(json.dumps({"roles": [{
+            "id": qa_role_id,
+            "name": "custom-qa",
+            "description": "Custom QA",
+            "role_doc": "https://github.com/afroguy16/workbench/blob/main/roles/qa.md",
+        }]}), encoding="utf-8")
+
+        cid = "66666666-6666-4666-8666-666666666666"
+        res = register_me(
+            "@custom-qa", cid, self.workspace, self.agents_dir, self.projects_dir,
+            "antigravity-remote", project_id="@email-management", idempotent=True,
+            roster_path=custom_roster, roles_path=custom_roles,
+        )
+        self.assertEqual(res["name"], "Kome")
+        self.assertEqual(res["role"], "@custom-qa")
+        self.assertEqual(res["role_id"], qa_role_id)
+        self.assertFalse(default_roster.exists())
+
+        roster_agents = json.loads(custom_roster.read_text(encoding="utf-8"))["agents"]
+        self.assertEqual(len(roster_agents), 1)
+        self.assertEqual(roster_agents[0]["conversation_id"], cid)
+
+        # CLI --roster-path / --roles-path idempotent retry and --recover honor the overrides.
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = registration.main([
+                "--idempotent",
+                "--role", "@custom-qa",
+                "--harness", "antigravity-remote",
+                "--conversation-id", cid,
+                "--project-id", "@email-management",
+                "--agents-dir", str(self.agents_dir),
+                "--projects-dir", str(self.projects_dir),
+                "--roster-path", str(custom_roster),
+                "--roles-path", str(custom_roles),
+            ])
+        self.assertEqual(rc, 0)
+        cli_res = json.loads(out.getvalue())
+        self.assertTrue(cli_res["already_registered"])
+        self.assertEqual(cli_res["name"], "Kome")
+        self.assertFalse(default_roster.exists())
+
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc_rec = registration.main([
+                "--recover",
+                "--harness", "antigravity-remote",
+                "--conversation-id", cid,
+                "--agents-dir", str(self.agents_dir),
+                "--roster-path", str(custom_roster),
+            ])
+        self.assertEqual(rc_rec, 0)
+        recovered = json.loads(out.getvalue())
+        self.assertEqual(recovered["profile"]["name"], "Kome")
 
 
 if __name__ == "__main__":

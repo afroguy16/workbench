@@ -314,6 +314,98 @@ class RegistrationEndpointTests(unittest.TestCase):
         self.assertEqual(st_unavail, 503)
         self.assertNotIn(str(self.root), json.dumps(body_unavail))
 
+    def test_custom_roster_and_roles_paths_are_honored_end_to_end(self):
+        # Set up an Ovue instance with a non-default roster filename (no sibling roster.json)
+        # and a custom roles file located outside agents_dir with a role absent from default roles.json.
+        custom_agents = self.root / "custom-agents"
+        custom_agents.mkdir()
+        shutil.copy2(ROOT / "agents" / "register_me.py", custom_agents / "register_me.py")
+        (custom_agents / "agent_names.md").write_text(NAMES_MD, encoding="utf-8")
+        custom_roster = custom_agents / "live-roster.json"
+        custom_roster.write_text(json.dumps({"agents": [{
+            "name": "Ovie",
+            "conversation_id": EXISTING_CID,
+            "harness": "antigravity",
+            "role_id": PO_ROLE,
+            "project_id": PROJ_A,
+        }]}), encoding="utf-8")
+
+        custom_roles_dir = self.root / "custom-roles"
+        custom_roles_dir.mkdir()
+        custom_roles = custom_roles_dir / "team-roles.json"
+        qa_role_id = "33333333-3333-4333-8333-333333333333"
+        custom_roles.write_text(json.dumps({"roles": [
+            {"id": PO_ROLE, "name": "po", "description": "PO",
+             "role_doc": "https://github.com/afroguy16/workbench/blob/main/roles/product-owner.md"},
+            {"id": qa_role_id, "name": "custom-qa", "description": "Custom QA",
+             "role_doc": "https://github.com/afroguy16/workbench/blob/main/roles/qa.md"},
+        ]}), encoding="utf-8")
+
+        custom_inbox = self.root / "custom-inbox"
+        cfg = Config(
+            "127.0.0.1", 0, self.secret,
+            str(custom_roster),
+            str(custom_roles),
+            str(self.projects_dir),
+            str(self.root), "", "",
+            inbox_dir=str(custom_inbox),
+        )
+        server = _Server(("127.0.0.1", 0), make_handler(cfg))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base_url = f"http://127.0.0.1:{server.server_port}"
+
+        cid = "66666666-6666-4666-8666-666666666666"
+        req = {
+            "role": "@custom-qa",
+            "harness": "antigravity-remote",
+            "conversation_id": cid,
+            "project_id": "@ProjectA",
+        }
+        st, body = _http_post(f"{base_url}/agents/register", headers=self._bearer(), body=req)
+        self.assertEqual(st, 200, body)
+        self.assertTrue(body["registered"])
+        self.assertFalse(body["already_registered"])
+        self.assertEqual(body["name"], "Efe")
+        self.assertEqual(body["role"], "@custom-qa")
+        self.assertEqual(body["role_id"], qa_role_id)
+        self.assertNotIn(str(self.root), json.dumps(body))
+
+        # Must write to custom_roster and never create a sibling roster.json.
+        self.assertFalse((custom_agents / "roster.json").exists())
+        roster_agents = json.loads(custom_roster.read_text(encoding="utf-8"))["agents"]
+        self.assertTrue(any(a["name"] == "Efe" and a["conversation_id"] == cid for a in roster_agents))
+
+        # Idempotent retry against custom paths succeeds cleanly.
+        st_retry, body_retry = _http_post(f"{base_url}/agents/register", headers=self._bearer(), body=req)
+        self.assertEqual(st_retry, 200)
+        self.assertTrue(body_retry["already_registered"])
+        self.assertEqual(body_retry["name"], "Efe")
+
+        # Ovue dispatch and inbox immediately see the identity written to custom_roster.
+        st_send, send_body = _http_post(
+            f"{base_url}/ovue",
+            headers=self._bearer(),
+            body={"message": {"from": "@Ovie", "to": "@Efe", "prompt": "Check custom paths"}},
+        )
+        self.assertEqual(st_send, 200, send_body)
+        self.assertEqual(send_body["results"][0]["delivery_state"], "queued")
+        st_inbox, inbox_body = _http_get(f"{base_url}/inbox/@Efe", headers=self._bearer())
+        self.assertEqual(st_inbox, 200, inbox_body)
+        self.assertEqual(inbox_body["count"], 1)
+        self.assertIn("Check custom paths", inbox_body["messages"][0]["prompt"])
+
+        # Missing custom roles file fails closed with 503 and no path leakage.
+        custom_roles.unlink()
+        st_missing, body_missing = _http_post(
+            f"{base_url}/agents/register",
+            headers=self._bearer(),
+            body=dict(req, conversation_id="77777777-7777-4777-8777-777777777777"),
+        )
+        self.assertEqual(st_missing, 503)
+        self.assertNotIn(str(self.root), json.dumps(body_missing))
+
 
 if __name__ == "__main__":
     unittest.main()
