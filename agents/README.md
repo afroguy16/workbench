@@ -3,6 +3,7 @@
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared harness registration and recovery.
+Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents shared registration and --project-id support.
 
 ## 1. Purpose
 
@@ -15,7 +16,7 @@ Provides shared schemas, a reusable agent name pool, and an automated boot tool 
 - `profile.schema.json` & `profile.example.json`: per-agent identity and onboarding config.
 - `boot.schema.json`: structured `{"boot": {"role": "...", "task": "..."}}` startup payload.
 - `agent_names.md`: pool of 20 short (1-2 syllable) Nigerian names for claiming agent identities.
-- `register_me.py`: CLI that claims the next free name, detects the workspace project, recovers existing identities with `--recover`, writes `profiles/<name>.json`, and registers the session in `roster.json`.
+- `register_me.py`: CLI that claims the next free name, resolves the project from `--workspace` or `--project-id`, recovers existing identities with `--recover`, writes `profiles/<name>.json`, and registers the session in `roster.json`.
 - `add_role.py`: CLI that adds a new role to `roles.schema.json` and appends `{id, name, description}` to `roles.json`.
 
 ## 3. Runtime Placement
@@ -39,7 +40,7 @@ Keep live `roles.json`, `roster.json`, `profiles/`, `register_me.py`, and `add_r
 
 ## 5. Shared harness identities
 
-Registration uses the same name pool, role and project registries, profile format and lock for both harnesses. New entries include `harness` and `conversation_id`, which holds the Codex thread UUID for Codex agents. Existing entries without `harness` remain Antigravity entries. Codex entries also record the absolute `workspace_path` used to verify delivery.
+Registration uses the same name pool, role and project registries, profile format and lock for local Antigravity (`antigravity`), Codex (`codex`), and Antigravity Remote Agents (`antigravity-remote`). New entries include `harness` and `conversation_id`, which holds the Antigravity conversation UUID, the Codex thread UUID, or the cloud Remote Agents conversation UUID. Existing entries without `harness` remain Antigravity entries. Codex entries also record the absolute `workspace_path` used to verify delivery. Antigravity Remote Agents entries do not require a local `workspace_path` and can map their project with either `--project-id` (project UUID or `@handle`) or `--workspace`.
 
 The [identity skill](../skills/identity/SKILL.md) owns the boot and recovery commands. Set `--agents-dir` and `--projects-dir` when using a runtime directory outside the defaults. Keep live roster and profile files outside the repository. Registration claims a name under the shared lock and replaces each file atomically. Keep a backup of runtime state for recovery after a host failure.
 
@@ -100,3 +101,26 @@ PY
 ### 6.2 Verify the installed workflow
 
 Use an idle test session and its registered project workspace. With the default paths, the installed skill runs `python3 "$AGENTS_DIR/register_me.py" --role "@dev" --harness codex --session-id "$CODEX_THREAD_ID" --workspace "$WORKSPACE"`. Pass `--agents-dir "$AGENTS_DIR" --projects-dir "$PROJECTS_DIR"` if using nondefault paths. Recover with the same harness, session and agent directory and `--recover`. The result must name the same profile. A missing ID, unknown role or unmatched workspace fails before claiming a name. Do not register an existing session again to recover it.
+
+## 7. Registering Antigravity Remote Agents
+
+Antigravity Remote Agents run in an isolated cloud environment and do not mount the Ovue host's `~/.gemini/config/agents/` directory. Register a cloud conversation on the Ovue host by passing its cloud conversation UUID and project mapping:
+
+```bash
+python3 ~/.gemini/config/agents/register_me.py \
+  --role "@dev" \
+  --harness antigravity-remote \
+  --conversation-id "<cloud-conversation-uuid>" \
+  --project-id "<project-uuid-or-handle>"
+```
+
+Pass `--workspace "<local-project-path>"` instead of `--project-id` if you prefer matching by local folder URI. Recover the same identity without claiming a duplicate name:
+
+```bash
+python3 ~/.gemini/config/agents/register_me.py \
+  --recover \
+  --harness antigravity-remote \
+  --conversation-id "<cloud-conversation-uuid>"
+```
+
+Once registered, Ovue routes `@handle`, role, and project messages to the agent's durable inbox as described in [Antigravity Remote Agents setup](../sidecars/ovue/README.md#7-antigravity-remote-agents-setup).

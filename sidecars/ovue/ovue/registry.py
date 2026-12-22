@@ -96,7 +96,7 @@ def target_harness(agent: dict) -> str:
     if sid is not None and sid != cid:
         raise ValueError("Roster session_id and conversation_id disagree")
     harness = agent.get("harness", "antigravity")
-    if harness not in ("antigravity", "codex"):
+    if harness not in ("antigravity", "codex", "antigravity-remote"):
         raise ValueError("Unsupported agent harness")
     return harness
 
