@@ -40,7 +40,7 @@ def local_address(value: str) -> str:
                 or parts.hostname not in ("localhost", "127.0.0.1", "::1")
                 or not parts.port or not 1 <= parts.port <= 65535):
             raise ValueError
-        host = "[::1]" if parts.hostname == "::1" else "127.0.0.1"
+        host = "[::1]" if parts.hostname == "::1" else parts.hostname
         return f"{host}:{parts.port}"
     except (ValueError, TypeError):
         raise RuntimeUnavailable("Invalid local Antigravity connection") from None

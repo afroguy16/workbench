@@ -53,6 +53,46 @@ def language_server(token, host="127.0.0.1", ipv6=False):
 
 
 class RuntimeHttpTests(unittest.TestCase):
+    def test_cli_localhost_preserves_ipv6_for_registration_status_and_delivery(self):
+        try:
+            server = language_server("cli-test", "::1", True)
+            address = server.__enter__()
+        except OSError as exc:
+            self.skipTest("IPv6 loopback unavailable: " + str(exc))
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                cli = root / "cli"
+                executable = cli / "bin/agentapi"
+                executable.parent.mkdir(parents=True)
+                executable.write_text(
+                    "#!/usr/bin/env python3\nimport os, pathlib, sys\n"
+                    "assert sys.argv[1:3] == ['send-message', '" + CID + "']\n"
+                    "assert os.environ['ANTIGRAVITY_LS_ADDRESS'] == " + repr("localhost:" + address.rsplit(":", 1)[1]) + "\n"
+                    "assert os.environ['ANTIGRAVITY_CSRF_TOKEN'] == 'cli-test'\n"
+                    "pathlib.Path(" + repr(str(root / "delivered")) + ").write_text('ok')\n"
+                )
+                executable.chmod(0o700)
+                roster = root / "roster.json"
+                roster.write_text(json.dumps({"agents": [
+                    {"name": "Example", "conversation_id": CID, "harness": "antigravity"}]}))
+                config = Config("127.0.0.1", 0, "test", str(roster), str(root / "roles"), str(root),
+                                str(root / "hub-brain"), "", "", runtime_dir=str(root / "records"),
+                                cli_home=str(cli))
+                advertised = "localhost:" + address.rsplit(":", 1)[1]
+                env = {"ANTIGRAVITY_CONVERSATION_ID": CID, "ANTIGRAVITY_AGENTAPI_EXE": str(executable),
+                       "ANTIGRAVITY_LS_ADDRESS": advertised, "ANTIGRAVITY_CSRF_TOKEN": "cli-test"}
+                helper.register(env, str(roster), config.runtime_dir, str(cli))
+                self.assertEqual(runtime.resolve(CID, config).address, advertised)
+                self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
+                status, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                         load_registry(config), config)
+                self.assertEqual(status, 200)
+                self.assertTrue(result["results"][0]["ok"])
+                self.assertEqual((root / "delivered").read_text(), "ok")
+        finally:
+            server.__exit__(None, None, None)
+
     def test_hub_preserves_configured_loopback_family_for_status_and_delivery(self):
         for host, ipv6, advertised in (("127.0.0.2", False, "127.0.0.2"),
                                        ("::1", True, "localhost")):
