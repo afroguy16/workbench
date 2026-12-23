@@ -10,9 +10,9 @@ from .config import Config
 from . import runtime
 
 
-def get_meta(conversation_id: str, config: Config) -> Optional[dict]:
+def get_meta(conversation_id: str, config: Config, connection=None) -> Optional[dict]:
     """Ask the resolved Antigravity runtime about this conversation."""
-    connection = runtime.resolve(conversation_id, config)
+    connection = connection or runtime.resolve(conversation_id, config)
     if not connection.cli and not config.has_language_server:
         return None
     try:
@@ -23,9 +23,9 @@ def get_meta(conversation_id: str, config: Config) -> Optional[dict]:
         return None
 
 
-def latest_reply(conversation_id: str, config: Config) -> Optional[dict]:
+def latest_reply(conversation_id: str, config: Config, connection=None) -> Optional[dict]:
     """Last agent reply, read from the conversation transcript."""
-    connection = runtime.resolve(conversation_id, config)
+    connection = connection or runtime.resolve(conversation_id, config)
     path = os.path.join(connection.brain_dir, conversation_id, ".system_generated", "logs", "transcript.jsonl")
     if not os.path.isfile(path):
         return None
@@ -48,18 +48,19 @@ def latest_reply(conversation_id: str, config: Config) -> Optional[dict]:
     return latest
 
 
-def exists(conversation_id: str, config: Config) -> bool:
+def exists(conversation_id: str, config: Config, connection=None) -> bool:
     """Prefer the language server; fall back to the transcript folder."""
-    connection = runtime.resolve(conversation_id, config)
+    connection = connection or runtime.resolve(conversation_id, config)
     if connection.cli or config.has_language_server:
-        return get_meta(conversation_id, config) is not None
+        return get_meta(conversation_id, config, connection) is not None
     return os.path.isdir(os.path.join(config.brain_dir, conversation_id))
 
 
 def status(conversation_id: str, config: Config) -> Optional[dict]:
     """Run state, summary and latest reply, or `None` when nothing is known."""
-    meta = get_meta(conversation_id, config)
-    reply = latest_reply(conversation_id, config)
+    connection = runtime.resolve(conversation_id, config)
+    meta = get_meta(conversation_id, config, connection)
+    reply = latest_reply(conversation_id, config, connection)
     if meta is None and reply is None:
         return None
     conversation = meta.get("conversation", meta) if isinstance(meta, dict) else {}

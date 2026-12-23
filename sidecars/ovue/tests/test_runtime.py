@@ -113,18 +113,13 @@ class RuntimeTests(unittest.TestCase):
             lookup.assert_not_called()
             send.assert_not_called()
 
-    def test_restore_local_requires_explicit_request_and_verified_connection(self):
-        roster = {"agents": [{"name": "Example", "conversation_id": CID, "harness": "antigravity-remote"},
-                             {"name": "Other", "conversation_id": OTHER, "harness": "antigravity-remote"}]}
+    def test_remote_inbox_identity_is_never_changed_by_registration(self):
+        roster = {"agents": [{"name": "Example", "conversation_id": CID, "harness": "antigravity-remote"}]}
         self.roster.write_text(json.dumps(roster))
         with patch.object(helper, "conversation_meta", return_value={"conversation": {"id": CID}}):
             with self.assertRaises(runtime.RuntimeUnavailable):
                 helper.register(self.env, str(self.roster), self.directory, self.config.cli_home)
-            helper.register(self.env, str(self.roster), self.directory, self.config.cli_home, restore_local=True)
-        result = json.loads(self.roster.read_text())["agents"]
-        self.assertEqual(result[0]["harness"], "antigravity")
-        self.assertEqual(result[0]["antigravity_runtime"], "cli")
-        self.assertEqual(result[1], roster["agents"][1])
+        self.assertEqual(json.loads(self.roster.read_text()), roster)
 
     def test_custom_roster_and_identity_lock_are_preserved(self):
         agents_dir = self.root / "agents"
@@ -170,6 +165,33 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(code, 502)
             self.assertIn("stale", result["results"][0]["error"])
             run.assert_not_called()
+
+    def test_status_uses_one_connection_for_metadata_and_transcript(self):
+        first = runtime.Connection("127.0.0.1:2345", "first", str(self.root / "first"), cli=True)
+        second = runtime.Connection("127.0.0.1:3456", "second", str(self.root / "second"), cli=True)
+        for connection, content in ((first, "first reply"), (second, "second reply")):
+            path = Path(connection.brain_dir) / CID / ".system_generated/logs/transcript.jsonl"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"type": "PLANNER_RESPONSE", "content": content}) + "\n")
+        with patch("ovue.runtime.resolve", side_effect=[first, second]) as resolve, \
+             patch("ovue.runtime.conversation_meta", return_value={"conversation": {"id": CID}}) as lookup:
+            status = conversations.status(CID, self.config)
+        self.assertEqual(status["latest_reply"], "first reply")
+        resolve.assert_called_once()
+        lookup.assert_called_once_with(CID, first)
+
+    def test_delivery_uses_one_connection_for_lookup_and_send(self):
+        first = runtime.Connection("127.0.0.1:2345", "first", "/first", cli=True)
+        second = runtime.Connection("127.0.0.1:3456", "second", "/second", cli=True)
+        with patch("ovue.runtime.resolve", side_effect=[first, second]) as resolve, \
+             patch("ovue.runtime.conversation_meta", return_value={"conversation": {"id": CID}}) as lookup, \
+             patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
+            code, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                   load_registry(self.config), self.config)
+        self.assertEqual(code, 200)
+        resolve.assert_called_once()
+        lookup.assert_called_once_with(CID, first)
+        self.assertIs(send.call_args.kwargs["connection"], first)
 
     def test_agentapi_errors_do_not_return_credentials(self):
         conn = runtime.Connection("127.0.0.1:2345", "synthetic-private", "/brain", "/bin/agentapi", True)

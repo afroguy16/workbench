@@ -63,11 +63,10 @@ def _route_to_agents(message: Message, registry: Registry, config: Config, promp
         else:
             try:
                 connection = runtime.resolve(cid, config)
-                if not conversations.exists(cid, config):
+                if not conversations.exists(cid, config, connection):
                     results.append({**item, "ok": False, "error": "Conversation not found"})
                     continue
-                delivery = (agentapi.send_message(cid, prompt, connection=connection)
-                            if connection.cli else agentapi.send_message(cid, prompt))
+                delivery = agentapi.send_message(cid, prompt, connection=connection)
             except runtime.RuntimeUnavailable as exc:
                 results.append({**item, "ok": False, "error": str(exc)})
                 continue

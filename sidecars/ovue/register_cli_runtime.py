@@ -37,7 +37,7 @@ def _save_roster(path, roster):
             temporary.unlink(missing_ok=True)
 
 
-def register(env, roster_path, runtime_dir, cli_home, agents_dir=None, restore_local=False):
+def register(env, roster_path, runtime_dir, cli_home, agents_dir=None):
     cid = env.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
     root = env.get("ANTIGRAVITY_ROOT_CONVERSATION_ID", "").strip()
     if not UUID.fullmatch(cid) or (root and root.lower() != cid.lower()):
@@ -66,7 +66,7 @@ def register(env, roster_path, runtime_dir, cli_home, agents_dir=None, restore_l
                 raise RuntimeUnavailable("The current session is not a unique Antigravity roster entry")
             entry = matches[0]
             harness = entry.get("harness", "antigravity")
-            if harness != "antigravity" and not (restore_local and harness == "antigravity-remote"):
+            if harness != "antigravity":
                 raise RuntimeUnavailable("The current session is not a local Antigravity roster entry")
             if entry.get("antigravity_runtime") not in (None, "cli"):
                 raise RuntimeUnavailable("The roster identifies this session as a different runtime")
@@ -76,8 +76,7 @@ def register(env, roster_path, runtime_dir, cli_home, agents_dir=None, restore_l
             connection = Connection(address, token, str(Path(cli_home) / "brain"), expected, True)
             conversation_meta(cid, connection)
             # Mark the identity first so a missing record can never fall back to Hub.
-            if entry.get("antigravity_runtime") != "cli" or harness != "antigravity":
-                entry["harness"] = "antigravity"
+            if entry.get("antigravity_runtime") != "cli":
                 entry["antigravity_runtime"] = "cli"
                 _save_roster(roster_path, roster)
             write_record(runtime_dir, cid, address, token)
@@ -93,8 +92,6 @@ def main():
     parser.add_argument("--agents-dir", default=str(home / ".gemini/config/agents"))
     parser.add_argument("--roster-path")
     parser.add_argument("--conversation-id", help="Require this ID to match the current tool session")
-    parser.add_argument("--restore-local", action="store_true",
-                        help="Restore this verified CLI session from temporary remote-inbox routing")
     args = parser.parse_args()
     if args.conversation_id and args.conversation_id.lower() != os.environ.get(
             "ANTIGRAVITY_CONVERSATION_ID", "").strip().lower():
@@ -104,7 +101,7 @@ def main():
     runtime = os.environ.get("OVUE_RUNTIME_DIR") or str(home / ".gemini/config/ovue/antigravity-runtime")
     cli_home = os.environ.get("OVUE_CLI_HOME") or str(home / ".gemini/antigravity-cli")
     try:
-        register(os.environ, roster, runtime, cli_home, args.agents_dir, args.restore_local)
+        register(os.environ, roster, runtime, cli_home, args.agents_dir)
     except RuntimeUnavailable as exc:
         print(str(exc), file=sys.stderr)
         return 1

@@ -26,7 +26,7 @@ Follow these sections in order to install, update, or verify Ovue for the user's
 - Validate `sidecar.json` and run `python3 -m py_compile ~/.gemini/config/sidecars/ovue/server.py`.
 - For `@handle` and role routing, ensure `~/.gemini/config/agents/roster.json` and `roles.json` are set up (see `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/agents/SKILL.md`).
 
-Update the shared `agents/register_me.py` and identity skill with the same Workbench revision when enabling local CLI registration. See [local runtime recovery](../../sidecars/ovue/README.md#9-local-antigravity-hub-and-cli-remote-control-sessions) for verification and restoring a temporarily queued session.
+Update the shared `agents/register_me.py` and identity skill with the same Workbench revision when enabling local CLI registration. See [local runtime recovery](../../sidecars/ovue/README.md#9-local-antigravity-hub-and-cli-remote-control-sessions) for verification and runtime recovery.
 
 For Codex receivers, follow [Codex receiver setup](../../sidecars/ovue/README.md#6-codex-receiver-setup) and register the existing thread through the identity skill.
 

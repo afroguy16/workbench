@@ -238,12 +238,10 @@ user-owned, mode-0600 record in a mode-0700 directory. A missing record for a
 CLI-marked identity fails closed. The helper uses the shared identity lock
 and accepts `--agents-dir` and `--roster-path` for nondefault installations.
 Pass the same paths used by identity recovery and Ovue's `OVUE_ROSTER_PATH`.
-Ovue reloads it on each request. The helper does not allocate or change names. When a CLI session was temporarily
-routed through the remote inbox, run the helper with `--restore-local` from that
-same session to restore native routing after verifying its connection. This
-changes only that identity's harness and runtime marker under the shared lock.
-It requires the CLI's own tool environment and cannot be run from an unrelated
-shell. If the sidecar is installed under another name, set
+Ovue reloads it on each request. The helper does not allocate or change names or harnesses. A session routed
+through a remote inbox must keep that route until its pending messages have
+been handled. Changing an existing harness is outside this helper's scope.
+If the sidecar is installed under another name, set
 `OVUE_CLI_REGISTER_SCRIPT` to the installed helper path in the identity
 environment. `OVUE_RUNTIME_DIR` and `OVUE_CLI_HOME` may override the private
 record directory and CLI runtime home; the helper and Ovue must use the same
