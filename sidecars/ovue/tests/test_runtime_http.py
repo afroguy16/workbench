@@ -20,12 +20,14 @@ from test_runtime import CID, helper
 
 
 @contextmanager
-def language_server(token, host="127.0.0.1", ipv6=False):
+def language_server(token, host="127.0.0.1", ipv6=False, port=0, received=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_POST(self):
+            if received is not None and self.headers.get("x-antigravity-csrf-token"):
+                received.append(self.path)
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.headers.get("x-antigravity-csrf-token") != token:
                 self.send_error(401)
@@ -41,7 +43,7 @@ def language_server(token, host="127.0.0.1", ipv6=False):
     class Server(ThreadingHTTPServer):
         address_family = socket.AF_INET6 if ipv6 else socket.AF_INET
 
-    server = Server((host, 0), Handler)
+    server = Server((host, port), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

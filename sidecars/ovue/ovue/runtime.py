@@ -5,6 +5,7 @@ Records are read afresh so a later registration replaces a stale connection.
 """
 
 from dataclasses import dataclass, field
+import errno
 import json
 import ipaddress
 import os
@@ -99,18 +100,29 @@ def _pin_loopback(value: str, cli: bool) -> str:
             raise ValueError
         if len(candidates) == 1:
             return _format_address(candidates[0][1], parts.port)
-        # A listener may be bound to only one address family. Probe validated
-        # loopback addresses without sending credentials before choosing one.
+        # A listener may be bound to only one address family. Probe every
+        # validated address without credentials. Different processes may
+        # accept the same port on IPv4 and IPv6.
+        reachable = []
         for family, host in candidates:
             endpoint = (host, parts.port, 0, 0) if family == socket.AF_INET6 else (host, parts.port)
             try:
                 with socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP) as sock:
                     sock.settimeout(0.5)
                     sock.connect(endpoint)
-                return _format_address(host, parts.port)
-            except OSError:
-                continue
+                reachable.append(host)
+            except OSError as exc:
+                if exc.errno in (errno.ECONNREFUSED, errno.EAFNOSUPPORT,
+                                 errno.EADDRNOTAVAIL, errno.ENETUNREACH):
+                    continue
+                raise
+        if len(reachable) > 1:
+            raise RuntimeUnavailable("Ambiguous Antigravity localhost; configure a numeric loopback address")
+        if reachable:
+            return _format_address(reachable[0], parts.port)
         raise ValueError
+    except RuntimeUnavailable:
+        raise
     except (OSError, ValueError, TypeError, IndexError):
         raise RuntimeUnavailable("Antigravity localhost did not resolve to an available safe loopback") from None
 

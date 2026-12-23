@@ -223,7 +223,9 @@ file for idle sessions.
 For Hub and CLI requests, Ovue resolves `localhost` to a numeric loopback
 address before using credentials. It rejects non-loopback answers and uses the
 same selected address for lookup and delivery. A local listener may use IPv4
-or IPv6. Proxy settings are not passed to the delivery subprocess.
+or IPv6. If multiple addresses accept connections on the same port, configure
+the intended numeric loopback address explicitly. Proxy settings are not passed
+to the delivery subprocess.
 
 Install the current Ovue sidecar and `agents/register_me.py` together. When
 `register_me.py` runs inside a CLI session's own tool shell, it refreshes that
