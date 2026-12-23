@@ -4,6 +4,7 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared harness registration and recovery.
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents shared registration and --project-id support.
+Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented remote Ovue registration, retired and archived name preservation, and name pool expansion.
 
 ## 1. Purpose
 
@@ -16,7 +17,7 @@ Provides shared schemas, a reusable agent name pool, and an automated boot tool 
 - `profile.schema.json` & `profile.example.json`: per-agent identity and onboarding config.
 - `boot.schema.json`: structured `{"boot": {"role": "...", "task": "..."}}` startup payload.
 - `agent_names.md`: pool of 20 short (1-2 syllable) Nigerian names for claiming agent identities.
-- `register_me.py`: CLI that claims the next free name, resolves the project from `--workspace` or `--project-id`, recovers existing identities with `--recover`, writes `profiles/<name>.json`, and registers the session in `roster.json`.
+- `register_me.py`: CLI that claims the next free name, resolves the project from `--workspace` or `--project-id`, recovers existing identities with `--recover`, supports idempotent same-session retries with `--idempotent`, writes `profiles/<name>.json`, and registers the session in `roster.json`.
 - `add_role.py`: CLI that adds a new role to `roles.schema.json` and appends `{id, name, description}` to `roles.json`.
 
 ## 3. Runtime Placement
@@ -104,7 +105,9 @@ Use an idle test session and its registered project workspace. With the default 
 
 ## 7. Registering Antigravity Remote Agents
 
-Antigravity Remote Agents run in an isolated cloud environment and do not mount the Ovue host's `~/.gemini/config/agents/` directory. Register a cloud conversation on the Ovue host by passing its cloud conversation UUID and project mapping:
+Antigravity Remote Agents run in an isolated cloud environment and do not mount the Ovue host's `~/.gemini/config/agents/` directory. Register a cloud session through Ovue's authenticated `POST $OVUE_URL/agents/register` endpoint (described in [Antigravity Remote Agents setup](../sidecars/ovue/README.md#7-antigravity-remote-agents-setup)) so the host `register_me.py` lock allocates a unique name without clashing with local or archived agents.
+
+To register or recover directly on the Ovue host instead:
 
 ```bash
 python3 ~/.gemini/config/agents/register_me.py \
@@ -124,3 +127,11 @@ python3 ~/.gemini/config/agents/register_me.py \
 ```
 
 Once registered, Ovue routes `@handle`, role, and project messages to the agent's durable inbox as described in [Antigravity Remote Agents setup](../sidecars/ovue/README.md#7-antigravity-remote-agents-setup).
+
+### 7.1 Retiring names and expanding the pool
+
+Agent names are permanent attribution records across commits, pull requests, and reviews. Never recycle a retired or archived name:
+
+- In runtime `agent_names.md`, mark a retired identity with `Retired` or `Archived` (any status other than `Not Taken`). `register_me.py` only allocates rows whose status is literally `Not Taken`.
+- Keep retired profile JSON files in `profiles/` or move them to `archive/`, `archived_profiles/`, or `retired/` under `~/.gemini/config/agents/`. `register_me.py` scans all four directories (including archived `roster.json` snapshots) and skips every matching name even if its row in `agent_names.md` still reads `Not Taken`.
+- When free `Not Taken` names run low (or `POST /agents/register` returns HTTP `409` with no unused names available), expand the pool by appending new numbered rows with unique short names (letters, digits, `_`, or `-` only) and `Not Taken` status to the host's runtime `agent_names.md` and to [`agents/agent_names.md`](agent_names.md).

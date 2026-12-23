@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -235,6 +236,147 @@ class RegisterMeTests(unittest.TestCase):
         self.assertNotIn("harness", item["required"])
         self.assertEqual(item["allOf"][0]["if"]["properties"]["harness"]["const"], "codex")
         self.assertEqual(item["allOf"][0]["then"]["required"], ["workspace_path"])
+
+    def test_retired_and_archived_names_are_never_recycled(self):
+        pool = """# Agent Names Registry
+
+| # | Name | Region / Origin | Status | Role of Taker |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Ovie | Niger Delta | Retired | po |
+| 2 | Ese | Niger Delta | Archived | dev |
+| 3 | Kome | Niger Delta | Not Taken | — |
+| 4 | Efe | Niger Delta | Not Taken | — |
+| 5 | Tari | Niger Delta | Not Taken | — |
+| 6 | Ima | Niger Delta | Not Taken | — |
+"""
+        (self.agents_dir / "agent_names.md").write_text(pool, encoding="utf-8")
+        # Kome has an archived profile in archive/, Efe in archived_profiles/, Tari in an archived roster.
+        archive_dir = self.agents_dir / "archive"
+        archive_dir.mkdir()
+        (archive_dir / "kome.json").write_text('{"name": "Kome"}', encoding="utf-8")
+        (archive_dir / "old-roster.json").write_text(
+            json.dumps({"agents": [{"name": "Tari"}]}), encoding="utf-8"
+        )
+        archived_profiles = self.agents_dir / "archived_profiles"
+        archived_profiles.mkdir()
+        (archived_profiles / "efe.json").write_text('{"name": "Efe"}', encoding="utf-8")
+
+        res = register_me(
+            "@dev", "44444444-4444-4444-8444-444444444444", self.workspace,
+            self.agents_dir, self.projects_dir, "antigravity-remote",
+        )
+        self.assertEqual(res["name"], "Ima")
+
+        # Next registration fails cleanly because only retired/archived/taken names remain.
+        with self.assertRaisesRegex(RuntimeError, "No unused names left"):
+            register_me(
+                "@dev", "55555555-5555-4555-8555-555555555555", self.workspace,
+                self.agents_dir, self.projects_dir, "antigravity-remote",
+            )
+
+    def test_idempotent_same_session_retry_and_conflict_rejection(self):
+        cid = "44444444-4444-4444-8444-444444444444"
+        first = register_me(
+            "@dev", cid, self.workspace, self.agents_dir, self.projects_dir,
+            "antigravity-remote", project_id="@email-management", idempotent=True,
+        )
+        self.assertFalse(first["already_registered"])
+        second = register_me(
+            "@dev", cid, self.workspace, self.agents_dir, self.projects_dir,
+            "antigravity-remote", project_id="@email-management", idempotent=True,
+        )
+        self.assertTrue(second["already_registered"])
+        self.assertEqual(second["name"], first["name"])
+        roster = json.loads((self.agents_dir / "roster.json").read_text(encoding="utf-8"))["agents"]
+        self.assertEqual(len(roster), 1)
+
+        with self.assertRaisesRegex(ValueError, "different role"):
+            register_me(
+                "@po", cid, self.workspace, self.agents_dir, self.projects_dir,
+                "antigravity-remote", project_id="@email-management", idempotent=True,
+            )
+        with self.assertRaisesRegex(ValueError, "different harness"):
+            register_me(
+                "@dev", cid, self.workspace, self.agents_dir, self.projects_dir,
+                "antigravity", project_id="@email-management", idempotent=True,
+            )
+
+        # Concurrent idempotent retries for the same session claim only one name.
+        cid2 = "55555555-5555-4555-8555-555555555555"
+        def boot_retry(_):
+            return register_me(
+                "@dev", cid2, self.workspace, self.agents_dir, self.projects_dir,
+                "antigravity-remote", project_id="@email-management", idempotent=True,
+            )
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(boot_retry, range(4)))
+        self.assertEqual(len({r["name"] for r in results}), 1)
+        self.assertEqual(sum(1 for r in results if not r["already_registered"]), 1)
+        self.assertEqual(sum(1 for r in results if r["already_registered"]), 3)
+
+    def test_custom_roster_path_and_roles_path(self):
+        # Remove default roster.json to ensure the override never creates or writes it.
+        default_roster = self.agents_dir / "roster.json"
+        default_roster.unlink()
+        custom_roster = self.agents_dir / "team-roster.json"
+        custom_roster.write_text('{"agents": []}\n', encoding="utf-8")
+
+        custom_roles_dir = Path(self.tmp.name) / "external-roles"
+        custom_roles_dir.mkdir()
+        custom_roles = custom_roles_dir / "custom-roles.json"
+        qa_role_id = "33333333-3333-4333-8333-333333333333"
+        custom_roles.write_text(json.dumps({"roles": [{
+            "id": qa_role_id,
+            "name": "custom-qa",
+            "description": "Custom QA",
+            "role_doc": "https://github.com/afroguy16/workbench/blob/main/roles/qa.md",
+        }]}), encoding="utf-8")
+
+        cid = "66666666-6666-4666-8666-666666666666"
+        res = register_me(
+            "@custom-qa", cid, self.workspace, self.agents_dir, self.projects_dir,
+            "antigravity-remote", project_id="@email-management", idempotent=True,
+            roster_path=custom_roster, roles_path=custom_roles,
+        )
+        self.assertEqual(res["name"], "Kome")
+        self.assertEqual(res["role"], "@custom-qa")
+        self.assertEqual(res["role_id"], qa_role_id)
+        self.assertFalse(default_roster.exists())
+
+        roster_agents = json.loads(custom_roster.read_text(encoding="utf-8"))["agents"]
+        self.assertEqual(len(roster_agents), 1)
+        self.assertEqual(roster_agents[0]["conversation_id"], cid)
+
+        # CLI --roster-path / --roles-path idempotent retry and --recover honor the overrides.
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = registration.main([
+                "--idempotent",
+                "--role", "@custom-qa",
+                "--harness", "antigravity-remote",
+                "--conversation-id", cid,
+                "--project-id", "@email-management",
+                "--agents-dir", str(self.agents_dir),
+                "--projects-dir", str(self.projects_dir),
+                "--roster-path", str(custom_roster),
+                "--roles-path", str(custom_roles),
+            ])
+        self.assertEqual(rc, 0)
+        cli_res = json.loads(out.getvalue())
+        self.assertTrue(cli_res["already_registered"])
+        self.assertEqual(cli_res["name"], "Kome")
+        self.assertFalse(default_roster.exists())
+
+        with patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc_rec = registration.main([
+                "--recover",
+                "--harness", "antigravity-remote",
+                "--conversation-id", cid,
+                "--agents-dir", str(self.agents_dir),
+                "--roster-path", str(custom_roster),
+            ])
+        self.assertEqual(rc_rec, 0)
+        recovered = json.loads(out.getvalue())
+        self.assertEqual(recovered["profile"]["name"], "Kome")
 
 
 if __name__ == "__main__":

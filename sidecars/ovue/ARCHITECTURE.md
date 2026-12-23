@@ -7,6 +7,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented queued
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared sender and audience labels.
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and sender validation.
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents durable inbox adapter, long-poll endpoints, and status contract.
+Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented authenticated POST /agents/register delegation to host register_me.py.
 
 ## 1. Request flow
 
@@ -35,7 +36,7 @@ Ovue checks the shared secret before parsing protected requests. It reloads the 
 
 Before dispatch, Ovue renders the registered sender's handle and role, the original audience selectors and any exclusions using the same prompt for all three harnesses. The sender is shown as excluded when selected by the route. Routing IDs stay internal. Missing or unregistered senders have no agent identity label. A registered sender with no resolvable role fails before delivery. External caller metadata is labelled separately. The shared secret does not independently authenticate a claimed sender.
 
-The [registration script](../../agents/register_me.py) claims a name from the shared pool under a host-local lock. It writes the shared roster and the matching profile. Identity recovery reads both under the same lock. Entries without a harness use Antigravity. Unknown harnesses and ambiguous session IDs fail without falling back to another harness.
+The [registration script](../../agents/register_me.py) claims a name from the shared pool under a host-local lock, skipping active, retired, and archived identities so names are never recycled. It writes the shared roster and the matching profile. Identity recovery reads both under the same lock. Authenticated `POST /agents/register` requests validate caller inputs and delegate atomically to the host `register_me.py` with `--idempotent`, returning only the caller's own safe identity fields without exposing secrets, host paths, full profiles, or other agents' session IDs. Entries without a harness use Antigravity. Unknown harnesses and ambiguous session IDs fail without falling back to another harness.
 
 ## 3. Delivery adapters
 
