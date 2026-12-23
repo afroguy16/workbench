@@ -3,12 +3,14 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import socket
 from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
-from ovue import conversations, runtime
+from ovue import agentapi, conversations, runtime
 from ovue.config import Config
 from ovue.dispatch import deliver
 from ovue.payload import Message
@@ -18,7 +20,7 @@ from test_runtime import CID, helper
 
 
 @contextmanager
-def language_server(token):
+def language_server(token, host="127.0.0.1", ipv6=False):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -36,11 +38,14 @@ def language_server(token):
             self.end_headers()
             self.wfile.write(body)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    class Server(ThreadingHTTPServer):
+        address_family = socket.AF_INET6 if ipv6 else socket.AF_INET
+
+    server = Server((host, 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"127.0.0.1:{server.server_port}"
+        yield f"{host}:{server.server_port}"
     finally:
         server.shutdown()
         server.server_close()
@@ -48,6 +53,33 @@ def language_server(token):
 
 
 class RuntimeHttpTests(unittest.TestCase):
+    def test_hub_preserves_configured_loopback_family_for_status_and_delivery(self):
+        for host, ipv6, advertised in (("127.0.0.2", False, "127.0.0.2"),
+                                       ("::1", True, "localhost")):
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as tmp:
+                try:
+                    server = language_server("hub-test", host, ipv6)
+                    address = server.__enter__()
+                except OSError as exc:
+                    self.skipTest("Loopback address unavailable: " + str(exc))
+                try:
+                    root = Path(tmp)
+                    roster = root / "roster.json"
+                    roster.write_text(json.dumps({"agents": [
+                        {"name": "Example", "conversation_id": CID, "harness": "antigravity"}]}))
+                    port = address.rsplit(":", 1)[1]
+                    config = Config("127.0.0.1", 0, "test", str(roster), str(root / "roles"), str(root),
+                                    str(root / "brain"), f"{advertised}:{port}", "hub-test",
+                                    runtime_dir=str(root / "records"))
+                    self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
+                    with patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
+                        code, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                               load_registry(config), config)
+                    self.assertEqual(code, 200)
+                    self.assertEqual(send.call_args.kwargs["connection"].address, config.ls_address)
+                finally:
+                    server.__exit__(None, None, None)
+
     def test_restart_requires_reregistration_and_uses_new_connection(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -6,6 +6,7 @@ Records are read afresh so a later registration replaces a stale connection.
 
 from dataclasses import dataclass, field
 import json
+import ipaddress
 import os
 from pathlib import Path
 import re
@@ -43,6 +44,20 @@ def local_address(value: str) -> str:
         return f"{host}:{parts.port}"
     except (ValueError, TypeError):
         raise RuntimeUnavailable("Invalid local Antigravity connection") from None
+
+
+def hub_address(value: str) -> str:
+    """Validate a configured Hub loopback without changing its address family."""
+    try:
+        parts = urllib.parse.urlsplit("//" + value)
+        if (parts.username or parts.password or parts.path or parts.query or parts.fragment
+                or not parts.port or not 1 <= parts.port <= 65535):
+            raise ValueError
+        if parts.hostname != "localhost" and not ipaddress.ip_address(parts.hostname).is_loopback:
+            raise ValueError
+        return value
+    except (ValueError, TypeError):
+        raise RuntimeUnavailable("Invalid Hub Antigravity connection") from None
 
 
 def _private_directory(directory: Path, create: bool = False) -> None:
@@ -155,7 +170,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def conversation_meta(cid: str, connection: Connection):
     if not connection.address or not connection.token:
         raise RuntimeUnavailable("Antigravity language server is not configured")
-    address = local_address(connection.address)
+    address = local_address(connection.address) if connection.cli else hub_address(connection.address)
     request = urllib.request.Request(
         f"http://{address}/product.v1.ConversationService/GetConversation",
         data=json.dumps({"conversationId": cid}).encode(),
