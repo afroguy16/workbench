@@ -8,13 +8,14 @@ description: Install, update, configure, and verify the Ovue sidecar for the use
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: linked Codex receiver setup.
+Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: include the CLI runtime helper in updates.
 
 Follow these sections in order to install, update, or verify Ovue for the user's current project.
 
 ## 1. Install or update the sidecar files
 
 - Fetch the latest `sidecars/ovue/` from `https://github.com/afroguy16/workbench` (for example via a shallow clone in a temporary directory, then remove the temporary clone when done).
-- Copy `server.py`, `ovue/`, `README.md`, and `sidecar.example.json` into `~/.gemini/config/sidecars/ovue/`.
+- Copy `server.py`, `register_cli_runtime.py`, `ovue/`, `README.md`, and `sidecar.example.json` into `~/.gemini/config/sidecars/ovue/`.
 - **Preserve existing config:** If `~/.gemini/config/sidecars/ovue/sidecar.json` already exists, do not overwrite it.
 
 ## 2. Configure `sidecar.json` (fresh install only)
@@ -24,6 +25,8 @@ Follow these sections in order to install, update, or verify Ovue for the user's
 - Keep `OVUE_HOST` as `127.0.0.1` and `OVUE_PORT` as `8787` unless the user asks for another host/port (for example, a Docker bridge IP for a containerized reverse proxy).
 - Validate `sidecar.json` and run `python3 -m py_compile ~/.gemini/config/sidecars/ovue/server.py`.
 - For `@handle` and role routing, ensure `~/.gemini/config/agents/roster.json` and `roles.json` are set up (see `https://raw.githubusercontent.com/afroguy16/workbench/main/skills/agents/SKILL.md`).
+
+Update the shared `agents/register_me.py` and identity skill with the same Workbench revision when enabling local CLI registration. See [local runtime recovery](../../sidecars/ovue/README.md#9-local-antigravity-hub-and-cli-remote-control-sessions) for verification and runtime recovery.
 
 For Codex receivers, follow [Codex receiver setup](../../sidecars/ovue/README.md#6-codex-receiver-setup) and register the existing thread through the identity skill.
 

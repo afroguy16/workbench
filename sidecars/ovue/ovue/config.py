@@ -20,6 +20,8 @@ class Config:
     codex_bin: str = "codex"
     inbox_dir: str = os.path.expanduser("~/.gemini/config/ovue/inbox")
     register_me_path: str = ""
+    runtime_dir: str = os.path.expanduser("~/.gemini/config/ovue/antigravity-runtime")
+    cli_home: str = os.path.expanduser("~/.gemini/antigravity-cli")
 
     @property
     def has_language_server(self) -> bool:
@@ -43,4 +45,6 @@ class Config:
             codex_bin=env.get("OVUE_CODEX_BIN", "codex"),
             inbox_dir=env.get("OVUE_INBOX_DIR", "").strip() or home("~/.gemini/config/ovue/inbox"),
             register_me_path=env.get("OVUE_REGISTER_ME_PATH", "").strip(),
+            runtime_dir=env.get("OVUE_RUNTIME_DIR", "").strip() or home("~/.gemini/config/ovue/antigravity-runtime"),
+            cli_home=env.get("OVUE_CLI_HOME", "").strip() or home("~/.gemini/antigravity-cli"),
         )

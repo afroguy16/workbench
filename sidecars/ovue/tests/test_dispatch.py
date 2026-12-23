@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from ovue.agentapi import Delivery
 from ovue.config import Config
@@ -48,8 +48,8 @@ class DispatchTests(unittest.TestCase):
                    return_value=Delivery(True, REMOTE_SID, message_id="mid-1")) as ar:
             status, body = deliver(Message("hi", Route(roles=("role-dev",))), registry, self.config)
         self.assertEqual((status, body["sent"]), (200, 3))
-        exists.assert_called_once_with("old-1", self.config)
-        ag.assert_called_once_with("old-1", "To: @Dev\n\nhi")
+        exists.assert_called_once_with("old-1", self.config, ANY)
+        ag.assert_called_once_with("old-1", "To: @Dev\n\nhi", connection=ANY)
         cx.assert_called_once_with(SID, self.agents[1]["workspace_path"], "To: @Dev\n\nhi", executable="codex")
         ar.assert_called_once_with(REMOTE_SID, "To: @Dev\n\nhi", inbox_dir=self.inbox_dir)
 
@@ -108,7 +108,7 @@ class DispatchTests(unittest.TestCase):
                                    load_registry(self.config), self.config)
         self.assertEqual(status, 502)
         self.assertIn("not found", body["results"][0]["error"])
-        exists.assert_called_once_with("missing", self.config)
+        exists.assert_called_once_with("missing", self.config, ANY)
 
 
 if __name__ == "__main__":

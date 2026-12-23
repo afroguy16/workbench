@@ -7,32 +7,26 @@ import urllib.request
 from typing import Optional
 
 from .config import Config
+from . import runtime
 
 
-def get_meta(conversation_id: str, config: Config) -> Optional[dict]:
-    """Ask the Antigravity language server about a conversation."""
-    if not config.has_language_server:
+def get_meta(conversation_id: str, config: Config, connection=None) -> Optional[dict]:
+    """Ask the resolved Antigravity runtime about this conversation."""
+    connection = connection or runtime.resolve(conversation_id, config)
+    if not connection.cli and not config.has_language_server:
         return None
-    request = urllib.request.Request(
-        f"http://{config.ls_address}/product.v1.ConversationService/GetConversation",
-        data=json.dumps({"conversationId": conversation_id}).encode("utf-8"),
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "Connect-Protocol-Version": "1",
-            "x-antigravity-csrf-token": config.csrf_token,
-        },
-    )
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, urllib.error.HTTPError, json.JSONDecodeError):
+        return runtime.conversation_meta(conversation_id, connection)
+    except runtime.RuntimeUnavailable:
+        if connection.cli:
+            raise
         return None
 
 
-def latest_reply(conversation_id: str, config: Config) -> Optional[dict]:
+def latest_reply(conversation_id: str, config: Config, connection=None) -> Optional[dict]:
     """Last agent reply, read from the conversation transcript."""
-    path = os.path.join(config.brain_dir, conversation_id, ".system_generated", "logs", "transcript.jsonl")
+    connection = connection or runtime.resolve(conversation_id, config)
+    path = os.path.join(connection.brain_dir, conversation_id, ".system_generated", "logs", "transcript.jsonl")
     if not os.path.isfile(path):
         return None
     latest = None
@@ -54,17 +48,19 @@ def latest_reply(conversation_id: str, config: Config) -> Optional[dict]:
     return latest
 
 
-def exists(conversation_id: str, config: Config) -> bool:
+def exists(conversation_id: str, config: Config, connection=None) -> bool:
     """Prefer the language server; fall back to the transcript folder."""
-    if config.has_language_server:
-        return get_meta(conversation_id, config) is not None
+    connection = connection or runtime.resolve(conversation_id, config)
+    if connection.cli or config.has_language_server:
+        return get_meta(conversation_id, config, connection) is not None
     return os.path.isdir(os.path.join(config.brain_dir, conversation_id))
 
 
 def status(conversation_id: str, config: Config) -> Optional[dict]:
     """Run state, summary and latest reply, or `None` when nothing is known."""
-    meta = get_meta(conversation_id, config)
-    reply = latest_reply(conversation_id, config)
+    connection = runtime.resolve(conversation_id, config)
+    meta = get_meta(conversation_id, config, connection)
+    reply = latest_reply(conversation_id, config, connection)
     if meta is None and reply is None:
         return None
     conversation = meta.get("conversation", meta) if isinstance(meta, dict) else {}

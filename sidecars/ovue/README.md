@@ -1,5 +1,9 @@
 # Ovue
 
+Updated 23 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented local credential destination pinning.
+
+Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented CLI runtime registration and recovery.
+
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented Codex delivery and verification.
@@ -208,3 +212,53 @@ Both `/inbox/<recipient>` and `/inbox/<recipient>/ack` accept either the registe
 ## 8. Implementation
 
 See [Ovue architecture](ARCHITECTURE.md) for routing and process boundaries. New conversations still use the configured Antigravity default project. Automatic Codex session or Remote Agents conversation creation is outside this service's scope.
+
+## 9. Local Antigravity Hub and CLI remote-control sessions
+
+Hub sessions use the connection supplied to the Ovue sidecar. CLI remote-control
+sessions can have a separate language server with a new address and temporary
+key after every daemon restart. The CLI does not currently publish a discovery
+file for idle sessions.
+
+For Hub and CLI requests, Ovue resolves `localhost` to a numeric loopback
+address before using credentials. It rejects non-loopback answers and uses the
+same selected address for lookup and delivery. A local listener may use IPv4
+or IPv6. If multiple addresses accept connections on the same port, configure
+the intended numeric loopback address explicitly. Proxy settings are not passed
+to the delivery subprocess.
+
+Install the current Ovue sidecar and `agents/register_me.py` together. When
+`register_me.py` runs inside a CLI session's own tool shell, it refreshes that
+session's private Ovue connection record. The identity result includes
+`ovue_cli_runtime: "registered"` on success. Run identity recovery again after
+a daemon restart. An idle session cannot refresh its record until it runs a
+tool turn. Until then, Ovue reports a connection failure. Do not copy keys
+between sessions or place them in prompts, configuration examples or logs.
+
+To register an already identified session from its own CLI tool shell, run
+
+```bash
+python3 ~/.gemini/config/sidecars/ovue/register_cli_runtime.py
+```
+
+The helper verifies the current session against the shared roster and the
+runtime before marking that identity as CLI in the roster and writing a
+user-owned, mode-0600 record in a mode-0700 directory. A missing record for a
+CLI-marked identity fails closed. The helper uses the shared identity lock
+and accepts `--agents-dir` and `--roster-path` for nondefault installations.
+Pass the same paths used by identity recovery and Ovue's `OVUE_ROSTER_PATH`.
+Ovue reloads it on each request. The helper does not allocate or change names or harnesses. A session routed
+through a remote inbox must keep that route until its pending messages have
+been handled. Changing an existing harness is outside this helper's scope.
+If the sidecar is installed under another name, set
+`OVUE_CLI_REGISTER_SCRIPT` to the installed helper path in the identity
+environment. `OVUE_RUNTIME_DIR` and `OVUE_CLI_HOME` may override the private
+record directory and CLI runtime home; the helper and Ovue must use the same
+values. Keep the record directory outside repositories.
+
+Verify by recovering the identity, checking `ovue_cli_runtime: "registered"`, then sending a
+short message to the registered handle and confirming the recipient received
+it. Check `GET /status/<conversation_id>` as well. After a daemon restart,
+verify that the stale record fails, recover the identity from the resumed CLI
+session, and repeat the check. Ovue never falls back to a different
+conversation when a CLI record is invalid.

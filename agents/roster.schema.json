@@ -31,6 +31,7 @@
           },
           "harness": { "enum": ["antigravity", "codex", "antigravity-remote"] },
           "workspace_path": { "type": "string", "minLength": 1 },
+          "antigravity_runtime": { "enum": ["hub", "cli"] },
           "role_id": {
             "type": "string",
             "format": "uuid",
@@ -46,6 +47,10 @@
           {
             "if": { "properties": { "harness": { "const": "codex" } }, "required": ["harness"] },
             "then": { "required": ["workspace_path"] }
+          },
+          {
+            "if": { "required": ["antigravity_runtime"] },
+            "then": { "properties": { "harness": { "const": "antigravity" } } }
           }
         ]
       }

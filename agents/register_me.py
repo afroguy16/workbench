@@ -4,6 +4,7 @@
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: added antigravity-remote harness and --project-id support.
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: preserved retired and archived names and added --idempotent registration support.
+Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: refresh CLI runtime registration during identity recovery.
 """
 
 import argparse
@@ -12,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 from typing import Optional, Set, Tuple
@@ -343,6 +345,33 @@ def _session_args(args):
     return ("codex", codex) if codex else ("antigravity", ag)
 
 
+def refresh_cli_runtime(harness: str, session_id: str, agents_dir: Path, roster_path: Path) -> Optional[str]:
+    """Refresh Ovue only from this CLI session's own tool environment."""
+    if harness != "antigravity":
+        return None
+    cli_home = os.environ.get("OVUE_CLI_HOME") or os.path.expanduser("~/.gemini/antigravity-cli")
+    exe = os.environ.get("ANTIGRAVITY_AGENTAPI_EXE", "").strip()
+    gemini_dir = os.environ.get("ANTIGRAVITY_GEMINI_DIR", "").strip()
+    expected = os.path.abspath(os.path.join(cli_home, "bin", "agentapi"))
+    is_cli = (os.path.abspath(os.path.expanduser(exe)) == expected if exe else
+              bool(gemini_dir and os.path.abspath(os.path.expanduser(gemini_dir)) == os.path.abspath(cli_home)))
+    if not is_cli:
+        return None
+    if os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip().lower() != session_id.lower():
+        return "different_session"
+    helper = os.environ.get("OVUE_CLI_REGISTER_SCRIPT") or os.path.expanduser(
+        "~/.gemini/config/sidecars/ovue/register_cli_runtime.py")
+    if not os.path.isfile(helper):
+        return "helper_not_installed"
+    try:
+        result = subprocess.run([sys.executable, helper, "--agents-dir", str(agents_dir),
+                                 "--roster-path", str(roster_path), "--conversation-id", session_id],
+                                capture_output=True, timeout=15, check=False)
+        return "registered" if result.returncode == 0 else "registration_failed"
+    except (OSError, subprocess.TimeoutExpired):
+        return "registration_failed"
+
+
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(description="Register or recover an identity in the shared roster.")
     parser.add_argument("--role", help="Role handle or ID, required for registration")
@@ -379,6 +408,10 @@ def main(argv: Optional[list] = None) -> int:
         error_code = getattr(exc, "error_code", "unavailable" if isinstance(exc, OSError) else "invalid_input")
         print(json.dumps({"ok": False, "error_code": error_code, "error": str(exc)}), file=sys.stderr)
         return 1
+    runtime_status = refresh_cli_runtime(
+        harness, session_id, Path(args.agents_dir), roster_path or Path(args.agents_dir) / "roster.json")
+    if runtime_status is not None:
+        result["ovue_cli_runtime"] = runtime_status
     print(json.dumps(result, indent=2))
     return 0
 

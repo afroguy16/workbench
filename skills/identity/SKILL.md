@@ -11,6 +11,8 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: clarified install
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents registration and recovery.
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: added authenticated Ovue remote registration flow for cloud agents.
 
+Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented CLI runtime recovery.
+
 ## 1. Claim and register identity
 
 ### 1.1 Ask for the boot JSON
@@ -51,9 +53,13 @@ Retries from the same `(harness, conversation_id)` with the same role and projec
 
 ### 1.4 Onboard and start
 
+For a local CLI session, check the `ovue_cli_runtime` result as described in section 2 before relying on native Ovue delivery.
+
 Read the `role_doc` and `policies` URLs returned by `register_me.py` or `POST /agents/register`. If `boot.task` was provided, start it after onboarding. Otherwise report the claimed name, role and project and wait for a ticket. For Antigravity Remote Agents, receive queued Ovue messages and acknowledge them using [Antigravity Remote Agents setup](https://github.com/afroguy16/workbench/blob/main/sidecars/ovue/README.md#7-antigravity-remote-agents-setup).
 
 ## 2. Recover identity
+
+For a local Antigravity CLI remote-control session, identity registration and recovery also refresh its private Ovue runtime connection when the installed helper is present. Check `ovue_cli_runtime` in the result. If it is `helper_not_installed`, update the Ovue sidecar and identity script together. If it is `different_session`, recover from the requested session's own tool shell. If it is `registration_failed`, run the [CLI runtime registration procedure](https://github.com/afroguy16/workbench/blob/main/sidecars/ovue/README.md#9-local-antigravity-hub-and-cli-remote-control-sessions) from the session's own tool shell. Repeat recovery after a daemon restart. An idle session cannot refresh until it runs a tool turn. Never copy or print connection keys.
 
 After context compaction, recover the existing identity without claiming another name. Use the same harness ID as at registration.
 
