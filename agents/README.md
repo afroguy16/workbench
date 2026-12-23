@@ -41,7 +41,9 @@ Keep live `roles.json`, `roster.json`, `profiles/`, `register_me.py`, and `add_r
 
 ## 5. Shared harness identities
 
-Registration uses the same name pool, role and project registries, profile format and lock for local Antigravity (`antigravity`), Codex (`codex`), and Antigravity Remote Agents (`antigravity-remote`). New entries include `harness` and `conversation_id`, which holds the Antigravity conversation UUID, the Codex thread UUID, or the cloud Remote Agents conversation UUID. Existing entries without `harness` remain Antigravity entries. Codex entries also record the absolute `workspace_path` used to verify delivery. Antigravity Remote Agents entries do not require a local `workspace_path` and can map their project with either `--project-id` (project UUID or `@handle`) or `--workspace`.
+Registration uses the same name pool, role and project registries, profile format and lock for local Antigravity (`antigravity`), Codex (`codex`), and Antigravity Remote Agents (`antigravity-remote`). New entries include `harness` and `conversation_id`, which holds the Antigravity conversation UUID, the Codex thread UUID, or the cloud Remote Agents conversation UUID. Existing entries without `harness` remain Antigravity entries. Ovue's CLI
+registration adds `antigravity_runtime: "cli"` under the identity lock so
+a missing runtime record cannot select Hub delivery. Codex entries also record the absolute `workspace_path` used to verify delivery. Antigravity Remote Agents entries do not require a local `workspace_path` and can map their project with either `--project-id` (project UUID or `@handle`) or `--workspace`.
 
 The [identity skill](../skills/identity/SKILL.md) owns the boot and recovery commands. Set `--agents-dir` and `--projects-dir` when using a runtime directory outside the defaults. Keep live roster and profile files outside the repository. Registration claims a name under the shared lock and replaces each file atomically. Keep a backup of runtime state for recovery after a host failure.
 

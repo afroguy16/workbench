@@ -211,7 +211,7 @@ Both `/inbox/<recipient>` and `/inbox/<recipient>/ack` accept either the registe
 
 See [Ovue architecture](ARCHITECTURE.md) for routing and process boundaries. New conversations still use the configured Antigravity default project. Automatic Codex session or Remote Agents conversation creation is outside this service's scope.
 
-## 8. Local Antigravity Hub and CLI remote-control sessions
+## 9. Local Antigravity Hub and CLI remote-control sessions
 
 Hub sessions use the connection supplied to the Ovue sidecar. CLI remote-control
 sessions can have a separate language server with a new address and temporary
@@ -233,8 +233,15 @@ python3 ~/.gemini/config/sidecars/ovue/register_cli_runtime.py
 ```
 
 The helper verifies the current session against the shared roster and the
-runtime before writing a user-owned, mode-0600 record in a mode-0700 directory.
-Ovue reloads it on each request. The helper does not allocate or change names.
+runtime before marking that identity as CLI in the roster and writing a
+user-owned, mode-0600 record in a mode-0700 directory. A missing record for a
+CLI-marked identity fails closed. The helper uses the shared identity lock
+and accepts `--agents-dir` and `--roster-path` for nondefault installations.
+Pass the same paths used by identity recovery and Ovue's `OVUE_ROSTER_PATH`.
+Ovue reloads it on each request. The helper does not allocate or change names. When a CLI session was temporarily
+routed through the remote inbox, run the helper with `--restore-local` from that
+same session to restore native routing after verifying its connection. This
+changes only that identity's harness and runtime marker under the shared lock.
 It requires the CLI's own tool environment and cannot be run from an unrelated
 shell. If the sidecar is installed under another name, set
 `OVUE_CLI_REGISTER_SCRIPT` to the installed helper path in the identity
@@ -242,7 +249,7 @@ environment. `OVUE_RUNTIME_DIR` and `OVUE_CLI_HOME` may override the private
 record directory and CLI runtime home; the helper and Ovue must use the same
 values. Keep the record directory outside repositories.
 
-Verify by recovering the identity, checking the result above, then sending a
+Verify by recovering the identity, checking `ovue_cli_runtime: "registered"`, then sending a
 short message to the registered handle and confirming the recipient received
 it. Check `GET /status/<conversation_id>` as well. After a daemon restart,
 verify that the stale record fails, recover the identity from the resumed CLI

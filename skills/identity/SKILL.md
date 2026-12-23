@@ -59,7 +59,7 @@ Read the `role_doc` and `policies` URLs returned by `register_me.py` or `POST /a
 
 ## 2. Recover identity
 
-For a local Antigravity CLI remote-control session, identity registration and recovery also refresh its private Ovue runtime connection when the installed helper is present. Check `ovue_cli_runtime` in the result. If it is `helper_not_installed`, update the Ovue sidecar and identity script together. If it is `registration_failed`, run the [CLI runtime registration procedure](https://github.com/afroguy16/workbench/blob/main/sidecars/ovue/README.md#8-local-antigravity-hub-and-cli-remote-control-sessions) from the session's own tool shell. Repeat recovery after a daemon restart. An idle session cannot refresh until it runs a tool turn. Never copy or print connection keys.
+For a local Antigravity CLI remote-control session, identity registration and recovery also refresh its private Ovue runtime connection when the installed helper is present. Check `ovue_cli_runtime` in the result. If it is `helper_not_installed`, update the Ovue sidecar and identity script together. If it is `different_session`, recover from the requested session's own tool shell. If it is `registration_failed`, run the [CLI runtime registration procedure](https://github.com/afroguy16/workbench/blob/main/sidecars/ovue/README.md#9-local-antigravity-hub-and-cli-remote-control-sessions) from the session's own tool shell. Repeat recovery after a daemon restart. An idle session cannot refresh until it runs a tool turn. Never copy or print connection keys.
 
 After context compaction, recover the existing identity without claiming another name. Use the same harness ID as at registration.
 

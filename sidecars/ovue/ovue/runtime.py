@@ -117,10 +117,31 @@ def write_record(directory: str, cid: str, address: str, token: str) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def _declared_runtime(cid: str, roster_path: str):
+    """Read the identity's runtime marker so a missing CLI record cannot use Hub."""
+    try:
+        roster = json.loads(Path(roster_path).read_text(encoding="utf-8"))
+        matches = [a for a in roster["agents"] if isinstance(a, dict)
+                   and str(a.get("conversation_id") or a.get("session_id") or "").lower() == cid.lower()]
+        if len(matches) > 1:
+            raise RuntimeUnavailable("Ambiguous Antigravity runtime identity")
+        marker = matches[0].get("antigravity_runtime") if matches else None
+        if marker not in (None, "hub", "cli"):
+            raise RuntimeUnavailable("Invalid Antigravity runtime identity")
+        return marker
+    except (OSError, ValueError, TypeError, KeyError):
+        raise RuntimeUnavailable("Antigravity runtime identity is unavailable") from None
+
+
 def resolve(cid: str, config) -> Connection:
+    marker = _declared_runtime(cid, config.roster_path)
     record = read_record(config.runtime_dir, cid)
     if record is None:
+        if marker == "cli":
+            raise RuntimeUnavailable("CLI runtime registration is missing; recover the session identity")
         return Connection(config.ls_address, config.csrf_token, config.brain_dir)
+    if marker == "hub":
+        raise RuntimeUnavailable("CLI runtime registration conflicts with the Hub identity")
     address, token = record
     return Connection(address, token, str(Path(config.cli_home) / "brain"),
                       str(Path(config.cli_home) / "bin" / "agentapi"), True)

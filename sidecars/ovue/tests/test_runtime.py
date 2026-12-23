@@ -98,6 +98,43 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(runtime.RuntimeUnavailable):
             runtime.write_record(self.directory, CID, "127.0.0.1:2345", "synthetic")
 
+    def test_missing_cli_record_never_selects_hub(self):
+        self.register()
+        path = Path(self.directory) / (CID + ".json")
+        path.unlink()
+        self.assertEqual(json.loads(self.roster.read_text())["agents"][0]["antigravity_runtime"], "cli")
+        with patch("ovue.runtime.conversation_meta") as lookup, patch("ovue.agentapi.send_message") as send:
+            with self.assertRaisesRegex(runtime.RuntimeUnavailable, "registration is missing"):
+                conversations.status(CID, self.config)
+            code, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                   load_registry(self.config), self.config)
+            self.assertEqual(code, 502)
+            self.assertFalse(result["results"][0]["ok"])
+            lookup.assert_not_called()
+            send.assert_not_called()
+
+    def test_restore_local_requires_explicit_request_and_verified_connection(self):
+        roster = {"agents": [{"name": "Example", "conversation_id": CID, "harness": "antigravity-remote"},
+                             {"name": "Other", "conversation_id": OTHER, "harness": "antigravity-remote"}]}
+        self.roster.write_text(json.dumps(roster))
+        with patch.object(helper, "conversation_meta", return_value={"conversation": {"id": CID}}):
+            with self.assertRaises(runtime.RuntimeUnavailable):
+                helper.register(self.env, str(self.roster), self.directory, self.config.cli_home)
+            helper.register(self.env, str(self.roster), self.directory, self.config.cli_home, restore_local=True)
+        result = json.loads(self.roster.read_text())["agents"]
+        self.assertEqual(result[0]["harness"], "antigravity")
+        self.assertEqual(result[0]["antigravity_runtime"], "cli")
+        self.assertEqual(result[1], roster["agents"][1])
+
+    def test_custom_roster_and_identity_lock_are_preserved(self):
+        agents_dir = self.root / "agents"
+        agents_dir.mkdir()
+        with patch.object(helper, "conversation_meta", return_value={"conversation": {"id": CID}}):
+            helper.register(self.env, str(self.roster), self.directory, self.config.cli_home, agents_dir)
+        self.assertTrue((agents_dir / ".register_me.lock").exists())
+        self.assertFalse((self.root / ".register_me.lock").exists())
+        self.assertEqual(json.loads(self.roster.read_text())["agents"][0]["antigravity_runtime"], "cli")
+
     def test_local_addresses_only(self):
         for address in ("http://localhost:123", "evil.example:123", "localhost:0",
                         "localhost:123/path", "user@localhost:123", "127.0.0.1:123?x=1"):

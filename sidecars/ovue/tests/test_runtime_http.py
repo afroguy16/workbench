@@ -85,6 +85,15 @@ class RuntimeHttpTests(unittest.TestCase):
                 self.assertTrue(result["results"][0]["ok"])
                 self.assertEqual((root / "delivered").read_text(), "ok")
                 self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
+                (root / "delivered").unlink()
+                runtime.write_record(config.runtime_dir, CID, address, "rejected-test")
+                with self.assertRaises(runtime.RuntimeUnavailable):
+                    conversations.status(CID, config)
+                status, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                         load_registry(config), config)
+                self.assertEqual(status, 502)
+                self.assertFalse(result["results"][0]["ok"])
+                self.assertFalse((root / "delivered").exists())
 
 
 if __name__ == "__main__":
