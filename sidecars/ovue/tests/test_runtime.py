@@ -39,7 +39,7 @@ class RuntimeTests(unittest.TestCase):
             "ANTIGRAVITY_CONVERSATION_ID": CID,
             "ANTIGRAVITY_ROOT_CONVERSATION_ID": CID,
             "ANTIGRAVITY_AGENTAPI_EXE": str(self.root / "cli/bin/agentapi"),
-            "ANTIGRAVITY_LS_ADDRESS": "localhost:2345",
+            "ANTIGRAVITY_LS_ADDRESS": "127.0.0.1:2345",
             "ANTIGRAVITY_CSRF_TOKEN": "synthetic-first",
         }
 
@@ -57,7 +57,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
         conn = runtime.resolve(CID, self.config)
         self.assertTrue(conn.cli)
-        self.assertEqual(conn.address, "localhost:2345")
+        self.assertEqual(conn.address, "127.0.0.1:2345")
         self.assertNotIn("synthetic-first", repr(conn))
         self.assertEqual(conn.brain_dir, str(self.root / "cli/brain"))
         self.env.update(ANTIGRAVITY_LS_ADDRESS="127.0.0.1:3456",

@@ -1,5 +1,7 @@
 # Ovue
 
+Updated 23 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented local credential destination pinning.
+
 Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented CLI runtime registration and recovery.
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
@@ -217,6 +219,11 @@ Hub sessions use the connection supplied to the Ovue sidecar. CLI remote-control
 sessions can have a separate language server with a new address and temporary
 key after every daemon restart. The CLI does not currently publish a discovery
 file for idle sessions.
+
+For Hub and CLI requests, Ovue resolves `localhost` to a numeric loopback
+address before using credentials. It rejects non-loopback answers and uses the
+same selected address for lookup and delivery. A local listener may use IPv4
+or IPv6. Proxy settings are not passed to the delivery subprocess.
 
 Install the current Ovue sidecar and `agents/register_me.py` together. When
 `register_me.py` runs inside a CLI session's own tool shell, it refreshes that

@@ -79,7 +79,7 @@ def register(env, roster_path, runtime_dir, cli_home, agents_dir=None):
             if entry.get("antigravity_runtime") != "cli":
                 entry["antigravity_runtime"] = "cli"
                 _save_roster(roster_path, roster)
-            write_record(runtime_dir, cid, address, token)
+            write_record(runtime_dir, cid, connection.address, token)
     except RuntimeUnavailable:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

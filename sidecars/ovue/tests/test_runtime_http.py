@@ -65,10 +65,11 @@ class RuntimeHttpTests(unittest.TestCase):
                 cli = root / "cli"
                 executable = cli / "bin/agentapi"
                 executable.parent.mkdir(parents=True)
+                pinned = f"[::1]:{address.rsplit(':', 1)[1]}"
                 executable.write_text(
                     "#!/usr/bin/env python3\nimport os, pathlib, sys\n"
                     "assert sys.argv[1:3] == ['send-message', '" + CID + "']\n"
-                    "assert os.environ['ANTIGRAVITY_LS_ADDRESS'] == " + repr("localhost:" + address.rsplit(":", 1)[1]) + "\n"
+                    "assert os.environ['ANTIGRAVITY_LS_ADDRESS'] == " + repr(pinned) + "\n"
                     "assert os.environ['ANTIGRAVITY_CSRF_TOKEN'] == 'cli-test'\n"
                     "pathlib.Path(" + repr(str(root / "delivered")) + ").write_text('ok')\n"
                 )
@@ -83,7 +84,9 @@ class RuntimeHttpTests(unittest.TestCase):
                 env = {"ANTIGRAVITY_CONVERSATION_ID": CID, "ANTIGRAVITY_AGENTAPI_EXE": str(executable),
                        "ANTIGRAVITY_LS_ADDRESS": advertised, "ANTIGRAVITY_CSRF_TOKEN": "cli-test"}
                 helper.register(env, str(roster), config.runtime_dir, str(cli))
-                self.assertEqual(runtime.resolve(CID, config).address, advertised)
+                record = json.loads((Path(config.runtime_dir) / (CID + ".json")).read_text())
+                self.assertEqual(record["address"], pinned)
+                self.assertEqual(runtime.resolve(CID, config).address, pinned)
                 self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
                 status, result = deliver(Message("hello", Route(conversations=(CID,))),
                                          load_registry(config), config)
@@ -116,7 +119,8 @@ class RuntimeHttpTests(unittest.TestCase):
                         code, result = deliver(Message("hello", Route(conversations=(CID,))),
                                                load_registry(config), config)
                     self.assertEqual(code, 200)
-                    self.assertEqual(send.call_args.kwargs["connection"].address, config.ls_address)
+                    pinned = f"[::1]:{port}" if ipv6 else f"{host}:{port}"
+                    self.assertEqual(send.call_args.kwargs["connection"].address, pinned)
                 finally:
                     server.__exit__(None, None, None)
 

@@ -10,6 +10,7 @@ import ipaddress
 import os
 from pathlib import Path
 import re
+import socket
 import stat
 import tempfile
 import urllib.error
@@ -31,33 +32,87 @@ class Connection:
     executable: str = "agentapi"
     cli: bool = False
 
+    def __post_init__(self):
+        if self.address or self.cli:
+            object.__setattr__(self, "address", _pin_loopback(self.address, self.cli))
+
+
+def _format_address(host, port):
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+
 
 def local_address(value: str) -> str:
-    """Accept only a literal loopback endpoint, with no URL components."""
+    """Validate the configured CLI endpoint without resolving its hostname."""
     try:
+        if not isinstance(value, str) or any(c.isspace() for c in value):
+            raise ValueError
         parts = urllib.parse.urlsplit("//" + value)
         if (parts.username or parts.password or parts.path or parts.query or parts.fragment
                 or parts.hostname not in ("localhost", "127.0.0.1", "::1")
                 or not parts.port or not 1 <= parts.port <= 65535):
             raise ValueError
-        host = "[::1]" if parts.hostname == "::1" else parts.hostname
-        return f"{host}:{parts.port}"
+        return _format_address(parts.hostname, parts.port)
     except (ValueError, TypeError):
         raise RuntimeUnavailable("Invalid local Antigravity connection") from None
 
 
 def hub_address(value: str) -> str:
-    """Validate a configured Hub loopback without changing its address family."""
+    """Validate a configured Hub loopback without resolving its hostname."""
     try:
+        if not isinstance(value, str) or any(c.isspace() for c in value):
+            raise ValueError
         parts = urllib.parse.urlsplit("//" + value)
         if (parts.username or parts.password or parts.path or parts.query or parts.fragment
                 or not parts.port or not 1 <= parts.port <= 65535):
             raise ValueError
+        if parts.hostname is None or "%" in parts.hostname:
+            raise ValueError
         if parts.hostname != "localhost" and not ipaddress.ip_address(parts.hostname).is_loopback:
             raise ValueError
-        return value
+        return _format_address(parts.hostname, parts.port)
     except (ValueError, TypeError):
         raise RuntimeUnavailable("Invalid Hub Antigravity connection") from None
+
+
+def _pin_loopback(value: str, cli: bool) -> str:
+    """Bind lookup and delivery to one numeric loopback address."""
+    address = local_address(value) if cli else hub_address(value)
+    parts = urllib.parse.urlsplit("//" + address)
+    if parts.hostname != "localhost":
+        return address
+    try:
+        answers = socket.getaddrinfo("localhost", parts.port, type=socket.SOCK_STREAM,
+                                     proto=socket.IPPROTO_TCP)
+        candidates = []
+        for family, _, _, _, sockaddr in answers:
+            host = ipaddress.ip_address(sockaddr[0])
+            if (family not in (socket.AF_INET, socket.AF_INET6)
+                    or host.version != (4 if family == socket.AF_INET else 6)
+                    or not host.is_loopback or "%" in str(host)
+                    or (family == socket.AF_INET6 and len(sockaddr) > 3 and sockaddr[3])
+                    or (cli and str(host) not in ("127.0.0.1", "::1"))):
+                raise ValueError
+            candidate = (family, str(host))
+            if candidate not in candidates:
+                candidates.append(candidate)
+        if not candidates:
+            raise ValueError
+        if len(candidates) == 1:
+            return _format_address(candidates[0][1], parts.port)
+        # A listener may be bound to only one address family. Probe validated
+        # loopback addresses without sending credentials before choosing one.
+        for family, host in candidates:
+            endpoint = (host, parts.port, 0, 0) if family == socket.AF_INET6 else (host, parts.port)
+            try:
+                with socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP) as sock:
+                    sock.settimeout(0.5)
+                    sock.connect(endpoint)
+                return _format_address(host, parts.port)
+            except OSError:
+                continue
+        raise ValueError
+    except (OSError, ValueError, TypeError, IndexError):
+        raise RuntimeUnavailable("Antigravity localhost did not resolve to an available safe loopback") from None
 
 
 def _private_directory(directory: Path, create: bool = False) -> None:

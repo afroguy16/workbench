@@ -52,6 +52,10 @@ def send_message(conversation_id: str, prompt: str, timeout: int = 30, connectio
     env = None
     if connection:
         env = os.environ.copy()
+        # A local runtime credential must never be forwarded through a proxy.
+        for key in list(env):
+            if key.lower() in ("http_proxy", "https_proxy", "all_proxy"):
+                del env[key]
         env["ANTIGRAVITY_LS_ADDRESS"] = connection.address
         env["ANTIGRAVITY_CSRF_TOKEN"] = connection.token
     result, error = _run([executable, "send-message", conversation_id, "--", prompt], timeout, env)
