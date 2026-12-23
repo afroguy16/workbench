@@ -1,5 +1,7 @@
 # Ovue
 
+Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented CLI runtime registration and recovery.
+
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented Codex delivery and verification.
@@ -208,3 +210,41 @@ Both `/inbox/<recipient>` and `/inbox/<recipient>/ack` accept either the registe
 ## 8. Implementation
 
 See [Ovue architecture](ARCHITECTURE.md) for routing and process boundaries. New conversations still use the configured Antigravity default project. Automatic Codex session or Remote Agents conversation creation is outside this service's scope.
+
+## 8. Local Antigravity Hub and CLI remote-control sessions
+
+Hub sessions use the connection supplied to the Ovue sidecar. CLI remote-control
+sessions can have a separate language server with a new address and temporary
+key after every daemon restart. The CLI does not currently publish a discovery
+file for idle sessions.
+
+Install the current Ovue sidecar and `agents/register_me.py` together. When
+`register_me.py` runs inside a CLI session's own tool shell, it refreshes that
+session's private Ovue connection record. The identity result includes
+`ovue_cli_runtime: "registered"` on success. Run identity recovery again after
+a daemon restart. An idle session cannot refresh its record until it runs a
+tool turn. Until then, Ovue reports a connection failure. Do not copy keys
+between sessions or place them in prompts, configuration examples or logs.
+
+To register an already identified session from its own CLI tool shell, run
+
+```bash
+python3 ~/.gemini/config/sidecars/ovue/register_cli_runtime.py
+```
+
+The helper verifies the current session against the shared roster and the
+runtime before writing a user-owned, mode-0600 record in a mode-0700 directory.
+Ovue reloads it on each request. The helper does not allocate or change names.
+It requires the CLI's own tool environment and cannot be run from an unrelated
+shell. If the sidecar is installed under another name, set
+`OVUE_CLI_REGISTER_SCRIPT` to the installed helper path in the identity
+environment. `OVUE_RUNTIME_DIR` and `OVUE_CLI_HOME` may override the private
+record directory and CLI runtime home; the helper and Ovue must use the same
+values. Keep the record directory outside repositories.
+
+Verify by recovering the identity, checking the result above, then sending a
+short message to the registered handle and confirming the recipient received
+it. Check `GET /status/<conversation_id>` as well. After a daemon restart,
+verify that the stale record fails, recover the identity from the resumed CLI
+session, and repeat the check. Ovue never falls back to a different
+conversation when a CLI record is invalid.

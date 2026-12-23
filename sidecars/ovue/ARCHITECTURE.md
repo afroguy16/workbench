@@ -1,5 +1,7 @@
 # Ovue Architecture
 
+Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented per-session CLI routing.
+
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared routing and Codex delivery.
@@ -40,7 +42,7 @@ The [registration script](../../agents/register_me.py) claims a name from the sh
 
 ## 3. Delivery adapters
 
-Antigravity delivery checks the conversation through its language server or local transcript directory and sends through `agentapi`. New conversations continue to use Antigravity's configured default project.
+Antigravity delivery checks the conversation through its language server or local transcript directory and sends through `agentapi`. The Hub supplies its connection to the sidecar. CLI sessions register their own connection from the session's tool environment in a private host-local record. Ovue resolves that record for both status and delivery on each request. After a CLI daemon restart, the session must refresh the record from its next tool turn; stale records fail without routing to another runtime. New conversations continue to use Antigravity's configured default project.
 
 The Codex adapter reads the exact registered thread through a local app-server and checks its working directory. It then asks the Codex CLI to queue a follow-up with `--resume`. The local daemon handles the thread, including when another client already owns it. A local in-flight guard prevents simultaneous Ovue submissions to the same thread.
 

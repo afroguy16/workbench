@@ -1,0 +1,152 @@
+"""Per-session runtime registration and fail-closed routing."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import stat
+import tempfile
+import unittest
+from unittest.mock import patch, MagicMock
+
+from ovue import agentapi, conversations, runtime
+from ovue.config import Config
+from ovue.dispatch import deliver
+from ovue.payload import Message
+from ovue.registry import load_registry
+from ovue.routing import Route
+
+CID = "12345678-1234-7123-8123-123456789abc"
+OTHER = "abcdefab-1234-7123-8123-123456789abc"
+spec = importlib.util.spec_from_file_location(
+    "register_cli_runtime", Path(__file__).resolve().parents[1] / "register_cli_runtime.py")
+helper = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(helper)
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.directory = str(self.root / "private")
+        self.roster = self.root / "roster.json"
+        self.roster.write_text(json.dumps({"agents": [
+            {"name": "Example", "conversation_id": CID, "harness": "antigravity"}]}))
+        self.config = Config("127.0.0.1", 0, "test", str(self.roster),
+                             str(self.root / "roles"), str(self.root), str(self.root / "hub-brain"),
+                             "127.0.0.1:1234", "hub-test", runtime_dir=self.directory,
+                             cli_home=str(self.root / "cli"))
+        self.env = {
+            "ANTIGRAVITY_CONVERSATION_ID": CID,
+            "ANTIGRAVITY_ROOT_CONVERSATION_ID": CID,
+            "ANTIGRAVITY_AGENTAPI_EXE": str(self.root / "cli/bin/agentapi"),
+            "ANTIGRAVITY_LS_ADDRESS": "localhost:2345",
+            "ANTIGRAVITY_CSRF_TOKEN": "synthetic-first",
+        }
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def register(self):
+        with patch.object(helper, "conversation_meta", return_value={"conversation": {"id": CID}}):
+            helper.register(self.env, str(self.roster), self.directory, self.config.cli_home)
+
+    def test_registration_is_private_and_resolves_current_connection(self):
+        self.register()
+        path = Path(self.directory) / (CID + ".json")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
+        conn = runtime.resolve(CID, self.config)
+        self.assertTrue(conn.cli)
+        self.assertEqual(conn.address, "127.0.0.1:2345")
+        self.assertNotIn("synthetic-first", repr(conn))
+        self.assertEqual(conn.brain_dir, str(self.root / "cli/brain"))
+        self.env.update(ANTIGRAVITY_LS_ADDRESS="127.0.0.1:3456",
+                        ANTIGRAVITY_CSRF_TOKEN="synthetic-second")
+        self.register()
+        conn = runtime.resolve(CID, self.config)
+        self.assertEqual((conn.address, conn.token), ("127.0.0.1:3456", "synthetic-second"))
+        self.assertFalse(runtime.resolve(OTHER, self.config).cli)
+
+    def test_rejects_wrong_session_harness_and_unverified_connection(self):
+        for changes in ({"ANTIGRAVITY_ROOT_CONVERSATION_ID": OTHER},
+                        {"ANTIGRAVITY_AGENTAPI_EXE": "/different/bin/agentapi"},
+                        {"ANTIGRAVITY_LS_ADDRESS": "example.com:123"},
+                        {"ANTIGRAVITY_CSRF_TOKEN": ""}):
+            with self.subTest(changes=changes), self.assertRaises(runtime.RuntimeUnavailable):
+                helper.register({**self.env, **changes}, str(self.roster), self.directory, self.config.cli_home)
+        with patch.object(helper, "conversation_meta", side_effect=runtime.RuntimeUnavailable("lookup failed")):
+            with self.assertRaises(runtime.RuntimeUnavailable):
+                helper.register(self.env, str(self.roster), self.directory, self.config.cli_home)
+        self.assertFalse(Path(self.directory).exists())
+        self.roster.write_text(json.dumps({"agents": [
+            {"conversation_id": CID, "harness": "antigravity-remote"}]}))
+        with self.assertRaises(runtime.RuntimeUnavailable):
+            helper.register(self.env, str(self.roster), self.directory, self.config.cli_home)
+
+    def test_unsafe_record_and_directory_do_not_fall_back_to_hub(self):
+        self.register()
+        path = Path(self.directory) / (CID + ".json")
+        path.chmod(0o644)
+        with self.assertRaises(runtime.RuntimeUnavailable):
+            runtime.resolve(CID, self.config)
+        path.unlink()
+        path.symlink_to(self.roster)
+        with self.assertRaises(runtime.RuntimeUnavailable):
+            runtime.resolve(CID, self.config)
+        path.unlink()
+        Path(self.directory).chmod(0o755)
+        with self.assertRaises(runtime.RuntimeUnavailable):
+            runtime.write_record(self.directory, CID, "127.0.0.1:2345", "synthetic")
+
+    def test_local_addresses_only(self):
+        for address in ("http://localhost:123", "evil.example:123", "localhost:0",
+                        "localhost:123/path", "user@localhost:123", "127.0.0.1:123?x=1"):
+            with self.subTest(address=address), self.assertRaises(runtime.RuntimeUnavailable):
+                runtime.local_address(address)
+        self.assertEqual(runtime.local_address("[::1]:2345"), "[::1]:2345")
+
+    def test_status_and_delivery_use_same_cli_runtime(self):
+        self.register()
+        meta = {"conversation": {"id": CID, "state": {"runState": "IDLE"}}}
+        with patch("ovue.runtime.conversation_meta", return_value=meta) as lookup:
+            status = conversations.status(CID, self.config)
+            with patch("ovue.agentapi.subprocess.run", return_value=MagicMock(returncode=0)) as run:
+                registry = load_registry(self.config)
+                code, result = deliver(Message("hello", Route(conversations=(CID,))), registry, self.config)
+            self.assertEqual(status["run_state"], "IDLE")
+            self.assertEqual(code, 200)
+            self.assertTrue(result["results"][0]["ok"])
+            self.assertTrue(all(call.args[1].cli for call in lookup.call_args_list))
+            args, kwargs = run.call_args
+            self.assertEqual(args[0][0], str(self.root / "cli/bin/agentapi"))
+            self.assertEqual(kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"], "synthetic-first")
+            self.assertNotIn("synthetic-first", args[0])
+
+    def test_stale_lookup_blocks_status_and_delivery(self):
+        self.register()
+        with patch("ovue.runtime.conversation_meta", side_effect=runtime.RuntimeUnavailable("stale connection")), \
+             patch("ovue.agentapi.subprocess.run") as run:
+            with self.assertRaises(runtime.RuntimeUnavailable):
+                conversations.status(CID, self.config)
+            code, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                   load_registry(self.config), self.config)
+            self.assertEqual(code, 502)
+            self.assertIn("stale", result["results"][0]["error"])
+            run.assert_not_called()
+
+    def test_agentapi_errors_do_not_return_credentials(self):
+        conn = runtime.Connection("127.0.0.1:2345", "synthetic-private", "/brain", "/bin/agentapi", True)
+        with patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+                returncode=1, stderr="synthetic-private", stdout="")):
+            result = agentapi.send_message(CID, "hello", connection=conn)
+        self.assertFalse(result.ok)
+        self.assertNotIn("synthetic-private", result.error)
+
+    def test_hub_still_uses_configured_connection(self):
+        conn = runtime.resolve(CID, self.config)
+        self.assertFalse(conn.cli)
+        self.assertEqual(conn.address, self.config.ls_address)
+
+
+if __name__ == "__main__":
+    unittest.main()

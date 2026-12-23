@@ -6,7 +6,7 @@ import math
 import sys
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import antigravity_remote, conversations, registration
+from . import antigravity_remote, conversations, registration, runtime
 from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
@@ -202,7 +202,11 @@ def make_handler(config: Config):
                     "error": "Antigravity remote conversation status and latest reply are not supported",
                 })
                 return
-            found = conversations.status(conversation_id, config)
+            try:
+                found = conversations.status(conversation_id, config)
+            except runtime.RuntimeUnavailable as exc:
+                self._send(503, {"ok": False, "error": str(exc)})
+                return
             if found is None:
                 self._send(404, {"ok": False, "error": "Conversation not found"})
             else:

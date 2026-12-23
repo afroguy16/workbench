@@ -1,0 +1,157 @@
+"""Private, per-session Antigravity connection records.
+
+Only a session's own tool environment may publish its current CLI connection.
+Records are read afresh so a later registration replaces a stale connection.
+"""
+
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+
+UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+class RuntimeUnavailable(ValueError):
+    """A safe, credential-free runtime failure."""
+
+
+@dataclass(frozen=True)
+class Connection:
+    address: str
+    token: str = field(repr=False)
+    brain_dir: str
+    executable: str = "agentapi"
+    cli: bool = False
+
+
+def local_address(value: str) -> str:
+    """Accept only a literal loopback endpoint, with no URL components."""
+    try:
+        parts = urllib.parse.urlsplit("//" + value)
+        if (parts.username or parts.password or parts.path or parts.query or parts.fragment
+                or parts.hostname not in ("localhost", "127.0.0.1", "::1")
+                or not parts.port or not 1 <= parts.port <= 65535):
+            raise ValueError
+        host = "[::1]" if parts.hostname == "::1" else "127.0.0.1"
+        return f"{host}:{parts.port}"
+    except (ValueError, TypeError):
+        raise RuntimeUnavailable("Invalid local Antigravity connection") from None
+
+
+def _private_directory(directory: Path, create: bool = False) -> None:
+    try:
+        if create:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = directory.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_mode & 0o077):
+            raise RuntimeUnavailable("Antigravity runtime directory must be private and owned by the current user")
+    except OSError:
+        raise RuntimeUnavailable("Antigravity runtime directory is unavailable") from None
+
+
+def _record_path(directory: str, cid: str) -> Path:
+    if not isinstance(cid, str) or not UUID.fullmatch(cid):
+        raise RuntimeUnavailable("CLI runtime registration requires a conversation UUID")
+    return Path(directory) / (cid.lower() + ".json")
+
+
+def _token(value) -> str:
+    if not isinstance(value, str) or not value or len(value) > 4096 or any(c.isspace() for c in value):
+        raise RuntimeUnavailable("Invalid local Antigravity connection")
+    return value
+
+
+def read_record(directory: str, cid: str):
+    """Return None only when no CLI record exists. Invalid records fail closed."""
+    if not isinstance(cid, str) or not UUID.fullmatch(cid):
+        return None
+    path = _record_path(directory, cid)
+    if not path.parent.exists():
+        return None
+    _private_directory(path.parent)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise RuntimeUnavailable("CLI runtime registration is unavailable") from None
+    try:
+        with os.fdopen(fd, "r", encoding="utf-8") as fh:
+            info = os.fstat(fh.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_mode & 0o077 or info.st_size > 16384):
+                raise RuntimeUnavailable("CLI runtime registration must be a private user-owned file")
+            data = json.load(fh)
+        if not isinstance(data, dict) or data.get("conversation_id") != cid.lower():
+            raise ValueError
+        return local_address(data["address"]), _token(data["token"])
+    except (OSError, ValueError, KeyError, TypeError):
+        raise RuntimeUnavailable("CLI runtime registration is invalid") from None
+
+
+def write_record(directory: str, cid: str, address: str, token: str) -> None:
+    path = _record_path(directory, cid)
+    address, token = local_address(address), _token(token)
+    _private_directory(path.parent, create=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as fh:
+            temporary = Path(fh.name)
+            os.fchmod(fh.fileno(), 0o600)
+            json.dump({"conversation_id": cid.lower(), "address": address, "token": token}, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(temporary, path)
+    except OSError:
+        raise RuntimeUnavailable("Could not save CLI runtime registration") from None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def resolve(cid: str, config) -> Connection:
+    record = read_record(config.runtime_dir, cid)
+    if record is None:
+        return Connection(config.ls_address, config.csrf_token, config.brain_dir)
+    address, token = record
+    return Connection(address, token, str(Path(config.cli_home) / "brain"),
+                      str(Path(config.cli_home) / "bin" / "agentapi"), True)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def conversation_meta(cid: str, connection: Connection):
+    if not connection.address or not connection.token:
+        raise RuntimeUnavailable("Antigravity language server is not configured")
+    address = local_address(connection.address)
+    request = urllib.request.Request(
+        f"http://{address}/product.v1.ConversationService/GetConversation",
+        data=json.dumps({"conversationId": cid}).encode(),
+        method="POST",
+        headers={"Content-Type": "application/json", "Connect-Protocol-Version": "1",
+                 "x-antigravity-csrf-token": _token(connection.token)},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    try:
+        with opener.open(request, timeout=5) as response:
+            data = json.loads(response.read(1024 * 1024).decode("utf-8"))
+        conversation = data.get("conversation", data)
+        if not isinstance(conversation, dict) or not conversation:
+            raise ValueError
+        actual = conversation.get("conversationId") or conversation.get("id")
+        if actual is not None and str(actual).lower() != cid.lower():
+            raise ValueError
+        return data
+    except (OSError, ValueError, TypeError, AttributeError, urllib.error.URLError):
+        raise RuntimeUnavailable("Antigravity conversation lookup failed; check the session and refresh its runtime registration") from None
