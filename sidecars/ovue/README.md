@@ -229,6 +229,11 @@ or IPv6. If multiple addresses accept connections on the same port, configure
 the intended numeric loopback address explicitly. Proxy settings are not passed
 to the delivery subprocess.
 
+Hub conversation metadata uses the Hub language-server HTTP endpoint. CLI
+metadata uses `<cli_home>/bin/agentapi get-conversation-metadata <conversation_id>`
+with that session's pinned loopback address and token in the child environment.
+Ovue does not send CLI credentials to the Hub-only HTTP endpoint.
+
 Install the current Ovue sidecar and `agents/register_me.py` together. When
 `register_me.py` runs inside a CLI session's own tool shell, it refreshes that
 session's private Ovue connection record. The identity result includes

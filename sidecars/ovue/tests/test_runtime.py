@@ -226,6 +226,40 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertNotIn("synthetic-private", result.error)
 
+    def test_cli_metadata_uses_agentapi_and_pinned_connection_without_proxy(self):
+        conn = runtime.Connection("127.0.0.1:2345", "synthetic-private", "/brain",
+                                  "/synthetic/cli/bin/agentapi", True)
+        metadata = {"conversation": {"id": CID, "state": {"runState": "IDLE"}}}
+        with patch.dict("os.environ", {"HTTP_PROXY": "http://proxy.invalid",
+                                      "https_proxy": "http://proxy.invalid"}), \
+             patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+                 returncode=0, stdout=json.dumps(metadata))) as run, \
+             patch("ovue.runtime.urllib.request.OpenerDirector.open") as hub_request:
+            result = runtime.conversation_meta(CID, conn)
+        self.assertEqual(result, metadata)
+        self.assertEqual(run.call_args.args[0],
+                         [conn.executable, "get-conversation-metadata", CID])
+        self.assertEqual(run.call_args.kwargs["env"]["ANTIGRAVITY_LS_ADDRESS"], conn.address)
+        self.assertEqual(run.call_args.kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"], "synthetic-private")
+        self.assertFalse(any(key.lower() in ("http_proxy", "https_proxy", "all_proxy")
+                             for key in run.call_args.kwargs["env"]))
+        hub_request.assert_not_called()
+
+    def test_cli_metadata_failures_are_safe_and_reject_other_conversations(self):
+        conn = runtime.Connection("127.0.0.1:2345", "synthetic-private", "/brain",
+                                  "/synthetic/cli/bin/agentapi", True)
+        failures = (
+            MagicMock(returncode=1, stdout="", stderr="synthetic-private"),
+            MagicMock(returncode=0, stdout="not-json", stderr=""),
+            MagicMock(returncode=0, stdout=json.dumps({"conversation": {"id": OTHER}}), stderr=""),
+        )
+        for result in failures:
+            with self.subTest(returncode=result.returncode, stdout=result.stdout), \
+                 patch("ovue.agentapi.subprocess.run", return_value=result):
+                with self.assertRaises(runtime.RuntimeUnavailable) as error:
+                    runtime.conversation_meta(CID, conn)
+                self.assertNotIn("synthetic-private", str(error.exception))
+
     def test_hub_still_uses_configured_connection(self):
         conn = runtime.resolve(CID, self.config)
         self.assertFalse(conn.cli)

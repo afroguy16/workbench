@@ -237,18 +237,30 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def conversation_meta(cid: str, connection: Connection):
     if not connection.address or not connection.token:
         raise RuntimeUnavailable("Antigravity language server is not configured")
-    address = local_address(connection.address) if connection.cli else hub_address(connection.address)
-    request = urllib.request.Request(
-        f"http://{address}/product.v1.ConversationService/GetConversation",
-        data=json.dumps({"conversationId": cid}).encode(),
-        method="POST",
-        headers={"Content-Type": "application/json", "Connect-Protocol-Version": "1",
-                 "x-antigravity-csrf-token": _token(connection.token)},
-    )
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
     try:
-        with opener.open(request, timeout=5) as response:
-            data = json.loads(response.read(1024 * 1024).decode("utf-8"))
+        if connection.cli:
+            # The CLI daemon exposes metadata through agentapi, not the Hub
+            # ConversationService endpoint.
+            from . import agentapi
+
+            lookup = agentapi.get_conversation_metadata(cid, connection)
+            if not lookup.ok or lookup.metadata is None:
+                raise RuntimeUnavailable(
+                    "Antigravity conversation lookup failed; check the session and refresh its runtime registration"
+                )
+            data = lookup.metadata
+        else:
+            address = hub_address(connection.address)
+            request = urllib.request.Request(
+                f"http://{address}/product.v1.ConversationService/GetConversation",
+                data=json.dumps({"conversationId": cid}).encode(),
+                method="POST",
+                headers={"Content-Type": "application/json", "Connect-Protocol-Version": "1",
+                         "x-antigravity-csrf-token": _token(connection.token)},
+            )
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+            with opener.open(request, timeout=5) as response:
+                data = json.loads(response.read(1024 * 1024).decode("utf-8"))
         conversation = data.get("conversation", data)
         if not isinstance(conversation, dict) or not conversation:
             raise ValueError
@@ -256,5 +268,7 @@ def conversation_meta(cid: str, connection: Connection):
         if actual is not None and str(actual).lower() != cid.lower():
             raise ValueError
         return data
+    except RuntimeUnavailable:
+        raise
     except (OSError, ValueError, TypeError, AttributeError, urllib.error.URLError):
         raise RuntimeUnavailable("Antigravity conversation lookup failed; check the session and refresh its runtime registration") from None
