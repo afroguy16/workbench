@@ -1,5 +1,7 @@
 # Ovue
 
+Updated 24 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: document CLI wrapper identity verification.
+
 Updated 23 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented local credential destination pinning.
 
 Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented CLI runtime registration and recovery.
@@ -234,6 +236,10 @@ session's private Ovue connection record. The identity result includes
 a daemon restart. An idle session cannot refresh its record until it runs a
 tool turn. Until then, Ovue reports a connection failure. Do not copy keys
 between sessions or place them in prompts, configuration examples or logs.
+The supported `/usr/local/bin/agy` wrapper is recognized when
+`ANTIGRAVITY_APP_DATA_DIR` matches `OVUE_CLI_HOME` and
+`ANTIGRAVITY_GEMINI_DIR` is empty. A mismatched wrapper or app-data path is
+rejected before Ovue checks the session connection.
 
 To register an already identified session from its own CLI tool shell, run
 
