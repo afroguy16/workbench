@@ -18,6 +18,24 @@ from ovue.runtime import (
 )
 
 
+def _is_configured_cli_runtime(cli_home, exe, gemini_dir, app_data_dir):
+    cli_home = os.path.abspath(os.path.expanduser(cli_home))
+
+    def matches_home(value):
+        return not value or os.path.abspath(os.path.expanduser(value)) == cli_home
+
+    if not matches_home(gemini_dir) or not matches_home(app_data_dir):
+        return False
+    expected_agentapi = os.path.abspath(os.path.join(cli_home, "bin", "agentapi"))
+    if exe:
+        actual_exe = os.path.abspath(os.path.expanduser(exe))
+        if actual_exe == expected_agentapi:
+            return True
+        return (actual_exe == "/usr/local/bin/agy" and not gemini_dir
+                and bool(app_data_dir) and matches_home(app_data_dir))
+    return bool(gemini_dir and matches_home(gemini_dir))
+
+
 def _save_roster(path, roster):
     """Replace the shared roster atomically while retaining its permissions."""
     path = Path(path)
@@ -44,12 +62,10 @@ def register(env, roster_path, runtime_dir, cli_home, agents_dir=None):
         raise RuntimeUnavailable("Run registration in the root Antigravity CLI session")
     exe = env.get("ANTIGRAVITY_AGENTAPI_EXE", "").strip()
     gemini_dir = env.get("ANTIGRAVITY_GEMINI_DIR", "").strip()
-    expected = os.path.abspath(os.path.join(cli_home, "bin", "agentapi"))
-    if exe:
-        if os.path.abspath(os.path.expanduser(exe)) != expected:
-            raise RuntimeUnavailable("The current tool shell is not using the configured CLI runtime")
-    elif not gemini_dir or os.path.abspath(os.path.expanduser(gemini_dir)) != os.path.abspath(cli_home):
+    app_data_dir = env.get("ANTIGRAVITY_APP_DATA_DIR", "").strip()
+    if not _is_configured_cli_runtime(cli_home, exe, gemini_dir, app_data_dir):
         raise RuntimeUnavailable("The current tool shell does not identify the configured CLI runtime")
+    expected = os.path.abspath(os.path.join(cli_home, "bin", "agentapi"))
     address = local_address(env.get("ANTIGRAVITY_LS_ADDRESS", "").strip())
     token = env.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
     if not token:

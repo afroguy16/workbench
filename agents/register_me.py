@@ -345,6 +345,24 @@ def _session_args(args):
     return ("codex", codex) if codex else ("antigravity", ag)
 
 
+def _is_configured_cli_runtime(cli_home: str, exe: str, gemini_dir: str, app_data_dir: str) -> bool:
+    cli_home = os.path.abspath(os.path.expanduser(cli_home))
+
+    def matches_home(value: str) -> bool:
+        return not value or os.path.abspath(os.path.expanduser(value)) == cli_home
+
+    if not matches_home(gemini_dir) or not matches_home(app_data_dir):
+        return False
+    expected_agentapi = os.path.abspath(os.path.join(cli_home, "bin", "agentapi"))
+    if exe:
+        actual_exe = os.path.abspath(os.path.expanduser(exe))
+        if actual_exe == expected_agentapi:
+            return True
+        return (actual_exe == "/usr/local/bin/agy" and not gemini_dir
+                and bool(app_data_dir) and matches_home(app_data_dir))
+    return bool(gemini_dir and matches_home(gemini_dir))
+
+
 def refresh_cli_runtime(harness: str, session_id: str, agents_dir: Path, roster_path: Path) -> Optional[str]:
     """Refresh Ovue only from this CLI session's own tool environment."""
     if harness != "antigravity":
@@ -352,10 +370,8 @@ def refresh_cli_runtime(harness: str, session_id: str, agents_dir: Path, roster_
     cli_home = os.environ.get("OVUE_CLI_HOME") or os.path.expanduser("~/.gemini/antigravity-cli")
     exe = os.environ.get("ANTIGRAVITY_AGENTAPI_EXE", "").strip()
     gemini_dir = os.environ.get("ANTIGRAVITY_GEMINI_DIR", "").strip()
-    expected = os.path.abspath(os.path.join(cli_home, "bin", "agentapi"))
-    is_cli = (os.path.abspath(os.path.expanduser(exe)) == expected if exe else
-              bool(gemini_dir and os.path.abspath(os.path.expanduser(gemini_dir)) == os.path.abspath(cli_home)))
-    if not is_cli:
+    app_data_dir = os.environ.get("ANTIGRAVITY_APP_DATA_DIR", "").strip()
+    if not _is_configured_cli_runtime(cli_home, exe, gemini_dir, app_data_dir):
         return None
     if os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip().lower() != session_id.lower():
         return "different_session"

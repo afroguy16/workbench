@@ -50,6 +50,31 @@ class RuntimeTests(unittest.TestCase):
         with patch.object(helper, "conversation_meta", return_value={"conversation": {"id": CID}}):
             helper.register(self.env, str(self.roster), self.directory, self.config.cli_home)
 
+    def test_registration_recognizes_agy_wrapper_from_app_data_dir(self):
+        env = {**self.env, "ANTIGRAVITY_AGENTAPI_EXE": "/usr/local/bin/agy",
+               "ANTIGRAVITY_APP_DATA_DIR": self.config.cli_home, "ANTIGRAVITY_GEMINI_DIR": ""}
+        with patch.object(helper, "conversation_meta", return_value={"conversation": {"id": CID}}) as lookup:
+            helper.register(env, str(self.roster), self.directory, self.config.cli_home)
+        self.assertEqual(lookup.call_args.args[1].executable,
+                         str(Path(self.config.cli_home) / "bin" / "agentapi"))
+        record = json.loads((Path(self.directory) / (CID + ".json")).read_text())
+        self.assertEqual(record["conversation_id"], CID)
+
+    def test_unrelated_wrapper_or_app_data_is_rejected_before_credentials(self):
+        cases = (
+            {"ANTIGRAVITY_AGENTAPI_EXE": "/usr/local/bin/agy",
+             "ANTIGRAVITY_APP_DATA_DIR": str(self.root / "other"), "ANTIGRAVITY_GEMINI_DIR": ""},
+            {"ANTIGRAVITY_AGENTAPI_EXE": str(self.root / "other/bin/agy"),
+             "ANTIGRAVITY_APP_DATA_DIR": self.config.cli_home, "ANTIGRAVITY_GEMINI_DIR": ""},
+        )
+        for changes in cases:
+            with self.subTest(changes=changes), patch.object(helper, "conversation_meta") as lookup:
+                with self.assertRaises(runtime.RuntimeUnavailable):
+                    helper.register({**self.env, **changes}, str(self.roster), self.directory,
+                                    self.config.cli_home)
+                lookup.assert_not_called()
+        self.assertFalse(Path(self.directory).exists())
+
     def test_registration_is_private_and_resolves_current_connection(self):
         self.register()
         path = Path(self.directory) / (CID + ".json")

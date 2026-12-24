@@ -30,6 +30,34 @@ class CliRuntimeRefreshTests(unittest.TestCase):
                                                   "--roster-path", "/custom/roster.json", "--conversation-id", "123"])
             self.assertTrue(run.call_args.kwargs["capture_output"])
 
+    def test_agy_wrapper_uses_matching_app_data_dir_when_gemini_dir_is_empty(self):
+        env = {"OVUE_CLI_HOME": "/synthetic/cli",
+               "ANTIGRAVITY_AGENTAPI_EXE": "/usr/local/bin/agy",
+               "ANTIGRAVITY_APP_DATA_DIR": "/synthetic/cli",
+               "ANTIGRAVITY_GEMINI_DIR": "",
+               "OVUE_CLI_REGISTER_SCRIPT": "/synthetic/helper",
+               "ANTIGRAVITY_CONVERSATION_ID": "current"}
+        with patch.dict(os.environ, env, clear=True), \
+             patch.object(register_me.os.path, "isfile", return_value=True), \
+             patch.object(register_me.subprocess, "run", return_value=MagicMock(returncode=0)) as run:
+            self.assertEqual(register_me.refresh_cli_runtime(
+                "antigravity", "current", Path("/agents"), Path("/custom/roster.json")), "registered")
+            run.assert_called_once()
+
+    def test_unrelated_wrapper_or_app_data_does_not_run_registration(self):
+        for changes in (
+                {"ANTIGRAVITY_AGENTAPI_EXE": "/usr/local/bin/agy",
+                 "ANTIGRAVITY_APP_DATA_DIR": "/other/cli", "ANTIGRAVITY_GEMINI_DIR": ""},
+                {"ANTIGRAVITY_AGENTAPI_EXE": "/other/bin/agy",
+                 "ANTIGRAVITY_APP_DATA_DIR": "/synthetic/cli", "ANTIGRAVITY_GEMINI_DIR": ""}):
+            env = {"OVUE_CLI_HOME": "/synthetic/cli", "ANTIGRAVITY_CONVERSATION_ID": "current", **changes}
+            with self.subTest(changes=changes), \
+                 patch.dict(os.environ, env, clear=True), \
+                 patch.object(register_me.subprocess, "run") as run:
+                self.assertIsNone(register_me.refresh_cli_runtime(
+                    "antigravity", "current", Path("/agents"), Path("/custom/roster.json")))
+                run.assert_not_called()
+
     def test_recovering_another_identity_does_not_register_the_current_session(self):
         env = {"OVUE_CLI_HOME": "/synthetic/cli",
                "ANTIGRAVITY_AGENTAPI_EXE": "/synthetic/cli/bin/agentapi",
@@ -59,7 +87,9 @@ class CliRuntimeRefreshTests(unittest.TestCase):
             helper.write_text("import json, pathlib, sys\npathlib.Path(" + repr(str(capture)) +
                               ").write_text(json.dumps(sys.argv[1:]))\n")
             env = dict(os.environ, ANTIGRAVITY_CONVERSATION_ID=ids[0],
-                       ANTIGRAVITY_AGENTAPI_EXE="/synthetic/cli/bin/agentapi",
+                       ANTIGRAVITY_AGENTAPI_EXE="/usr/local/bin/agy",
+                       ANTIGRAVITY_APP_DATA_DIR="/synthetic/cli",
+                       ANTIGRAVITY_GEMINI_DIR="",
                        OVUE_CLI_HOME="/synthetic/cli", OVUE_CLI_REGISTER_SCRIPT=str(helper))
             script = Path(register_me.__file__)
             def recover(cid):
