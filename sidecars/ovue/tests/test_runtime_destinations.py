@@ -6,7 +6,7 @@ from pathlib import Path
 import socket
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from ovue import agentapi, conversations, runtime
 from ovue.config import Config
@@ -102,7 +102,10 @@ class RuntimeDestinationTests(unittest.TestCase):
                         return [resolved_ipv4(ip, int(service))]
                     return original(host, service, *args, **kwargs)
 
+                metadata = json.dumps({"conversation": {"id": CID, "state": {"runState": "IDLE"}}})
                 with patch("ovue.runtime.socket.getaddrinfo", side_effect=changing_resolver), \
+                     patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+                         returncode=0, stdout=metadata)), \
                      patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
                     code, _ = deliver(Message("hello", Route(conversations=(CID,))),
                                       load_registry(config), config)
@@ -194,7 +197,10 @@ class RuntimeDestinationTests(unittest.TestCase):
                                     cli_home=str(self.root / "cli"))
                     if cli:
                         runtime.write_record(config.runtime_dir, CID, f"localhost:{port}", "synthetic")
+                    metadata = json.dumps({"conversation": {"id": CID, "state": {"runState": "IDLE"}}})
                     with patch("ovue.runtime.socket.getaddrinfo", side_effect=resolver), \
+                         patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+                             returncode=0, stdout=metadata)), \
                          patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
                         self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
                         code, _ = deliver(Message("hello", Route(conversations=(CID,))),
@@ -203,7 +209,7 @@ class RuntimeDestinationTests(unittest.TestCase):
                     self.assertEqual(send.call_args.kwargs["connection"].address, pinned)
                     if cli:
                         (Path(config.runtime_dir) / (CID + ".json")).unlink()
-                self.assertEqual(len(received), 4)
+                self.assertEqual(len(received), 2)
 
     def test_cli_child_does_not_inherit_proxy_settings(self):
         connection = runtime.Connection("127.0.0.1:2345", "synthetic", "/brain", cli=True)

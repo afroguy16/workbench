@@ -70,6 +70,13 @@ class RuntimeHttpTests(unittest.TestCase):
                 pinned = f"[::1]:{address.rsplit(':', 1)[1]}"
                 executable.write_text(
                     "#!/usr/bin/env python3\nimport os, pathlib, sys\n"
+                    "if sys.argv[1] == 'get-conversation-metadata':\n"
+                    " assert sys.argv[2] == '" + CID + "'\n"
+                    " assert os.environ['ANTIGRAVITY_LS_ADDRESS'] == " + repr(pinned) + "\n"
+                    " assert os.environ['ANTIGRAVITY_CSRF_TOKEN'] == 'cli-test'\n"
+                    " print(" + repr(json.dumps({"conversation": {"id": CID,
+                        "state": {"runState": "IDLE"}}})) + ")\n"
+                    " sys.exit(0)\n"
                     "assert sys.argv[1:3] == ['send-message', '" + CID + "']\n"
                     "assert os.environ['ANTIGRAVITY_LS_ADDRESS'] == " + repr(pinned) + "\n"
                     "assert os.environ['ANTIGRAVITY_CSRF_TOKEN'] == 'cli-test'\n"
@@ -148,30 +155,43 @@ class RuntimeHttpTests(unittest.TestCase):
                             cli_home=str(cli))
             env = {"ANTIGRAVITY_CONVERSATION_ID": CID,
                    "ANTIGRAVITY_AGENTAPI_EXE": str(executable)}
-            with language_server("first-test") as address:
-                env.update(ANTIGRAVITY_LS_ADDRESS=address, ANTIGRAVITY_CSRF_TOKEN="first-test")
-                helper.register(env, str(roster), config.runtime_dir, str(cli))
-                self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
-            with language_server("second-test") as address:
-                with self.assertRaises(runtime.RuntimeUnavailable):
-                    conversations.status(CID, config)
-                env.update(ANTIGRAVITY_LS_ADDRESS=address, ANTIGRAVITY_CSRF_TOKEN="second-test")
-                helper.register(env, str(roster), config.runtime_dir, str(cli))
-                status, result = deliver(Message("hello", Route(conversations=(CID,))),
-                                         load_registry(config), config)
-                self.assertEqual(status, 200)
-                self.assertTrue(result["results"][0]["ok"])
-                self.assertEqual((root / "delivered").read_text(), "ok")
-                self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
-                (root / "delivered").unlink()
-                runtime.write_record(config.runtime_dir, CID, address, "rejected-test")
-                with self.assertRaises(runtime.RuntimeUnavailable):
-                    conversations.status(CID, config)
-                status, result = deliver(Message("hello", Route(conversations=(CID,))),
-                                         load_registry(config), config)
-                self.assertEqual(status, 502)
-                self.assertFalse(result["results"][0]["ok"])
-                self.assertFalse((root / "delivered").exists())
+            active_tokens = set()
+
+            def metadata_lookup(conversation_id, connection, timeout=5):
+                if connection.token not in active_tokens:
+                    return agentapi.MetadataLookup(ok=False, error="unavailable")
+                return agentapi.MetadataLookup(
+                    ok=True, metadata={"conversation": {"id": conversation_id,
+                                                        "state": {"runState": "IDLE"}}})
+
+            with patch("ovue.agentapi.get_conversation_metadata", side_effect=metadata_lookup):
+                with language_server("first-test") as address:
+                    active_tokens.add("first-test")
+                    env.update(ANTIGRAVITY_LS_ADDRESS=address, ANTIGRAVITY_CSRF_TOKEN="first-test")
+                    helper.register(env, str(roster), config.runtime_dir, str(cli))
+                    self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
+                active_tokens.discard("first-test")
+                with language_server("second-test") as address:
+                    active_tokens.add("second-test")
+                    with self.assertRaises(runtime.RuntimeUnavailable):
+                        conversations.status(CID, config)
+                    env.update(ANTIGRAVITY_LS_ADDRESS=address, ANTIGRAVITY_CSRF_TOKEN="second-test")
+                    helper.register(env, str(roster), config.runtime_dir, str(cli))
+                    status, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                             load_registry(config), config)
+                    self.assertEqual(status, 200)
+                    self.assertTrue(result["results"][0]["ok"])
+                    self.assertEqual((root / "delivered").read_text(), "ok")
+                    self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
+                    (root / "delivered").unlink()
+                    runtime.write_record(config.runtime_dir, CID, address, "rejected-test")
+                    with self.assertRaises(runtime.RuntimeUnavailable):
+                        conversations.status(CID, config)
+                    status, result = deliver(Message("hello", Route(conversations=(CID,))),
+                                             load_registry(config), config)
+                    self.assertEqual(status, 502)
+                    self.assertFalse(result["results"][0]["ok"])
+                    self.assertFalse((root / "delivered").exists())
 
 
 if __name__ == "__main__":
