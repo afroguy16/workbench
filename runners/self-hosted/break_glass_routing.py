@@ -96,21 +96,45 @@ def _default_http_call(
         raise RuntimeError(f"GitHub API request failed: {exc.reason}") from exc
 
 
+def evaluate_deploy_job_if_guard(
+    *,
+    event_name: str,
+    ref: str,
+    allowed_refs: Sequence[str] = ("dev",),
+) -> bool:
+    """Evaluate the trusted-event and protected-ref guard for a deploy job."""
+    if event_name not in {"push", "workflow_dispatch"}:
+        return False
+    allowed_full_refs = {f"refs/heads/{r}" for r in allowed_refs}
+    return ref in allowed_full_refs
+
+
 def evaluate_workflow_runs_on_expression(
     *,
     event_name: str,
     break_glass_var_enabled: bool,
     dispatch_runs_on: Optional[Sequence[str]] = None,
     break_glass_labels: Optional[Sequence[str]] = None,
+    ref: str = "refs/heads/dev",
+    allowed_refs: Sequence[str] = ("dev", "main"),
+    is_deploy: bool = False,
 ) -> Any:
-    """Mirror the GitHub Actions runs-on expression for allowlisted workflows (fail-closed if labels missing)."""
-    if event_name == "workflow_dispatch" and dispatch_runs_on:
-        return list(dispatch_runs_on)
-    if break_glass_var_enabled:
-        if not break_glass_labels:
-            raise ValueError("No registered break-glass runner labels configured")
-        return list(break_glass_labels)
-    return "ubuntu-latest"
+    """Mirror the fail-closed GitHub Actions runs-on expression for allowlisted workflows."""
+    if not break_glass_var_enabled:
+        return "ubuntu-latest"
+    if not break_glass_labels:
+        raise ValueError("No registered break-glass runner labels configured")
+    allowed_full_refs = {f"refs/heads/{r}" for r in allowed_refs}
+    if ref not in allowed_full_refs:
+        return "ubuntu-latest"
+    if is_deploy and event_name not in {"push", "workflow_dispatch"}:
+        return "ubuntu-latest"
+    expected_labels = list(break_glass_labels)
+    if event_name == "workflow_dispatch":
+        if dispatch_runs_on is None or list(dispatch_runs_on) != expected_labels:
+            return "ubuntu-latest"
+        return expected_labels
+    return expected_labels
 
 
 class GitHubActionsRoutingClient:
@@ -627,16 +651,42 @@ class BreakGlassRoutingEngine:
         deploy_labels = list(self._deploy_labels)
         bg_labels_json = json.dumps(bg_labels)
         deploy_labels_json = json.dumps(deploy_labels)
+
+        deploy_specs = [
+            spec for spec in self._workflow_catalog.values() if spec.allow_break_glass_deploy
+        ]
+        deploy_refs: List[str] = []
+        for spec in deploy_specs:
+            for ref in spec.allowed_refs:
+                if ref not in deploy_refs:
+                    deploy_refs.append(ref)
+        if not deploy_refs:
+            deploy_refs = ["dev"]
+        deploy_ref_guard = " || ".join(f"github.ref == 'refs/heads/{ref}'" for ref in deploy_refs)
+        deploy_event_guard = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
+        deploy_job_if_expr = f"{deploy_event_guard} && ({deploy_ref_guard})"
+
+        allowlist_refs: List[str] = []
+        for name in self._allowlist:
+            spec = self._workflow_catalog.get(name)
+            if spec and not spec.allow_break_glass_deploy:
+                for ref in spec.allowed_refs:
+                    if ref not in allowlist_refs:
+                        allowlist_refs.append(ref)
+        if not allowlist_refs:
+            allowlist_refs = ["dev", "main"]
+        allowlist_ref_guard = " || ".join(f"github.ref == 'refs/heads/{ref}'" for ref in allowlist_refs)
+
         runs_on_expr = (
-            "${{ (github.event_name == 'workflow_dispatch' && inputs.runs_on != '' && fromJSON(inputs.runs_on)) "
-            f"|| (vars.{BREAK_GLASS_VAR_NAME} == 'true' && fromJSON(vars.BREAK_GLASS_RUNNER_LABELS || '{bg_labels_json}')) "
+            f"${{{{ (vars.{BREAK_GLASS_VAR_NAME} == 'true' && ({allowlist_ref_guard}) && "
+            f"((github.event_name == 'workflow_dispatch' && inputs.runs_on == '{bg_labels_json}') "
+            f"|| github.event_name != 'workflow_dispatch') && fromJSON('{bg_labels_json}')) "
             "|| 'ubuntu-latest' }}"
         )
         deploy_dev_runs_on_expr = (
-            "${{ (github.event_name == 'workflow_dispatch' && inputs.runs_on == "
-            f"'{deploy_labels_json}' && vars.{BREAK_GLASS_VAR_NAME} == 'true' && fromJSON(inputs.runs_on)) "
-            f"|| (github.event_name != 'workflow_dispatch' && vars.{BREAK_GLASS_VAR_NAME} == 'true' "
-            f"&& fromJSON('{deploy_labels_json}')) || 'ubuntu-latest' }}"
+            f"${{{{ (vars.{BREAK_GLASS_VAR_NAME} == 'true' && {deploy_event_guard} && ({deploy_ref_guard}) && "
+            f"((github.event_name == 'workflow_dispatch' && inputs.runs_on == '{deploy_labels_json}') "
+            f"|| github.event_name == 'push') && fromJSON('{deploy_labels_json}')) || 'ubuntu-latest' }}}}"
         )
         return {
             "repo": self._github_client.repo or None,
@@ -645,6 +695,7 @@ class BreakGlassRoutingEngine:
             "deploy_labels": deploy_labels,
             "live_target_workflows_integrated": False,
             "runs_on_expression": runs_on_expr,
+            "deploy_job_if_expression": deploy_job_if_expr,
             "deploy_dev_runs_on_expression": deploy_dev_runs_on_expr,
             "workflow_dispatch_inputs": {
                 "routing_mode": {"required": False, "default": "strict", "type": "string"},

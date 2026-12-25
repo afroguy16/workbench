@@ -248,6 +248,108 @@ class BreakGlassRoutingTests(unittest.TestCase):
             )
         self.assertEqual(self.engine.get_state()["effective_mode"], "strict")
 
+    def test_generated_contract_is_fail_closed_and_enforces_event_ref_guards(self) -> None:
+        contract = self.engine.get_workflow_integration_contract()
+        self.assertNotIn("inputs.runs_on != ''", contract["runs_on_expression"])
+        self.assertNotIn("BREAK_GLASS_RUNNER_LABELS", contract["runs_on_expression"])
+        self.assertIn("vars.BREAK_GLASS_RUNNER_ENABLED == 'true'", contract["runs_on_expression"])
+        self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", contract["deploy_job_if_expression"])
+        self.assertIn("github.ref == 'refs/heads/dev'", contract["deploy_job_if_expression"])
+        self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", contract["deploy_dev_runs_on_expression"])
+        self.assertIn("github.ref == 'refs/heads/dev'", contract["deploy_dev_runs_on_expression"])
+
+        deploy_labels = ["self-hosted", "linux", "arm64", "example-repo-deploy"]
+        # 1. Manual override while toggle is off -> ubuntu-latest
+        self.assertEqual(
+            bgr.evaluate_workflow_runs_on_expression(
+                event_name="workflow_dispatch",
+                break_glass_var_enabled=False,
+                dispatch_runs_on=deploy_labels,
+                break_glass_labels=deploy_labels,
+                ref="refs/heads/dev",
+                allowed_refs=("dev",),
+                is_deploy=True,
+            ),
+            "ubuntu-latest",
+        )
+        # 2. Arbitrary labels on manual dispatch while toggle is on -> ubuntu-latest
+        self.assertEqual(
+            bgr.evaluate_workflow_runs_on_expression(
+                event_name="workflow_dispatch",
+                break_glass_var_enabled=True,
+                dispatch_runs_on=["self-hosted", "linux", "arm64", "example-repo-isolated"],
+                break_glass_labels=deploy_labels,
+                ref="refs/heads/dev",
+                allowed_refs=("dev",),
+                is_deploy=True,
+            ),
+            "ubuntu-latest",
+        )
+        # 3. Untrusted events (pull_request, pull_request_target) -> guard False and ubuntu-latest
+        for bad_event in ("pull_request", "pull_request_target"):
+            self.assertFalse(
+                bgr.evaluate_deploy_job_if_guard(
+                    event_name=bad_event, ref="refs/heads/dev", allowed_refs=("dev",)
+                )
+            )
+            self.assertEqual(
+                bgr.evaluate_workflow_runs_on_expression(
+                    event_name=bad_event,
+                    break_glass_var_enabled=True,
+                    break_glass_labels=deploy_labels,
+                    ref="refs/heads/dev",
+                    allowed_refs=("dev",),
+                    is_deploy=True,
+                ),
+                "ubuntu-latest",
+            )
+        # 4. Disallowed ref (refs/heads/main) -> guard False and ubuntu-latest
+        self.assertFalse(
+            bgr.evaluate_deploy_job_if_guard(
+                event_name="push", ref="refs/heads/main", allowed_refs=("dev",)
+            )
+        )
+        self.assertEqual(
+            bgr.evaluate_workflow_runs_on_expression(
+                event_name="push",
+                break_glass_var_enabled=True,
+                break_glass_labels=deploy_labels,
+                ref="refs/heads/main",
+                allowed_refs=("dev",),
+                is_deploy=True,
+            ),
+            "ubuntu-latest",
+        )
+        # 5. Valid dev push and valid dev manual dispatch when toggle is on -> deploy_labels
+        self.assertTrue(
+            bgr.evaluate_deploy_job_if_guard(
+                event_name="push", ref="refs/heads/dev", allowed_refs=("dev",)
+            )
+        )
+        self.assertEqual(
+            bgr.evaluate_workflow_runs_on_expression(
+                event_name="push",
+                break_glass_var_enabled=True,
+                break_glass_labels=deploy_labels,
+                ref="refs/heads/dev",
+                allowed_refs=("dev",),
+                is_deploy=True,
+            ),
+            deploy_labels,
+        )
+        self.assertEqual(
+            bgr.evaluate_workflow_runs_on_expression(
+                event_name="workflow_dispatch",
+                break_glass_var_enabled=True,
+                dispatch_runs_on=deploy_labels,
+                break_glass_labels=deploy_labels,
+                ref="refs/heads/dev",
+                allowed_refs=("dev",),
+                is_deploy=True,
+            ),
+            deploy_labels,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
