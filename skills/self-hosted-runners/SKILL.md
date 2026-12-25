@@ -12,7 +12,7 @@ Use this workflow to take an adopting repository end to end from prerequisites a
 ## 1. Check prerequisites and job eligibility
 
 - Confirm an owner-approved Linux host or VM and permission to register repository-restricted runners and edit workflows in the adopting repository. Verify host capabilities and headroom against [host requirements](../../docs/self-hosted-runners.md#31-host-requirements).
-- Review the isolation contract in [execution boundary](../../docs/self-hosted-runners.md#21-execution-boundary) and classify every workflow in the adopting repository using [eligible and excluded jobs](../../docs/self-hosted-runners.md#22-eligible-and-excluded-jobs). Keep deployment workflows, `pull_request_target`, write-capable PAT automation, and untrusted public-fork pull requests off the isolated PR runner.
+- Review the isolation contract in [execution boundary](../../docs/self-hosted-runners.md#21-execution-boundary) and classify every workflow in the adopting repository using [eligible and excluded jobs](../../docs/self-hosted-runners.md#22-eligible-and-excluded-jobs). Keep production deployment workflows, `pull_request_target`, write-capable PAT automation, and untrusted public-fork pull requests off the isolated PR runner; if adopting a break-glass dev/staging deploy runner, provision it separately per [separate locked-down deploy runner](../../docs/self-hosted-runners.md#36-separate-locked-down-devstaging-deploy-runner-repo-deploy).
 - Capture the pre-adoption baseline before modifying any workflow by recording the baseline fields in [measuring before and after usage](../../docs/self-hosted-runners.md#6-measuring-before-and-after-usage).
 
 ## 2. Provision and register the isolated runner

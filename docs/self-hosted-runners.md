@@ -30,7 +30,8 @@ Do not mix untrusted pull request code execution with privileged deployment or w
 | --- | --- | --- | --- |
 | Read-only pull request CI | Unit tests, linters, type checks, application builds with `contents: read` | Yes (private repos or trusted non-fork triggers) | High minute usage; no deployment or write secrets. |
 | Read-only review gates | `Review evidence gate`, `PR description gate`, `Review status gate`, reviewer tool unit tests | Yes | Frequent re-runs on pull request updates and review refreshes; read-only token scope. |
-| Deployment workflows | Staging or production deploy triggers holding deploy tokens | No (keep hosted or use a separate locked-down deploy runner) | Deployment credentials must stay outside untrusted PR execution boundaries. |
+| Deployment workflows (production) | Production deploy triggers holding prod deploy tokens | No (keep GitHub-hosted) | Production credentials must remain on GitHub-hosted runners. |
+| Trusted dev/staging deploy workflows | Dev/staging deploy triggers (`push` to `dev` or manual `workflow_dispatch` on `dev` only) | Separate locked-down `<repo>-deploy` runner (only when `BREAK_GLASS_RUNNER_ENABLED == 'true'`) | Must never share a container, volume, network, or registration token with `<repo>-isolated`; never triggered by `pull_request` or untrusted code. |
 | Privileged or write-capable automation | `pull_request_target`, project board sync with PATs, `actions: write`, `issues: write`, `contents: write` | No (keep hosted or separate trusted runner) | Separates write credentials from untrusted branch code and preserves repo automation if the runner host is offline. |
 | Public repository fork pull requests | Untrusted external fork PRs | No | Self-hosted runners must not execute unreviewed code from arbitrary public forks. |
 
@@ -99,6 +100,15 @@ To remove a runner cleanly:
 3. Remove the egress fence rules and isolated bridge if no other runner uses them: `/opt/workbench-runner/egress-fence.sh remove --network gha_runner_net --subnet 172.30.0.0/24`.
 4. Confirm the repository's GitHub Settings -> Actions -> Runners page shows no active stale runner (ephemeral JIT runners deregister automatically on clean exit; remove any offline entry left by a hard kill).
 5. Ask the account or credential owner to revoke the repository-scoped token in GitHub settings and remove `/etc/gha-runner/<repo>.token` and `/etc/gha-runner/<repo>.env` (per [secrets and keys](../policies/secrets-and-keys.md), agents do not delete or revoke tokens).
+
+### 3.6 Separate locked-down dev/staging deploy runner (`<repo>-deploy`)
+
+When a repository adopts a break-glass dev/staging deploy runner (`self-hosted,linux,<arch>,<repo>-deploy`):
+
+1. **Strict isolation from `<repo>-isolated`:** Provision it from `runners/self-hosted/deploy.runner.env.example` as a separate systemd unit (`gha-runner@<repo>-deploy.service`) with its own root-only token file (`/etc/gha-runner/<repo>-deploy.token`, `0600 root:root`), its own Docker bridge (`gha_deploy_net`, e.g., `172.31.0.0/24`), its own ephemeral container, and its own per-job ephemeral workspace volume. Never share registration credentials, containers, or volumes with `<repo>-isolated`.
+2. **Hosted default & break-glass toggle:** Keep `ubuntu-latest` as the default when `vars.BREAK_GLASS_RUNNER_ENABLED != 'true'`. Only route to `["self-hosted","linux","<arch>","<repo>-deploy"]` when `BREAK_GLASS_RUNNER_ENABLED == 'true'`.
+3. **Trusted branch triggers only:** Restrict the workflow with `if: (github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev')`. Never allow `pull_request`, `pull_request_target`, or untrusted code, and keep production deployment workflows (`Deploy Prod`) on GitHub-hosted runners.
+4. **Reusable routing engine:** Downstream Ops dashboards should consume `runners/self-hosted/break_glass_routing.py` (`BreakGlassRoutingEngine`) rather than re-implementing GitHub trust/sync policy.
 
 ## 4. Adopting in a repository
 
