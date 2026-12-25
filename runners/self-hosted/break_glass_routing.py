@@ -30,6 +30,14 @@ BREAK_GLASS_RUNNER_CLASS = "break_glass_self_hosted"
 
 GITHUB_HOSTED_LABELS = ["ubuntu-latest"]
 BREAK_GLASS_VAR_NAME = "BREAK_GLASS_RUNNER_ENABLED"
+TRUSTED_DEPLOY_EVENTS: Tuple[str, ...] = ("push", "workflow_dispatch")
+TRUSTED_ALLOWLIST_EVENTS: Tuple[str, ...] = (
+    "push",
+    "workflow_dispatch",
+    "issues",
+    "pull_request_review",
+    "issue_comment",
+)
 
 DEFAULT_BREAK_GLASS_MINUTES = 30
 MAX_BREAK_GLASS_MINUTES = 120
@@ -127,9 +135,8 @@ def evaluate_workflow_runs_on_expression(
     allowed_full_refs = {f"refs/heads/{r}" for r in allowed_refs}
     if ref not in allowed_full_refs:
         return "ubuntu-latest"
-    if event_name in {"pull_request", "pull_request_target"}:
-        return "ubuntu-latest"
-    if is_deploy and event_name not in {"push", "workflow_dispatch"}:
+    allowed_events = TRUSTED_DEPLOY_EVENTS if is_deploy else TRUSTED_ALLOWLIST_EVENTS
+    if event_name not in allowed_events:
         return "ubuntu-latest"
     expected_labels = list(break_glass_labels)
     if event_name == "workflow_dispatch":
@@ -679,9 +686,9 @@ class BreakGlassRoutingEngine:
             allowlist_refs = ["dev", "main"]
         allowlist_ref_guard = " || ".join(f"github.ref == 'refs/heads/{ref}'" for ref in allowlist_refs)
 
+        allowlist_event_guard = "(" + " || ".join(f"github.event_name == '{ev}'" for ev in TRUSTED_ALLOWLIST_EVENTS) + ")"
         runs_on_expr = (
-            f"${{{{ (vars.{BREAK_GLASS_VAR_NAME} == 'true' && ({allowlist_ref_guard}) && "
-            "github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && "
+            f"${{{{ (vars.{BREAK_GLASS_VAR_NAME} == 'true' && {allowlist_event_guard} && ({allowlist_ref_guard}) && "
             f"((github.event_name == 'workflow_dispatch' && inputs.runs_on == '{bg_labels_json}') "
             f"|| github.event_name != 'workflow_dispatch') && fromJSON('{bg_labels_json}')) "
             "|| 'ubuntu-latest' }}"

@@ -253,18 +253,19 @@ class BreakGlassRoutingTests(unittest.TestCase):
         self.assertNotIn("inputs.runs_on != ''", contract["runs_on_expression"])
         self.assertNotIn("BREAK_GLASS_RUNNER_LABELS", contract["runs_on_expression"])
         self.assertIn("vars.BREAK_GLASS_RUNNER_ENABLED == 'true'", contract["runs_on_expression"])
-        self.assertIn("github.event_name != 'pull_request_target'", contract["runs_on_expression"])
-        self.assertEqual(
-            bgr.evaluate_workflow_runs_on_expression(
-                event_name="pull_request_target",
-                break_glass_var_enabled=True,
-                break_glass_labels=["self-hosted", "linux", "arm64", "example-repo-break-glass"],
-                ref="refs/heads/dev",
-                allowed_refs=("dev", "main"),
-                is_deploy=False,
-            ),
-            "ubuntu-latest",
-        )
+        self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", contract["runs_on_expression"])
+        for bad_general_event in ("pull_request", "pull_request_target", "workflow_run"):
+            self.assertEqual(
+                bgr.evaluate_workflow_runs_on_expression(
+                    event_name=bad_general_event,
+                    break_glass_var_enabled=True,
+                    break_glass_labels=["self-hosted", "linux", "arm64", "example-repo-break-glass"],
+                    ref="refs/heads/dev",
+                    allowed_refs=("dev", "main"),
+                    is_deploy=False,
+                ),
+                "ubuntu-latest",
+            )
         self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", contract["deploy_job_if_expression"])
         self.assertIn("github.ref == 'refs/heads/dev'", contract["deploy_job_if_expression"])
         self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", contract["deploy_dev_runs_on_expression"])
