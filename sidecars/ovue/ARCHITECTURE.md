@@ -1,5 +1,7 @@
 # Ovue Architecture
 
+Updated 25 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented persistent client-independent schedules.
+
 Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: documented per-session CLI routing.
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
@@ -50,7 +52,15 @@ A successful Codex response confirms queue acknowledgement. It does not confirm 
 
 The Antigravity Remote Agents adapter (`harness: "antigravity-remote"`) writes each formatted prompt atomically under lock into a per-recipient JSON inbox under `OVUE_INBOX_DIR` (mode `0600`) and returns `delivery_state: "queued"` with a unique `message_id`. Messages persist across Ovue restarts in FIFO arrival order. Cloud agents poll `GET /inbox/<recipient>` (with optional bounded `?wait=<seconds>` up to 30 seconds, handled on `ThreadingHTTPServer` worker threads so concurrent `POST /ovue` calls wake waiting readers immediately without blocking other requests) and remove processed messages idempotently with `POST /inbox/<recipient>/ack`.
 
-## 4. Status and boundaries
+## 4. Reusable schedules
+
+The authenticated schedule API stores a list of independent schedules in a private local JSON store. Clients can create a draft, list and read schedules, edit draft or paused schedules, activate, pause, resume, and archive them. Each schedule retains an existing Ovue selector as `target`, the complete prompt string, a recurring interval in seconds, optional successful-run limit, optional expiry timestamp, lifecycle state, next run, attempt history, and audit events. The scheduler parses only the selector and timing fields. It passes the prompt unchanged to the existing Ovue dispatch path.
+
+Lifecycle transitions are `draft -> active -> paused -> active`, with `draft` or `paused` also able to move to `archived`. An active schedule becomes `completed` after its successful-run limit, or `expired` when its expiry is reached. Completed and expired schedules can be archived. Archived schedules are terminal. Activation schedules the first attempt one interval later. A failed delivery records the attempt and does not increase the successful-run count.
+
+Every create, edit, transition, and dispatch event records the actor, schedule ID, timestamp, action, and a bounded result. Dispatch events record a status code and success/failure category, not response details. Prompts and credentials are excluded from routine logs and events. State is written atomically so schedules and lifecycle history survive service restarts. The worker resolves current selector handles against the shared Ovue registry at dispatch time, then calls the same delivery function used by immediate messages. No client app or platform service owns the schedule logic.
+
+## 5. Status and boundaries
 
 Antigravity status uses conversation metadata and the local transcript. Codex status and latest reply are explicitly unsupported and return HTTP `501` with null fields. Antigravity Remote Agents status and latest reply are likewise unsupported and return HTTP `501` with null fields plus `pending_inbox_count`. Ovue never reads local Antigravity transcripts for a registered Codex or Antigravity Remote Agents session.
 

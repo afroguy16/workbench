@@ -1,5 +1,7 @@
 # Ovue
 
+Updated 25 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: document reusable recurring schedules.
+
 Updated 24 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: document CLI wrapper identity verification.
 
 Updated 23 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented local credential destination pinning.
@@ -47,6 +49,14 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `GET /inbox/<recipient>`: authenticated read for a registered `antigravity-remote` recipient (accepts `@handle` or `conversation_id`). Returns pending messages in FIFO arrival order (`message_id`, UTC ISO `created_at`, and formatted `prompt`). Supports optional bounded long-poll `?wait=<seconds>` (capped at 30 seconds) that returns immediately when a message is queued.
 - `POST /inbox/<recipient>/ack`: authenticated explicit acknowledgement for a registered `antigravity-remote` recipient. Accepts `{"message_ids": ["<uuid>", ...]}` (or `{"message_id": "<uuid>"}`) and idempotently removes acknowledged messages so subsequent reads do not return them.
 - `POST /agents/register`: authenticated host-backed agent registration. Validates `role`, `harness` (`antigravity`, `codex`, or `antigravity-remote`), `conversation_id` (or `session_id`), and `project_id` or `workspace_path` (`workspace_path` is required for `codex`), delegates atomic name allocation to the host `register_me.py` lock and registry, returns idempotently (`200`, `already_registered: true`) on retries from the same session, and returns only the caller's own safe identity fields (`name`, `role`, `role_id`, `project`, `project_id`, `harness`, `conversation_id`, `role_doc`, `policies`).
+- `POST /schedules`: create an authenticated draft schedule. The body uses `target` with the existing selector grammar, an opaque `prompt` string, positive integer `interval_seconds`, optional positive integer `max_runs`, and optional timezone-aware ISO 8601 `expires_at`.
+- `GET /schedules` and `GET /schedules/<schedule_id>`: list or read schedules, including state, next run, successful run count, last attempt, and audit events.
+- `PATCH /schedules/<schedule_id>`: update supplied schedule fields while the schedule is draft or paused. The prompt value is stored and delivered without trimming or interpreting it.
+- `POST /schedules/<schedule_id>/activate`, `/pause`, `/resume`, and `/archive`: change schedule state. Activation starts the interval clock; it does not dispatch immediately.
+
+Schedule states are `draft`, `active`, `paused`, `completed`, `expired`, and `archived`. A successful dispatch increments the run count. A failed delivery is recorded with its time and HTTP status but does not count as a successful run. Reaching `max_runs` completes the schedule. Reaching `expires_at` expires it. Completed and expired schedules can be archived; archived schedules are terminal. Each schedule is independent and survives service restarts. Scheduler events record actor, schedule, time, action, and bounded result data. Routine logs and event records do not include prompts or credentials. Selectors resolve against the current shared Ovue registry when each run is due.
+
+Schedule state is stored in a private local JSON file. Set `OVUE_SCHEDULES_PATH` to choose another local storage location. No schedule data is sent to a client-specific service.
 
 For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. All three harnesses receive the same prompt, with labels such as the example shown here.
 
@@ -108,6 +118,7 @@ To reach an existing agent on any harness, provide a recipient in `message.to`. 
 - `OVUE_ROLES_PATH` (default `~/.gemini/config/agents/roles.json`)
 - `OVUE_CODEX_BIN` (default `codex` on PATH), the local Codex executable
 - `OVUE_INBOX_DIR` (default `~/.gemini/config/ovue/inbox`), the host directory for durable `antigravity-remote` recipient inboxes
+- `OVUE_SCHEDULES_PATH` (default private local Ovue schedule store)
 - `OVUE_REGISTER_ME_PATH` (default `<directory of OVUE_ROSTER_PATH>/register_me.py`), the shared registration script delegated to by `POST /agents/register`
 
 ### 5.2 Automatic setup using the ovue skill
