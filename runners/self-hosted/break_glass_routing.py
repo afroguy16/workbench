@@ -127,6 +127,8 @@ def evaluate_workflow_runs_on_expression(
     allowed_full_refs = {f"refs/heads/{r}" for r in allowed_refs}
     if ref not in allowed_full_refs:
         return "ubuntu-latest"
+    if event_name in {"pull_request", "pull_request_target"}:
+        return "ubuntu-latest"
     if is_deploy and event_name not in {"push", "workflow_dispatch"}:
         return "ubuntu-latest"
     expected_labels = list(break_glass_labels)
@@ -679,6 +681,7 @@ class BreakGlassRoutingEngine:
 
         runs_on_expr = (
             f"${{{{ (vars.{BREAK_GLASS_VAR_NAME} == 'true' && ({allowlist_ref_guard}) && "
+            "github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && "
             f"((github.event_name == 'workflow_dispatch' && inputs.runs_on == '{bg_labels_json}') "
             f"|| github.event_name != 'workflow_dispatch') && fromJSON('{bg_labels_json}')) "
             "|| 'ubuntu-latest' }}"
