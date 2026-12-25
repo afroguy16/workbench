@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -121,6 +122,53 @@ class ScheduleStoreTests(unittest.TestCase):
         self.assertEqual(failed["last_attempt"]["result"], "delivery-failed")
         self.assertEqual(failed["next_run_at"], "2026-12-25T12:00:20Z")
         self.assertNotIn("credential", json.dumps(failed))
+
+    def test_pause_waits_for_inflight_delivery_and_preserves_its_result(self):
+        schedule = self.store.create(request(), "client", START)
+        self.store.transition(schedule["id"], "activate", "client", START)
+        delivery_started = threading.Event()
+        finish_delivery = threading.Event()
+        pause_started = threading.Event()
+        pause_finished = threading.Event()
+
+        def send(_schedule, _registry):
+            delivery_started.set()
+            if not finish_delivery.wait(timeout=2):
+                raise RuntimeError("delivery release timed out")
+            return 200, {"ok": True}
+
+        runner = threading.Thread(target=lambda: self.store.run_due(
+            lambda: REGISTRY, send, START + timedelta(seconds=10)))
+
+        def pause():
+            pause_started.set()
+            self.store.transition(schedule["id"], "pause", "client",
+                                  START + timedelta(seconds=11))
+            pause_finished.set()
+
+        runner.start()
+        self.assertTrue(delivery_started.wait(timeout=1))
+        pauser = threading.Thread(target=pause)
+        pauser.start()
+        self.assertTrue(pause_started.wait(timeout=1))
+        try:
+            self.assertFalse(pause_finished.wait(timeout=0.05))
+            self.assertEqual(self.store.get(schedule["id"])["state"], "active")
+        finally:
+            finish_delivery.set()
+            runner.join(timeout=2)
+            pauser.join(timeout=2)
+
+        self.assertFalse(runner.is_alive())
+        self.assertFalse(pauser.is_alive())
+        paused = self.store.get(schedule["id"])
+        self.assertEqual(paused["state"], "paused")
+        self.assertEqual(paused["run_count"], 1)
+        self.assertEqual(paused["attempt_count"], 1)
+        self.assertEqual(paused["last_attempt"]["result"], "delivered")
+        self.assertIsNone(paused["next_run_at"])
+        self.assertEqual([event["action"] for event in paused["events"][-2:]],
+                         ["dispatch", "pause"])
 
     def test_state_survives_store_restart(self):
         schedule = self.store.create(request(), "client", START)

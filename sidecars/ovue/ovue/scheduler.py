@@ -100,6 +100,8 @@ class ScheduleStore:
     def __init__(self, path: str):
         self.path = Path(path).expanduser()
         self._lock = threading.RLock()
+        self._dispatch_condition = threading.Condition(self._lock)
+        self._inflight_schedules: set[str] = set()
         self._schedules = self._load()
 
     def _load(self) -> dict:
@@ -202,10 +204,15 @@ class ScheduleStore:
         if action not in allowed:
             raise ScheduleError("Unknown schedule action")
         source, destination = allowed[action]
-        with self._lock:
+        with self._dispatch_condition:
             schedule = self._schedules.get(schedule_id)
             if schedule is None:
                 return None
+            while action == "pause" and schedule_id in self._inflight_schedules:
+                self._dispatch_condition.wait()
+                schedule = self._schedules.get(schedule_id)
+                if schedule is None:
+                    return None
             if schedule["state"] not in source:
                 raise ScheduleError(f"Cannot {action} a schedule in state '{schedule['state']}'")
             if action in ("activate", "resume"):
@@ -235,7 +242,9 @@ class ScheduleStore:
             expired = False
             for schedule in self._schedules.values():
                 expiry = parse_timestamp(schedule.get("expires_at"), "expires_at")
-                if schedule["state"] in ("draft", "active", "paused") and expiry and expiry <= at:
+                if (schedule["id"] not in self._inflight_schedules
+                        and schedule["state"] in ("draft", "active", "paused")
+                        and expiry and expiry <= at):
                     schedule["state"] = "expired"
                     schedule["next_run_at"] = None
                     schedule["updated_at"] = timestamp(at)
@@ -248,41 +257,47 @@ class ScheduleStore:
                        and parse_timestamp(item["next_run_at"], "next_run_at") <= at]
         attempted = 0
         for schedule_id in due_ids:
-            with self._lock:
+            with self._dispatch_condition:
                 schedule = self._schedules.get(schedule_id)
-                if not schedule or schedule["state"] != "active":
+                if (not schedule or schedule["state"] != "active"
+                        or schedule_id in self._inflight_schedules):
                     continue
+                self._inflight_schedules.add(schedule_id)
                 snapshot = json.loads(json.dumps(schedule))
             try:
-                http_status, _body = sender(snapshot, registry_loader())
-                success = 200 <= http_status < 300
-            except Exception:
-                http_status, success = 500, False
-            attempted += 1
-            with self._lock:
-                schedule = self._schedules.get(schedule_id)
-                if not schedule or schedule["state"] != "active":
-                    continue
-                schedule["attempt_count"] += 1
-                if success:
-                    schedule["run_count"] += 1
-                result = "delivered" if success else "delivery-failed"
-                schedule["last_attempt"] = {
-                    "at": timestamp(at), "actor": "ovue-scheduler", "result": result,
-                    "http_status": http_status,
-                }
-                self._event(schedule, "dispatch", "ovue-scheduler", result, at)
-                expiry = parse_timestamp(schedule.get("expires_at"), "expires_at")
-                if expiry and expiry <= at:
-                    schedule["state"] = "expired"
-                    schedule["next_run_at"] = None
-                elif success and schedule.get("max_runs") is not None and schedule["run_count"] >= schedule["max_runs"]:
-                    schedule["state"] = "completed"
-                    schedule["next_run_at"] = None
-                else:
-                    schedule["next_run_at"] = timestamp(at + timedelta(seconds=schedule["interval_seconds"]))
-                schedule["updated_at"] = timestamp(at)
-                self._save()
+                try:
+                    http_status, _body = sender(snapshot, registry_loader())
+                    success = 200 <= http_status < 300
+                except Exception:
+                    http_status, success = 500, False
+                attempted += 1
+                with self._lock:
+                    schedule = self._schedules.get(schedule_id)
+                    if schedule and schedule["state"] == "active":
+                        schedule["attempt_count"] += 1
+                        if success:
+                            schedule["run_count"] += 1
+                        result = "delivered" if success else "delivery-failed"
+                        schedule["last_attempt"] = {
+                            "at": timestamp(at), "actor": "ovue-scheduler", "result": result,
+                            "http_status": http_status,
+                        }
+                        self._event(schedule, "dispatch", "ovue-scheduler", result, at)
+                        expiry = parse_timestamp(schedule.get("expires_at"), "expires_at")
+                        if expiry and expiry <= at:
+                            schedule["state"] = "expired"
+                            schedule["next_run_at"] = None
+                        elif success and schedule.get("max_runs") is not None and schedule["run_count"] >= schedule["max_runs"]:
+                            schedule["state"] = "completed"
+                            schedule["next_run_at"] = None
+                        else:
+                            schedule["next_run_at"] = timestamp(at + timedelta(seconds=schedule["interval_seconds"]))
+                        schedule["updated_at"] = timestamp(at)
+                        self._save()
+            finally:
+                with self._dispatch_condition:
+                    self._inflight_schedules.discard(schedule_id)
+                    self._dispatch_condition.notify_all()
         return attempted
 
 
