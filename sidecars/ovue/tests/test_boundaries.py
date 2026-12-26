@@ -130,6 +130,13 @@ def capability_errors(name, source):
 
     errors = []
     for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and not getattr(node, "level", 0):
+            imported = ([item.name for item in node.names] if isinstance(node, ast.Import)
+                        else [(node.module or "") + "." + item.name for item in node.names])
+            for symbol in imported:
+                if symbol == "multiprocessing" or symbol.startswith("multiprocessing."):
+                    if name not in CAPABILITIES["process"]:
+                        errors.append(f"{name}: process import via {symbol}")
         if isinstance(node, ast.Call):
             symbol = qualified(node.func)
             if symbol in {"__import__", "eval", "exec", "importlib.import_module"}:
@@ -198,8 +205,8 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("messaging.payload", "import subprocess as s\ns.run([])"))
         self.assertTrue(capability_errors("messaging.payload", "import os\nos.fork()"))
         self.assertTrue(capability_errors("messaging.payload", "from os import posix_spawn\nposix_spawn('/bin/true', ['true'], {})"))
-        self.assertTrue(capability_errors("messaging.payload", "import multiprocessing\nmultiprocessing.Process(target=print)"))
-        self.assertTrue(capability_errors("messaging.payload", "from multiprocessing import Process as P\nP(target=print)"))
+        self.assertTrue(capability_errors("messaging.payload", "import multiprocessing\nmultiprocessing.Process(target=print).start()"))
+        self.assertTrue(capability_errors("messaging.payload", "from multiprocessing import Process as P\nP(target=print).start()"))
         self.assertTrue(capability_errors("messaging.payload", "open('file')"))
         self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path\nPath('file').open()"))
         self.assertTrue(capability_errors("messaging.payload", "from os import environ as env\nenv['OVUE_SECRET']"))
