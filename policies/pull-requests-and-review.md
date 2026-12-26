@@ -8,6 +8,7 @@ Updated 3 Dec by Ovie (Antigravity Agent) · Driver: Jonathan: require a How to 
 Updated 12 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require completed pull requests to move to ready and notify the reviewer.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: clarify explicit driver merge authorization and required-check gates.
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require an evidence table, authorization-path inventory, and regression retest.
+Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: align merge ownership with reviewer-first verified merge and TPM fallback (#106).
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align ticket Success criteria, PR test procedures, evidence, and discrepancy handling.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require the complete PR template and source-version evidence from linked ticket criteria.
 Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: make PR-template content compliance an explicit blocking review item.
@@ -91,7 +92,9 @@ Write the verdict on the PR: approved or changes requested. Any blocking finding
 
 ### 3.1 Approval and merge
 
-The owner may merge after the driver explicitly authorizes it in the active task conversation, no blocking findings or required evidence gaps remain, and all review threads are resolved. A separate GitHub Approve review is not required unless repository branch protection requires it. Requests to review, comments that the PR looks good, or approval of work without explicit merge authorization do not authorize a merge.
+For reversible pull requests (such as feature branches into `dev`, documentation, or standard Workbench changes), the assigned **Reviewer** is first in line to squash-merge once no blocking findings or required evidence gaps remain, all review threads are resolved, required gates pass, and the merger has verified the change works. **TPM** may act as fallback merger only when the Reviewer cannot merge, and only after verifying the change works (never blind merges). **CoS** does not merge pull requests.
+
+Explicit driver authorization before merge is required only for **irreversible or high-risk changes** (for example, production releases, destructive migrations, or external commitments). Requests to review or comments that the PR looks good do not replace required verification or gates.
 
 ### 3.2 Required checks
 
