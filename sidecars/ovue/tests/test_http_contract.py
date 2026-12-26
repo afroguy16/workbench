@@ -58,7 +58,7 @@ class HttpContractTests(unittest.TestCase):
 
     def test_both_post_paths_dispatch_after_authentication(self):
         for path in ("/", "/ovue"):
-            with self.subTest(path=path), patch("ovue.http.deliver", return_value=(200, {"ok": True})) as deliver:
+            with self.subTest(path=path), patch("ovue.http.server.deliver", return_value=(200, {"ok": True})) as deliver:
                 result = self.request("POST", path, b"hello", {
                     "Authorization": "Bearer test-secret", "Content-Length": "5",
                 })
@@ -66,7 +66,7 @@ class HttpContractTests(unittest.TestCase):
                 deliver.assert_called_once()
 
     def test_status_rejects_invalid_id_before_loading_registry(self):
-        with patch("ovue.http.load_registry") as load:
+        with patch("ovue.http.server.load_registry") as load:
             status, body = self.request("GET", "/status/../bad", headers={"X-Ovue-Secret": "test-secret"})
         self.assertEqual(status, 400)
         self.assertEqual(body["error"], "Invalid conversation_id")

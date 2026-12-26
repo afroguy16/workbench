@@ -301,9 +301,18 @@ class ScheduleStore:
         return attempted
 
 
+def validate_target(target, registry) -> None:
+    """Validate that a schedule target selects at least one recipient."""
+    from .messaging.routing import parse_route
+
+    route = parse_route(target, registry)
+    if route is None:
+        raise ValueError("'target' must select at least one recipient")
+
+
 def dispatch_schedule(schedule: dict, registry, config):
     """Send the stored prompt via Ovue's existing selector and delivery path."""
-    from .dispatch import deliver
+    from .delivery.dispatch import deliver
     from .messaging.models import Message
     from .messaging.routing import parse_route
 

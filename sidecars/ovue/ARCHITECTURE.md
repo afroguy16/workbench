@@ -12,6 +12,7 @@ Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented shared
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented exclusion labels and sender validation.
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented Antigravity Remote Agents durable inbox adapter, long-poll endpoints, and status contract.
 Updated 22 Dec 2026 by Ima (Antigravity Agent) · Driver: Jonathan: documented authenticated POST /agents/register delegation to host register_me.py.
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented package boundaries, test discovery and rollback.
 
 ## 1. Request flow
 
@@ -66,20 +67,59 @@ Antigravity status uses conversation metadata and the local transcript. Codex st
 
 One shared secret authorizes access to the host's registered agents and remote inboxes (`X-Ovue-Secret` or `Authorization: Bearer`). Cloud senders should configure `OVUE_SECRET` as a host-scoped Network Secret and send `Authorization: Bearer $OVUE_SECRET` so the raw secret never enters the cloud environment. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [Codex receiver setup](README.md#6-codex-receiver-setup) and [Antigravity Remote Agents setup](README.md#7-antigravity-remote-agents-setup) for runtime requirements and troubleshooting.
 
-## 6. Boundary checks
+## 6. Package boundaries
+
+The service entry point imports `ovue.http`. Each package owns its unit tests in its
+`tests/` directory. Cross-module tests and the opt-in live check remain in
+`sidecars/ovue/tests/`.
+
+| Package | Responsibility |
+| --- | --- |
+| `http/` | HTTP methods, request limits, authentication and responses |
+| `registry/store.py` | Read a fresh snapshot of the roster, roles and projects |
+| `registry/identity.py` | Validate IDs, resolve handles and select the registered harness |
+| `messaging/` | Message types, parsing, target selection and audience labels |
+| `delivery/` | Select adapters, aggregate delivery results, orchestrate remote inbox reads/acks and choose status handling |
+| `harnesses/antigravity/` | Run agentapi and read Antigravity conversation metadata |
+| `harnesses/codex/` | Validate the thread and workspace, frame protocol messages, manage helper processes and interpret queue acknowledgements |
+| `harnesses/result.py` | Shared delivery result without a dependency between harnesses |
+
+HTTP calls the store, message parser and delivery layer. Messaging uses registry
+identities without reading files. Delivery resolves targets and selects harnesses using the registry.
+Neither harness imports delivery or the other harness. The Codex adapter uses
+separate protocol, process and queue modules.
+
+## 7. Boundary checks and test discovery
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added contract and boundary checks for the package migration.
 
-The default Ovue suite checks HTTP framing and authentication and verifies the production import graph and access to runtime capabilities. The checks reject unknown modules, forbidden dependencies and cycles. They also exercise rejection with synthetic examples. The static checks support architectural review and do not provide a runtime security sandbox.
+The cross-module [boundary tests](tests/test_boundaries.py) resolve direct imports
+and check them against the module allowlist. They reject unknown modules,
+forbidden dependencies and cycles. They also check access to subprocesses,
+files, environment settings and network APIs. Only the owning modules may use
+those capabilities. The checks are static and do not provide a runtime security
+sandbox. Review indirect calls when changing a capability.
 
-## 6. Registry storage
+The [Ovue workflow](../../.github/workflows/ovue-tests.yml) runs both discovery
+commands from `sidecars/ovue`.
 
-The registry store reads a fresh snapshot from disk on each request. Identity resolution, handle validation and harness selection live in the registry identity module. CI discovers both package unit tests and cross-module tests. The identity suite continues to run separately.
+```bash
+python3 -m unittest discover -s ovue -t . -p 'test_*.py' -v
+python3 -m unittest discover -s tests -t . -p 'test_*.py' -v
+```
 
-## 7. Messaging
+Package and test directories contain `__init__.py` so discovery reaches nested
+harness tests. A discovery test checks that the nested harness and cross-module
+tests are found. The workflow also runs the shared identity suite. The live
+`e2e_codex.py` check remains opt-in as described in the
+[setup guide](README.md#61-verify-delivery).
 
-Message models, request parsing, target selection and audience labels live in the messaging package. Rendering uses the original selectors and the same registry snapshot for both harnesses. Routing and payload tests run in the package suite, while mixed-harness tests remain in the cross-module suite.
+## 8. Migration and rollback
 
-## 8. Harness packages
-
-Antigravity owns its command and conversation metadata access. Codex owns thread validation, JSON protocol handling, helper process lifecycle and queue acknowledgement handling in separate modules. Both return the shared delivery result. The opt-in check uses the same protocol client as the adapter.
+The migration separates contract checks, registry storage, messaging, harnesses,
+and HTTP and delivery in that order. Each slice keeps the existing HTTP and
+routing behavior. Revert dependent slices in reverse order and run both suites
+after each revert. When the slices are squash-merged together, retain the
+original PR commits so a rollback branch can apply the reverse patch for the
+relevant slice with `git revert --no-commit <slice-commit>`. Review the resulting
+diff and submit the rollback through a PR.

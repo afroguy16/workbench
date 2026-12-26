@@ -194,7 +194,7 @@ class ScheduleStoreTests(unittest.TestCase):
     def test_dispatch_uses_existing_selector_and_keeps_prompt_bytes_unchanged(self):
         schedule = self.store.create(request(), "client", START)
         config = Config("127.0.0.1", 0, "secret", "roster", "roles", "projects", "brain", "", "")
-        with patch("ovue.dispatch.deliver", return_value=(200, {"ok": True})) as deliver:
+        with patch("ovue.delivery.dispatch.deliver", return_value=(200, {"ok": True})) as deliver:
             result = dispatch_schedule(schedule, REGISTRY, config)
         self.assertEqual(result[0], 200)
         message = deliver.call_args.args[0]
@@ -206,7 +206,7 @@ class ScheduleStoreTests(unittest.TestCase):
     def test_dispatch_accepts_an_individual_handle_selector(self):
         schedule = self.store.create(request(target="@skip"), "client", START)
         config = Config("127.0.0.1", 0, "secret", "roster", "roles", "projects", "brain", "", "")
-        with patch("ovue.dispatch.deliver", return_value=(200, {"ok": True})) as deliver:
+        with patch("ovue.delivery.dispatch.deliver", return_value=(200, {"ok": True})) as deliver:
             dispatch_schedule(schedule, REGISTRY, config)
         self.assertEqual(deliver.call_args.args[0].route.conversations, ("session-skip",))
 

@@ -11,10 +11,10 @@ from unittest.mock import patch, MagicMock
 from ovue import runtime
 from ovue.harnesses.antigravity import agentapi, conversations
 from ovue.config import Config
-from ovue.dispatch import deliver
+from ovue.delivery.dispatch import deliver
 from ovue.messaging.models import Message
 from ovue.registry.store import load_registry
-from ovue.messaging.models import Route
+from ovue.messaging.routing import Route
 
 CID = "12345678-1234-7123-8123-123456789abc"
 OTHER = "abcdefab-1234-7123-8123-123456789abc"

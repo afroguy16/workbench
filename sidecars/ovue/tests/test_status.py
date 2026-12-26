@@ -36,7 +36,7 @@ class StatusTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_codex_status_is_explicitly_unsupported_without_legacy_lookup(self):
-        with patch("ovue.http.conversations.status") as legacy:
+        with patch("ovue.harnesses.antigravity.conversations.status") as legacy:
             self.handler._get_status(SID)
         legacy.assert_not_called()
         status, body = self.responses[0]
@@ -46,7 +46,7 @@ class StatusTests(unittest.TestCase):
         self.assertIsNone(body["latest_reply"])
 
     def test_antigravity_remote_status_is_explicitly_unsupported_with_pending_count(self):
-        with patch("ovue.http.conversations.status") as legacy:
+        with patch("ovue.delivery.status.conversations.status") as legacy:
             self.handler._get_status(REMOTE_SID)
             antigravity_remote.send_message(REMOTE_SID, "queued prompt", self.inbox_dir)
             self.handler._get_status(REMOTE_SID)
@@ -63,14 +63,14 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(body1["pending_inbox_count"], 1)
 
     def test_legacy_status_still_uses_conversation_service(self):
-        with patch("ovue.http.conversations.status", return_value={"ok": True}) as legacy:
+        with patch("ovue.harnesses.antigravity.conversations.status", return_value={"ok": True}) as legacy:
             self.handler._get_status("legacy")
         legacy.assert_called_once()
         self.assertEqual(self.responses, [(200, {"ok": True})])
 
     def test_invalid_roster_fails_closed(self):
         self.roster.write_text("{bad")
-        with patch("ovue.http.conversations.status") as legacy:
+        with patch("ovue.harnesses.antigravity.conversations.status") as legacy:
             self.handler._get_status(SID)
         legacy.assert_not_called()
         self.assertEqual(self.responses[0][0], 503)
@@ -83,7 +83,7 @@ class StatusTests(unittest.TestCase):
             self.responses.clear()
             self.handler.headers = {"Content-Length": str(len(body)), "Content-Type": "application/json"}
             self.handler.rfile = BytesIO(body)
-            with patch("ovue.http.deliver", return_value=(200, {"ok": True})) as deliver:
+            with patch("ovue.http.server.deliver", return_value=(200, {"ok": True})) as deliver:
                 self.handler.do_POST()
             self.assertEqual(self.responses[0][0], expected)
             self.assertEqual(deliver.called, expected == 200)
