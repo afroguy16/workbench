@@ -2,6 +2,7 @@
 set -euo pipefail
 
 # Author: Tari (Antigravity Agent) · Driver: Jonathan
+# Updated 26 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: fixed privileged Compose/env paths and allowlisted actions.
 # Scoped on-demand lifecycle helper for the persistent remote-browser container.
 # Keeps idle RAM at 0 MB when stopped while preserving the durable profile volume.
 
@@ -11,26 +12,60 @@ if [[ $# -ne 1 ]]; then
 fi
 
 ACTION="$1"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-COMPOSE_DIR="${REMOTE_BROWSER_COMPOSE_DIR:-${SCRIPT_DIR}}"
-ENV_FILE="${REMOTE_BROWSER_ENV_FILE:-}"
+case "${ACTION}" in
+  start|stop|status) ;;
+  *)
+    echo "Unsupported action: ${ACTION}. Expected start, stop, or status." >&2
+    exit 2
+    ;;
+esac
 SERVICE="remote-browser"
+ROOT_DIR="/etc/remote-browser"
+COMPOSE_FILE="${ROOT_DIR}/docker-compose.yml"
+ENV_FILE="${ROOT_DIR}/browser.env"
+DOCKER_BIN="/usr/bin/docker"
 
-COMPOSE_ARGS=(-f "${COMPOSE_DIR}/docker-compose.yml")
-if [[ -n "${ENV_FILE}" ]]; then
-  COMPOSE_ARGS+=(--env-file "${ENV_FILE}")
+# Unit tests may substitute a temporary root and fake Docker only when unprivileged.
+# A privileged invocation always uses the fixed root-controlled install paths.
+if [[ "${EUID}" -ne 0 ]]; then
+  ROOT_DIR="${REMOTE_BROWSER_TEST_ROOT:-${ROOT_DIR}}"
+  COMPOSE_FILE="${ROOT_DIR}/docker-compose.yml"
+  ENV_FILE="${ROOT_DIR}/browser.env"
+  DOCKER_BIN="${REMOTE_BROWSER_TEST_DOCKER_BIN:-${DOCKER_BIN}}"
 fi
+
+if [[ -L "${ROOT_DIR}" || ! -f "${COMPOSE_FILE}" || -L "${COMPOSE_FILE}" || ! -f "${ENV_FILE}" || -L "${ENV_FILE}" ]]; then
+  echo "Root-controlled remote-browser Compose and environment files are required under ${ROOT_DIR}" >&2
+  exit 1
+fi
+if [[ "${EUID}" -eq 0 ]]; then
+  for path in "${ROOT_DIR}" "${COMPOSE_FILE}" "${ENV_FILE}"; do
+    owner="$(stat -c '%u' "${path}")"
+    mode="$(stat -c '%a' "${path}")"
+    if [[ "${owner}" != "0" || "$((8#${mode} & 0022))" -ne 0 ]]; then
+      echo "Refusing non-root-owned or group/world-writable control path: ${path}" >&2
+      exit 1
+    fi
+  done
+  env_mode="$(stat -c '%a' "${ENV_FILE}")"
+  if [[ "$((8#${env_mode} & 0077))" -ne 0 ]]; then
+    echo "Refusing group/world-accessible environment file: ${ENV_FILE}" >&2
+    exit 1
+  fi
+fi
+
+COMPOSE_ARGS=(compose --project-directory "${ROOT_DIR}" --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
 
 case "${ACTION}" in
   start)
-    docker compose "${COMPOSE_ARGS[@]}" up -d "${SERVICE}"
+    env -i HOME=/root PATH=/usr/bin:/bin "${DOCKER_BIN}" "${COMPOSE_ARGS[@]}" up -d "${SERVICE}"
     ;;
   stop)
     # Stops only the container; the named profile volume remains intact with 0 MB idle RAM.
-    docker compose "${COMPOSE_ARGS[@]}" stop "${SERVICE}"
+    env -i HOME=/root PATH=/usr/bin:/bin "${DOCKER_BIN}" "${COMPOSE_ARGS[@]}" stop "${SERVICE}"
     ;;
   status)
-    docker compose "${COMPOSE_ARGS[@]}" ps "${SERVICE}"
+    env -i HOME=/root PATH=/usr/bin:/bin "${DOCKER_BIN}" "${COMPOSE_ARGS[@]}" ps "${SERVICE}"
     ;;
   *)
     echo "Unsupported action: ${ACTION}. Expected start, stop, or status." >&2

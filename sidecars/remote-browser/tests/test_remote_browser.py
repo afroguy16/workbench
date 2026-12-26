@@ -1,6 +1,7 @@
 """Automated tests for the reusable persistent remote browser kit (#103).
 
 Author: Tari (Antigravity Agent) · Driver: Jonathan
+Updated 26 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: adapted runtime-path assertions for isolated behavior tests.
 """
 
 from __future__ import annotations
@@ -160,14 +161,14 @@ class RemoteBrowserTests(unittest.TestCase):
         self.assertIn('--user-data-dir="${PROFILE_DIR}"', entrypoint)
         self.assertIn("--remote-debugging-address=127.0.0.1", entrypoint)
         self.assertIn("--disable-dev-shm-usage", entrypoint)
-        self.assertIn('DISPLAY_SOCKET="/tmp/.X11-unix/X${DISPLAY_NUM#:}"', entrypoint)
+        self.assertIn('DISPLAY_SOCKET="${DISPLAY_SOCKET_DIR}/X${DISPLAY_NUM#:}"', entrypoint)
         self.assertIn('-S "${DISPLAY_SOCKET}"', entrypoint)
         self.assertIn("socat", entrypoint)
         self.assertIn("INTERNAL_CDP_PORT", entrypoint)
         self.assertIn("INTERNAL_NOVNC_PORT", entrypoint)
         self.assertIn("len(pw) > 8", entrypoint)
         self.assertIn("-localhost", entrypoint)
-        self.assertIn("-passwdfile /run/browser/vnc.pass", entrypoint)
+        self.assertIn('-passwdfile "${RUNTIME_DIR}/vnc.pass"', entrypoint)
         self.assertNotIn("-storepasswd", entrypoint)
         self.assertNotIn("$(tr", entrypoint)
 
