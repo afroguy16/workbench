@@ -5,12 +5,15 @@ Author: Tari (Antigravity Agent) · Driver: Jonathan
 
 from __future__ import annotations
 
+import http.server
+import json
 import os
 from pathlib import Path
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 KIT_DIR = Path(__file__).resolve().parents[1]
@@ -104,6 +107,40 @@ class RemoteBrowserTests(unittest.TestCase):
         self.assertEqual(result["page_count"], 1)
         self.assertEqual(result["pages"][0]["title"], "Non-sensitive Test Page")
 
+        # Real loopback TCP HTTP check against 127.0.0.1 ephemeral port
+        class _CdpHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if self.path == "/json/version":
+                    payload = {"Browser": "Chrome/130.0.0.0"}
+                elif self.path == "/json/list":
+                    payload = [{"type": "page", "title": "Loopback Test Page", "url": "http://127.0.0.1/test"}]
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args) -> None:  # noqa: A002
+                return
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CdpHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            host, port = server.server_address
+            self.assertEqual(host, "127.0.0.1")
+            live = browser_config.verify_cdp_endpoint(f"http://{host}:{port}")
+            self.assertEqual(live["status"], "ok")
+            self.assertEqual(live["pages"][0]["title"], "Loopback Test Page")
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_profile_persistence_and_container_hardening_hygiene(self) -> None:
         compose = (KIT_DIR / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn('user: "10001:10001"', compose)
@@ -118,6 +155,9 @@ class RemoteBrowserTests(unittest.TestCase):
         self.assertIn('--user-data-dir="${PROFILE_DIR}"', entrypoint)
         self.assertIn("--remote-debugging-address=127.0.0.1", entrypoint)
         self.assertIn("-localhost", entrypoint)
+        self.assertIn("-passwdfile /run/browser/vnc.pass", entrypoint)
+        self.assertNotIn("-storepasswd", entrypoint)
+        self.assertNotIn("$(tr", entrypoint)
 
         proc = subprocess.run(["bash", "-n", str(KIT_DIR / "entrypoint.sh")], check=False)
         self.assertEqual(proc.returncode, 0)

@@ -42,7 +42,7 @@ volumes:
 
 secrets:
   vnc_password:
-    file: ${VNC_PASSWORD_FILE:?Set VNC_PASSWORD_FILE to a host-only 0600 password file}
+    file: ${VNC_PASSWORD_FILE:?missing}
 
 networks:
   remote_browser_net:

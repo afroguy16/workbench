@@ -33,11 +33,19 @@ XVFB_PID=$!
 
 trap 'kill -TERM "${XVFB_PID}" 2>/dev/null || true' EXIT INT TERM
 
-# Store VNC password in a user-private file without passing it on the command line.
-x11vnc -storepasswd "$(tr -d '\r\n' < "${VNC_PASSWORD_FILE}")" /run/browser/vnc.pass >/dev/null
+# Write VNC password to a user-private file without passing it in process arguments.
+python3 - <<'PY'
+import os
+from pathlib import Path
+
+pw = Path(os.environ["VNC_PASSWORD_FILE"]).read_text(encoding="utf-8").strip("\r\n")
+if not pw:
+    raise SystemExit("VNC_PASSWORD_FILE is empty")
+Path("/run/browser/vnc.pass").write_text(pw + "\n", encoding="utf-8")
+PY
 chmod 0600 /run/browser/vnc.pass
 
-x11vnc -display "${DISPLAY_NUM}" -localhost -rfbport 5900 -rfbauth /run/browser/vnc.pass -forever -shared -quiet &
+x11vnc -display "${DISPLAY_NUM}" -localhost -rfbport 5900 -passwdfile /run/browser/vnc.pass -forever -shared -quiet &
 websockify --web=/usr/share/novnc "${NOVNC_BIND_HOST}:${NOVNC_PORT}" 127.0.0.1:5900 &
 
 exec chromium \
