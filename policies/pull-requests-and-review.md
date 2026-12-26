@@ -98,7 +98,7 @@ Explicit driver authorization before merge is required only for **irreversible o
 
 ### 3.2 Required checks
 
-Before merge, all required CI checks must pass on the current PR head, including the PR description and Review evidence gates when configured. Missing, skipped, pending, or failing required checks block merge. Workbench’s default-branch ruleset requires both gates and resolved review conversations. The Review status gate also requires Clad approval on the current head and no active change requests. Repositories adopting Workbench must apply equivalent protections before claiming compliance. The reviewer records if no checks are configured; the owner may proceed only with explicit driver authorization.
+Before merge, all required CI checks must pass on the current PR head, including the PR description and Review evidence gates when configured. Missing, skipped, pending, or failing required checks block merge. Workbench’s default-branch ruleset requires both gates and resolved review conversations. The Review status gate also requires Clad approval on the current head and no active change requests. Repositories adopting Workbench must apply equivalent protections before claiming compliance. If no checks are configured, the reviewer records that fact and verifies the change directly before merging (explicit driver authorization is still required only for irreversible or high-risk changes, as stated in §3.1).
 
 ### 3.3 Merge method
 
