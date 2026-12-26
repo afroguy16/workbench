@@ -12,7 +12,7 @@ import time
 from typing import Dict, List, Tuple
 import uuid
 
-from .agentapi import Delivery
+from .harnesses.result import Delivery
 
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 MAX_WAIT_SECONDS = 30.0

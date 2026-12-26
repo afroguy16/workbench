@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from ovue import agentapi, conversations, runtime
+from ovue import runtime
+from ovue.harnesses.antigravity import agentapi, conversations
 from ovue.config import Config
 from ovue.dispatch import deliver
 from ovue.messaging.models import Message
@@ -44,7 +45,7 @@ class RuntimeDestinationTests(unittest.TestCase):
                 with patch("ovue.runtime.socket.getaddrinfo", return_value=[
                         resolved_ipv4("203.0.113.8", 2345)]), \
                      patch("urllib.request.OpenerDirector.open") as request, \
-                     patch("ovue.agentapi.subprocess.run") as send:
+                     patch("ovue.harnesses.antigravity.agentapi.subprocess.run") as send:
                     with self.assertRaises(runtime.RuntimeUnavailable):
                         conversations.status(CID, self.config)
                     code, result = deliver(Message("hello", Route(conversations=(CID,))),
@@ -104,9 +105,9 @@ class RuntimeDestinationTests(unittest.TestCase):
 
                 metadata = json.dumps({"conversation": {"id": CID, "state": {"runState": "IDLE"}}})
                 with patch("ovue.runtime.socket.getaddrinfo", side_effect=changing_resolver), \
-                     patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+                     patch("ovue.harnesses.antigravity.agentapi.subprocess.run", return_value=MagicMock(
                          returncode=0, stdout=metadata)), \
-                     patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
+                     patch("ovue.harnesses.antigravity.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
                     code, _ = deliver(Message("hello", Route(conversations=(CID,))),
                                       load_registry(config), config)
                 self.assertEqual(code, 200)
@@ -146,7 +147,7 @@ class RuntimeDestinationTests(unittest.TestCase):
                                "ANTIGRAVITY_LS_ADDRESS": f"localhost:{port}",
                                "ANTIGRAVITY_CSRF_TOKEN": "synthetic"}
                         with patch("ovue.runtime.socket.getaddrinfo", side_effect=resolver), \
-                             patch("ovue.agentapi.subprocess.run") as send:
+                             patch("ovue.harnesses.antigravity.agentapi.subprocess.run") as send:
                             if cli:
                                 with self.assertRaisesRegex(runtime.RuntimeUnavailable, "(?i)ambiguous"):
                                     helper.register(env, str(self.roster), config.runtime_dir, config.cli_home)
@@ -199,9 +200,9 @@ class RuntimeDestinationTests(unittest.TestCase):
                         runtime.write_record(config.runtime_dir, CID, f"localhost:{port}", "synthetic")
                     metadata = json.dumps({"conversation": {"id": CID, "state": {"runState": "IDLE"}}})
                     with patch("ovue.runtime.socket.getaddrinfo", side_effect=resolver), \
-                         patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+                         patch("ovue.harnesses.antigravity.agentapi.subprocess.run", return_value=MagicMock(
                              returncode=0, stdout=metadata)), \
-                         patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
+                         patch("ovue.harnesses.antigravity.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
                         self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
                         code, _ = deliver(Message("hello", Route(conversations=(CID,))),
                                           load_registry(config), config)
@@ -216,7 +217,7 @@ class RuntimeDestinationTests(unittest.TestCase):
         with patch.dict("os.environ", {"HTTP_PROXY": "http://proxy.invalid",
                                       "https_proxy": "http://proxy.invalid",
                                       "ALL_PROXY": "http://proxy.invalid"}), \
-             patch("ovue.agentapi.subprocess.run") as run:
+             patch("ovue.harnesses.antigravity.agentapi.subprocess.run") as run:
             run.return_value.returncode = 0
             self.assertTrue(agentapi.send_message(CID, "hello", connection=connection).ok)
         env = run.call_args.kwargs["env"]

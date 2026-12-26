@@ -6,8 +6,8 @@ import urllib.error
 import urllib.request
 from typing import Optional
 
-from .config import Config
-from . import runtime
+from ... import runtime
+from ...config import Config
 
 
 def get_meta(conversation_id: str, config: Config, connection=None) -> Optional[dict]:

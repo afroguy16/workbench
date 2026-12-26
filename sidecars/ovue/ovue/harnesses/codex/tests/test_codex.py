@@ -8,7 +8,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from ovue import codex
+from ovue.harnesses.codex import adapter as codex
+from ovue.harnesses.codex import process as codex_process
 
 SESSION = "12345678-1234-7123-8123-123456789abc"
 
@@ -139,10 +140,10 @@ class CodexTests(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertTrue("timed out" in result.error or "uncertain" in result.error)
         for _ in range(100):
-            if SESSION not in codex._active:
+            if SESSION not in codex_process.active_sessions():
                 break
             time.sleep(0.01)
-        self.assertNotIn(SESSION, codex._active)
+        self.assertNotIn(SESSION, codex_process.active_sessions())
         self.assertLessEqual([x["method"] for x in self.calls()].count("queue"), 1)
 
     def test_duplicate_in_flight_is_rejected(self):
@@ -151,7 +152,7 @@ class CodexTests(unittest.TestCase):
                 SESSION, str(self.root), "hi", str(self.binary), timeout=0.3))
             thread.start()
             for _ in range(100):
-                if SESSION in codex._active:
+                if SESSION in codex_process.active_sessions():
                     break
                 time.sleep(0.005)
             result = codex.send_message(SESSION, str(self.root), "hi", str(self.binary))
