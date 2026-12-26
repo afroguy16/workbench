@@ -2,14 +2,14 @@
 
 from typing import Tuple
 
-from . import antigravity_remote, runtime
-from .harnesses.antigravity import agentapi, conversations
-from .harnesses.codex import adapter as codex
-from .config import Config
-from .messaging.labels import render_prompt
-from .messaging.models import Message
-from .registry.identity import Registry, registered_agent, target_harness
-from .messaging.routing import select_targets
+from .. import antigravity_remote, runtime
+from ..harnesses.antigravity import agentapi, conversations
+from ..harnesses.codex import adapter as codex
+from ..config import Config
+from ..messaging.labels import render_prompt
+from ..messaging.models import Message
+from ..registry.identity import Registry, registered_agent, target_harness
+from ..messaging.routing import select_targets
 
 
 def deliver(message: Message, registry: Registry, config: Config) -> Tuple[int, dict]:

@@ -11,10 +11,10 @@ from unittest.mock import MagicMock, patch
 from ovue import runtime
 from ovue.harnesses.antigravity import agentapi, conversations
 from ovue.config import Config
-from ovue.dispatch import deliver
+from ovue.delivery.dispatch import deliver
 from ovue.messaging.models import Message
 from ovue.registry.store import load_registry
-from ovue.messaging.models import Route
+from ovue.messaging.routing import Route
 from tests.test_runtime import CID, helper
 from tests.test_runtime_http import language_server
 

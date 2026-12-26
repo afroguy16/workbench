@@ -1,6 +1,6 @@
 import unittest
 
-from ovue.auth import extract_token, is_authorized
+from ovue.http.auth import extract_token, is_authorized
 
 
 class AuthTests(unittest.TestCase):
