@@ -32,7 +32,7 @@ The companion container files live in [the remote browser sidecar kit](../sideca
 ### 2.2 Authenticated private remote-view endpoint (operator sign-in)
 
 1. Initial sign-in, 2FA, and re-authentication use an authenticated `x11vnc` + `noVNC` endpoint bound strictly to loopback (`127.0.0.1:6080`) or a private host interface behind an authenticated tunnel or reverse proxy.
-2. The VNC password is stored in a host-only `0600` file (`VNC_PASSWORD_FILE`), mounted as a Docker secret (`/run/secrets/vnc_password`), and never passed on the command line or committed to any repository.
+2. The VNC password is stored in a host-only `0600` file owned by `10001:10001` (`VNC_PASSWORD_FILE`, matching the container's unprivileged UID `10001` so the Compose bind-mounted secret is readable), mounted at `/run/secrets/vnc_password`, and never passed on the command line or committed to any repository.
 3. `entrypoint.sh` refuses to start if `VNC_PASSWORD_FILE` is missing/empty or if `NOVNC_BIND_HOST` is `0.0.0.0` or `::`.
 
 ### 2.3 Private CDP and automation bridge attachment

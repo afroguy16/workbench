@@ -165,6 +165,10 @@ class RemoteBrowserTests(unittest.TestCase):
     def test_docs_and_skill_hygiene(self) -> None:
         doc = (REPO_ROOT / "docs" / "persistent-remote-browser.md").read_text(encoding="utf-8")
         self.assertNotIn("—", doc)
+        self.assertIn("10001:10001", doc)
+        self.assertNotIn("root:root", doc)
+        env_example = (KIT_DIR / "browser.env.example").read_text(encoding="utf-8")
+        self.assertIn("0600 owned by 10001:10001", env_example)
         skill = (REPO_ROOT / "skills" / "persistent-remote-browser" / "SKILL.md").read_text(encoding="utf-8")
         self.assertTrue(skill.startswith("---\nname: persistent-remote-browser\n"))
         self.assertIn("../../docs/persistent-remote-browser.md", skill)
