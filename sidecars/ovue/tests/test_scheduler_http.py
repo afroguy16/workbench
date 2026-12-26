@@ -80,6 +80,19 @@ class SchedulerHttpTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/schedules", body)[0], 400)
         self.assertEqual(self.request("GET", "/schedules/missing")[0], 404)
 
+    def test_traffic_control_accepts_batch_snapshot_and_lists_state(self):
+        body = {"agent_id": "agent-a", "tasks": [
+            {"task_id": "WB-102", "state": "active", "note": "implementation"},
+            {"task_id": "WB-99", "state": "blocked", "subscribers": "@DevOne"},
+        ]}
+        status, response = self.request("POST", "/traffic-control/heartbeat", body)
+        self.assertEqual(status, 200)
+        self.assertEqual([task["task_id"] for task in response["tasks"]], ["WB-102", "WB-99"])
+        status, listed = self.request("GET", "/traffic-control/tasks?agent_id=agent-a")
+        self.assertEqual(status, 200)
+        self.assertEqual([task["state"] for task in listed["tasks"]], ["active", "blocked"])
+        self.assertEqual(self.request("POST", "/traffic-control/heartbeat", body, auth=False)[0], 401)
+
 
 if __name__ == "__main__":
     unittest.main()

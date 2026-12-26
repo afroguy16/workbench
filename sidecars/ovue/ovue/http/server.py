@@ -14,8 +14,13 @@ from ..delivery.dispatch import deliver
 from ..delivery import inbox as delivery_inbox
 from ..delivery import status as delivery_status
 from ..messaging.payload import parse_message
+from ..messaging.routing import parse_route
 from ..registry.store import empty_registry, load_registry
 from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker, validate_target
+from ..traffic_control import (
+    TaskStatusStore, TrafficControlError, dispatch_transition,
+    validate_heartbeat_request, run_worker as run_traffic_worker,
+)
 
 
 class _Server(ThreadingHTTPServer):
@@ -66,8 +71,9 @@ def _parse_ack_message_ids(raw_body: bytes):
     raise ValueError("'message_ids' is required")
 
 
-def make_handler(config: Config, schedule_store=None):
+def make_handler(config: Config, schedule_store=None, task_status_store=None):
     schedules = schedule_store or ScheduleStore(config.schedules_path)
+    task_statuses = task_status_store or TaskStatusStore(config.task_status_path)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -132,6 +138,8 @@ def make_handler(config: Config, schedule_store=None):
                 self._get_inbox(unquote(segment), parsed.query)
             elif path == "/schedules":
                 self._get_schedules()
+            elif path == "/traffic-control/tasks":
+                self._get_task_statuses(parsed.query)
             elif path.startswith("/schedules/"):
                 self._get_schedule(unquote(path[len("/schedules/"):].strip("/")))
             else:
@@ -146,6 +154,21 @@ def make_handler(config: Config, schedule_store=None):
                 self._send(503, {"ok": False, "error": str(exc)})
                 return
             self._send(200, {"ok": True, "schedules": items})
+
+        def _get_task_statuses(self, query: str):
+            if not self._authorized():
+                return
+            params = parse_qs(query, keep_blank_values=True)
+            agent_ids = params.get("agent_id", [])
+            if len(agent_ids) != 1 or not agent_ids[0].strip():
+                self._send(400, {"ok": False, "error": "Provide one non-empty agent_id"})
+                return
+            try:
+                items = task_statuses.list_for_agent(agent_ids[0].strip())
+            except (TrafficControlError, OSError):
+                self._send(503, {"ok": False, "error": "Task status storage is unavailable"})
+                return
+            self._send(200, {"ok": True, "tasks": items})
 
         def _get_schedule(self, schedule_id: str):
             if not self._authorized():
@@ -287,6 +310,9 @@ def make_handler(config: Config, schedule_store=None):
             if trimmed == "/schedules":
                 self._post_schedule()
                 return
+            if trimmed == "/traffic-control/heartbeat":
+                self._post_task_heartbeat()
+                return
             if trimmed.startswith("/schedules/"):
                 self._post_schedule_action(trimmed[len("/schedules/"):])
                 return
@@ -325,6 +351,41 @@ def make_handler(config: Config, schedule_store=None):
 
             status, body = deliver(message, registry, config)
             self._send(status, body)
+
+        def _post_task_heartbeat(self):
+            if not self._authorized():
+                return
+            raw_body = self._read_body()
+            if raw_body is None:
+                return
+            try:
+                data = json.loads(raw_body.decode("utf-8"))
+                agent_id, tasks = validate_heartbeat_request(data)
+            except (UnicodeDecodeError, json.JSONDecodeError, TrafficControlError) as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            if any(task.get("subscribers") is not None for task in tasks):
+                try:
+                    registry = load_registry(config)
+                except ValueError:
+                    self._send(503, {"ok": False, "error": "Ovue registry is unavailable"})
+                    return
+                try:
+                    for task in tasks:
+                        if task.get("subscribers") is not None:
+                            parse_route(task["subscribers"], registry)
+                except ValueError as exc:
+                    self._send(400, {"ok": False, "error": str(exc)})
+                    return
+            try:
+                updated = task_statuses.heartbeat_batch(agent_id, tasks)
+            except ValueError as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Task status storage is unavailable"})
+                return
+            self._send(200, {"ok": True, "tasks": updated})
 
         def _post_schedule(self):
             if not self._authorized():
@@ -368,6 +429,7 @@ def make_handler(config: Config, schedule_store=None):
 
 def serve(config: Config) -> None:
     schedules = ScheduleStore(config.schedules_path)
+    task_statuses = TaskStatusStore(config.task_status_path)
 
     def registry_loader():
         return load_registry(config)
@@ -380,7 +442,21 @@ def serve(config: Config) -> None:
         name="ovue-scheduler", daemon=True,
     )
     worker.start()
-    server = _Server((config.host, config.port), make_handler(config, schedules))
+    def send_transition(event):
+        try:
+            registry = load_registry(config)
+        except ValueError:
+            return 503, {"ok": False, "error": "Ovue registry is unavailable"}
+        return dispatch_transition(event, registry, config)
+
+    traffic_stop = threading.Event()
+    traffic_worker = threading.Thread(
+        target=run_traffic_worker,
+        args=(task_statuses, send_transition, traffic_stop),
+        name="ovue-traffic-control", daemon=True,
+    )
+    traffic_worker.start()
+    server = _Server((config.host, config.port), make_handler(config, schedules, task_statuses))
     sys.stderr.write(f"[ovue] Listening on http://{config.host}:{config.port}\n")
     sys.stderr.flush()
     server.serve_forever()
