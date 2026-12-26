@@ -2,6 +2,7 @@
 set -euo pipefail
 
 # Author: Tari (Antigravity Agent) · Driver: Jonathan
+# Updated 26 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: made runtime paths injectable for isolated behavior tests.
 # Starts an isolated persistent Chromium session with loopback-bound CDP and authenticated noVNC.
 
 PROFILE_DIR="${BROWSER_PROFILE_DIR:-/data/profile}"
@@ -16,6 +17,8 @@ DISPLAY_WIDTH="${DISPLAY_WIDTH:-1280}"
 DISPLAY_HEIGHT="${DISPLAY_HEIGHT:-800}"
 DISPLAY_DEPTH="${DISPLAY_DEPTH:-24}"
 VNC_PASSWORD_FILE="${VNC_PASSWORD_FILE:-/run/secrets/vnc_password}"
+DISPLAY_SOCKET_DIR="${DISPLAY_SOCKET_DIR:-/tmp/.X11-unix}"
+RUNTIME_DIR="${RUNTIME_DIR:-/run/browser}"
 
 if [[ "${NOVNC_BIND_HOST}" == "0.0.0.0" || "${NOVNC_BIND_HOST}" == "::" ]]; then
   echo "Refusing to bind noVNC to public wildcard address ${NOVNC_BIND_HOST}" >&2
@@ -27,11 +30,11 @@ if [[ ! -s "${VNC_PASSWORD_FILE}" ]]; then
   exit 1
 fi
 
-mkdir -p "${PROFILE_DIR}" /run/browser
+mkdir -p "${PROFILE_DIR}" "${RUNTIME_DIR}"
 chmod 0700 "${PROFILE_DIR}"
 
 export DISPLAY="${DISPLAY_NUM}"
-DISPLAY_SOCKET="/tmp/.X11-unix/X${DISPLAY_NUM#:}"
+DISPLAY_SOCKET="${DISPLAY_SOCKET_DIR}/X${DISPLAY_NUM#:}"
 rm -f "${DISPLAY_SOCKET}"
 
 Xvfb "${DISPLAY_NUM}" -screen 0 "${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}x${DISPLAY_DEPTH}" -nolisten tcp &
@@ -77,11 +80,11 @@ if len(pw) > 8:
         "Warning: classic RFB VNC passwords are truncated to 8 characters by x11vnc; "
         "use <= 8 characters to avoid silent truncation.\n"
     )
-Path("/run/browser/vnc.pass").write_text(pw + "\n", encoding="utf-8")
+Path(os.environ.get("RUNTIME_DIR", "/run/browser"), "vnc.pass").write_text(pw + "\n", encoding="utf-8")
 PY
-chmod 0600 /run/browser/vnc.pass
+chmod 0600 "${RUNTIME_DIR}/vnc.pass"
 
-x11vnc -display "${DISPLAY_NUM}" -localhost -rfbport 5900 -passwdfile /run/browser/vnc.pass -forever -shared -quiet &
+x11vnc -display "${DISPLAY_NUM}" -localhost -rfbport 5900 -passwdfile "${RUNTIME_DIR}/vnc.pass" -forever -shared -quiet &
 PIDS+=("$!")
 
 if [[ "${BRIDGE_FORWARD}" == "1" ]]; then

@@ -1,6 +1,7 @@
 # Reusable persistent remote browser
 
 Author: Tari (Antigravity Agent) · Driver: Jonathan
+Updated 26 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: documented fixed root-controlled lifecycle-helper paths.
 
 ## 1. Purpose and API-first rule
 
@@ -67,7 +68,8 @@ Default resource caps per remote-browser container (configured in `sidecars/remo
 ### On-demand lifecycle (`remote-browser-ctl`) and idle hygiene
 
 - On RAM-constrained hosts, keep the container stopped when idle (**0 MB idle RAM** while preserving the named `workbench_browser_profile` volume).
-- Use the scoped `sidecars/remote-browser/remote-browser-ctl` helper (`remote-browser-ctl start | stop | status`) via a host-scoped wrapper or sudoers entry so agents can wake and stop only the `remote-browser` service without Docker group access or human admin intervention.
+- Install the helper as a root-owned executable and install the Compose kit under root-controlled `/etc/remote-browser/` (`docker-compose.yml` and `browser.env`, with the env file mode `0600`). The helper ignores caller-supplied Compose/env paths, clears the caller environment before invoking Docker, and accepts only `start`, `stop`, or `status`. A host-scoped wrapper or sudoers entry should expose only those three arguments; agents do not need Docker group access or human admin intervention.
+- The helper refuses missing, symlinked, non-root-owned, or group/world-writable control files when run as root. The environment file should reference a root-controlled VNC password file.
 - Optionally pair `remote-browser-ctl stop` with a host cron or systemd timer for idle auto-stop after inactivity.
 
 ### Local vs separate worker placement
