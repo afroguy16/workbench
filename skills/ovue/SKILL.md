@@ -9,6 +9,7 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: linked Codex receiver setup.
 Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: include the CLI runtime helper in updates.
+Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: add Ovue Scheduler composition dos and don'ts.
 
 Follow these sections in order to install, update, or verify Ovue for the user's current project.
 
@@ -43,3 +44,13 @@ Antigravity auto-creates an empty sidecar project and overwrites `sidecars.ovue.
 
 - Verify `GET http://127.0.0.1:8787/health` returns `200 OK` (`{"status": "ok", "service": "ovue"}`).
 - Give the user the ready-to-test `POST http://127.0.0.1:8787/ovue` example (headers `Content-Type: application/json` and `X-Ovue-Secret` from `~/.gemini/config/sidecars/ovue/sidecar.json`, body `{"message": {"prompt": "Hello from Ovue!"}}`).
+
+## 5. Schedule composition dos and don'ts
+
+Keep Ovue Scheduler usage predictable and low-noise without rigid templates:
+
+- **Do** match `interval_seconds` to the workload (for example, `180`–`300` seconds for a live deploy check; `7200`–`43200` seconds for standing pulses or standups).
+- **Do** set `max_runs` or `expires_at` on every temporary or hot-work schedule so it auto-completes or expires back to sleep when done.
+- **Do** write an explicit, self-contained action checklist in `prompt` (avoid vague prompts like `"check status"`, since the receiver may wake after a context reset).
+- **Don't** broadcast standing schedules to `@all` or idle agents; target the accountable owner (such as `@tpm` or `@cos`) who pulls in only active agents.
+- **Don't** stack duplicate schedules; inspect `GET /schedules` first, and pause or archive finished schedules.
