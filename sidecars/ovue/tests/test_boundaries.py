@@ -15,9 +15,11 @@ EDGES = {
     "http": {"http.server"},
     "http.auth": set(),
     "http.server": {"http.auth", "config", "delivery.dispatch", "delivery.inbox",
-                    "delivery.status", "delivery.antigravity_queue",
-                    "messaging.payload", "registry.store",
-                    "messaging.routing", "registration", "scheduler", "traffic_control"},
+                    "delivery.status", "delivery.antigravity_queue", "messaging.payload", "registry.store",
+                    "messaging.routing", "registration", "scheduler", "traffic_control",
+                    "github_event_bridge"},
+    "github_event_bridge": {"delivery.dispatch", "messaging.models", "messaging.routing",
+                            "traffic_control"},
     "registry": set(),
     "registry.identity": set(),
     "registry.store": {"config", "registry.identity"},
@@ -128,15 +130,20 @@ def check_graph(graph, allowed):
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
     "file": {"registry.store", "harnesses.antigravity.conversations", "delivery.queue_store",
-             "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control"},
+             "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control",
+             "github_event_bridge"},
     "environment": {"config", "harnesses.antigravity.agentapi", "registration", "runtime"},
     "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process", "registration"},
     "path": {"delivery.queue_store", "config", "registry.store", "harnesses.antigravity.conversations",
-             "harnesses.codex.adapter", "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control"},
+             "harnesses.codex.adapter", "antigravity_remote", "runtime", "registration", "scheduler",
+             "traffic_control", "github_event_bridge"},
     "storage": {"delivery.queue_store", "antigravity_remote"},
     "network": {"harnesses.antigravity.conversations", "http.server", "runtime"},
 }
-LEGACY_FS_MODULES = {"antigravity_remote", "runtime", "registration", "scheduler", "traffic_control"}
+LEGACY_FS_MODULES = {
+    "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control",
+    "github_event_bridge",
+}
 
 
 def capability_errors(name, source):

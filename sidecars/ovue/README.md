@@ -1,5 +1,7 @@
 # Ovue
 
+Updated 26 Dec 2026 by Tolu (Codex Agent) · Driver: Jonathan: document the configurable authenticated GitHub Event Bridge.
+
 Updated 26 Dec 2026 by Tolu (Codex Agent) · Driver: Jonathan: document reusable Traffic Control task heartbeats and transition notifications.
 
 Updated 25 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: document reusable recurring schedules.
@@ -43,7 +45,7 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 
 ## 4. Endpoints
 
-- **Authentication:** All endpoints except `GET /health` require `X-Ovue-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
+- **Authentication:** All endpoints except `GET /health` and the HMAC-authenticated `POST /github/events` require `X-Ovue-Secret: <OVUE_SECRET>` or `Authorization: Bearer <OVUE_SECRET>` (returns `401 Unauthorized` if missing or invalid).
 - `GET /health`: liveness check (`200 OK`).
 - `GET /status/<conversation_id>`: authenticated status and latest reply lookup for local Antigravity. Codex returns `501` with `status_supported: false` and null status fields. Antigravity Remote Agents returns `501` with `status_supported: false`, null status fields, and `pending_inbox_count`.
 - `GET /messages/<message_id>`: authenticated Antigravity queue state and original timestamp. The response omits message content.
@@ -59,12 +61,41 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `POST /schedules/<schedule_id>/activate`, `/pause`, `/resume`, and `/archive`: change schedule state. Activation starts the interval clock; it does not dispatch immediately.
 - `POST /traffic-control/heartbeat`: refresh one agent's full open-task snapshot. Each task contains `task_id`, `state` (`active`, `blocked`, `ready_for_review`, `changes_requested`, `approved`, or `merged`), optional short `note`, and optional task-specific `subscribers` selector using the standard Ovue route grammar. Optional `debounce_seconds` and `cooldown_seconds` control transition dispatch. Same-state updates refresh `heartbeat_at` without dispatching.
 - `GET /traffic-control/tasks?agent_id=<id>`: read the stored state and timestamps for one agent's tasks.
+- `POST /github/events`: GitHub webhook receiver requiring `X-GitHub-Event`, `X-GitHub-Delivery`, and an `X-Hub-Signature-256` HMAC-SHA256 verified with `OVUE_GITHUB_WEBHOOK_SECRET`. It does not use or log the general Ovue secret. It accepts ready-for-review and closed/merged pull request events, submitted approved/changes-requested reviews, and failures for explicitly configured required checks. Unsupported or unmapped events are acknowledged without dispatch.
 
 Schedule states are `draft`, `active`, `paused`, `completed`, `expired`, and `archived`. A successful dispatch increments the run count. A failed delivery is recorded with its time and HTTP status but does not count as a successful run. Reaching `max_runs` completes the schedule. Reaching `expires_at` expires it. Completed and expired schedules can be archived; archived schedules are terminal. Each schedule is independent and survives service restarts. Scheduler events record actor, schedule, time, action, and bounded result data. Routine logs and event records do not include prompts or credentials. Selectors resolve against the current shared Ovue registry when each run is due.
 
 Schedule state is stored in a private local JSON file. Set `OVUE_SCHEDULES_PATH` to choose another local storage location. No schedule data is sent to a client-specific service.
 
 Traffic Control state and pending transition data are stored separately in a private local JSON file. Set `OVUE_TASK_STATUS_PATH` to choose another local storage location. The heartbeat is a batch snapshot sent at each agent turn end. Ovue persists state first, diffs state transitions in ordinary code, and sends actionable transitions through the existing Ovue selector and delivery path after the debounce and cooldown windows. Subscriber selectors are supplied by the caller at runtime; this repository contains no client subscriber configuration. Traffic Control complements Scheduler and does not change schedule behavior.
+
+The GitHub Event Bridge routes each configured transition through Ovue's existing selector and delivery path. GitHub delivery IDs are persisted for seven days, and an event fingerprint for the same repository, pull request or check, transition, and route is debounced for the configured interval. Failed deliveries remain retryable. The private local event ledger is stored at `OVUE_GITHUB_EVENT_STATE_PATH`.
+
+Set `OVUE_GITHUB_WEBHOOK_SECRET` and `OVUE_GITHUB_EVENT_CONFIG` in host-local configuration outside this repository to enable the receiver. The configuration file maps repositories and event kinds to Ovue selectors; it can also name required checks and map normalized transitions to Traffic Control task updates. Example shape (replace the illustrative selectors and task fields in the private configuration):
+
+```json
+{
+  "debounce_seconds": 5,
+  "repositories": {
+    "owner/repo": {
+      "routes": {
+        "pull_request.ready_for_review": "@reviewer",
+        "pull_request.merged": {"roles": ["@tpm", "@cos"]},
+        "review.changes_requested": "@author",
+        "check.failed": "@dev"
+      },
+      "required_checks": ["CI"],
+      "traffic_control": {
+        "review.approved": [
+          {"agent_id": "agent-id", "task": {"task_id": "TASK-ID", "state": "approved"}}
+        ]
+      }
+    }
+  }
+}
+```
+
+Traffic Control mappings are optional. Each mapping uses the existing heartbeat task schema and is applied through the task-status store hook, so an unchanged state remains silent. This allows task state updates to work even when no Ovue subscriber route is configured for that event. Keep consumer repository names, subscriber selectors, task mappings, and the webhook secret in the private host configuration.
 
 For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. All three harnesses receive the same prompt, with labels such as the example shown here.
 
@@ -128,6 +159,10 @@ To reach an existing agent on any harness, provide a recipient in `message.to`. 
 - `OVUE_CODEX_BIN` (default `codex` on PATH), the local Codex executable
 - `OVUE_INBOX_DIR` (default `~/.gemini/config/ovue/inbox`), the host directory for durable `antigravity-remote` recipient inboxes
 - `OVUE_SCHEDULES_PATH` (default private local Ovue schedule store)
+- `OVUE_TASK_STATUS_PATH` (default private local Traffic Control state store)
+- `OVUE_GITHUB_WEBHOOK_SECRET` (required to enable GitHub webhook authentication; keep outside the repository)
+- `OVUE_GITHUB_EVENT_CONFIG` (private JSON repository and subscriber mapping file; no default)
+- `OVUE_GITHUB_EVENT_STATE_PATH` (default private local webhook dedupe/debounce ledger)
 - `OVUE_REGISTER_ME_PATH` (default `<directory of OVUE_ROSTER_PATH>/register_me.py`), the shared registration script delegated to by `POST /agents/register`
 
 - `OVUE_QUEUE_PATH` (default `~/.local/state/ovue/queue.sqlite3` expanded to an absolute path), the private Antigravity queue database
