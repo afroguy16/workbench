@@ -135,7 +135,9 @@ def capability_errors(name, source):
             if symbol in {"__import__", "eval", "exec", "importlib.import_module"}:
                 errors.append(f"{name}: dynamic execution {symbol}")
             cap = None
-            if symbol in {"open", "builtins.open"} or symbol.endswith((".read_text", ".read_bytes", ".write_text", ".write_bytes")):
+            if symbol in {"open", "builtins.open"} or symbol.endswith(
+                (".open", ".read_text", ".read_bytes", ".write_text", ".write_bytes")
+            ):
                 cap = "file"
             elif symbol.startswith(("subprocess.", "os.kill", "os.spawn", "os.exec")) or symbol == "os.system":
                 cap = "process"
@@ -154,6 +156,9 @@ def capability_errors(name, source):
         elif isinstance(node, ast.Attribute) and qualified(node) == "os.environ":
             if name not in CAPABILITIES["environment"]:
                 errors.append(f"{name}: environment access via os.environ")
+        elif isinstance(node, ast.Subscript) and qualified(node.value) == "os.environ":
+            if name not in CAPABILITIES["environment"]:
+                errors.append(f"{name}: environment access via os.environ subscript")
         elif isinstance(node, ast.ClassDef):
             for base in node.bases:
                 if qualified(base) == "http.server.ThreadingHTTPServer" and name not in CAPABILITIES["network"]:
@@ -190,6 +195,8 @@ class BoundaryTests(unittest.TestCase):
         )
         self.assertTrue(capability_errors("messaging.payload", "import subprocess as s\ns.run([])"))
         self.assertTrue(capability_errors("messaging.payload", "open('file')"))
+        self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path\nPath('file').open()"))
+        self.assertTrue(capability_errors("messaging.payload", "from os import environ as env\nenv['OVUE_SECRET']"))
         self.assertTrue(capability_errors("messaging.payload", "__import__('os')"))
 
 
