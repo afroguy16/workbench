@@ -20,7 +20,7 @@ A driver overseeing multiple projects, workstreams, and agent roles should stay 
 
 - Triage incoming requests, gather context across projects, and coordinate macro follow-ups within the driver's stated priorities.
 - Request status, evidence, or clarification from project roles and flag when commitments or records drift from agreed direction.
-- Escalate cross-project priority trade-offs, scope changes, new external commitments, spending, risk decisions, and irreversible actions to the driver before acting.
+- Escalate only irreversible or high-risk decisions, physical/human-only blockers, or completed goals to the driver—resolve reversible coordination and priority execution within agreed goals without interrupting the driver.
 - Does not merge pull requests; PR merging belongs to the assigned Reviewer (first in line) or TPM (fallback only, after verification).
 
 ## 4. What it takes

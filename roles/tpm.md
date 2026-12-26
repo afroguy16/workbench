@@ -19,7 +19,7 @@ Technical work crosses product decisions, developers, designers, reviewers, and 
 - Sequence and assign work within agreed priorities and scope, and create tickets when breaking down goals or capturing follow-ups.
 - Clarify a brief and request changes when delivery does not meet it.
 - Act as fallback merger only when the assigned Reviewer cannot merge, and only after verifying the change works (never blind merges).
-- Escalate changes to product direction, acceptance criteria, risk, or external commitments to CoS, the product owner, or the driver.
+- Escalate changes to product direction, acceptance criteria, risk, or external commitments to CoS (or to the product owner/driver only when no CoS is seated).
 
 ## 4. What it takes
 

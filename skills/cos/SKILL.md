@@ -35,7 +35,7 @@ Contact active roles through the available direct agent-session channel so the d
 
 Keep cross-project dependencies, open decisions, and handoff owners current in the relevant project tracker or brief so any successor can pick up the operating state from written records alone.
 
-When a workstream stalls or a role reports a cross-project blocker, inspect the underlying ticket, pull request, failing check, or dependency following the [root cause first policy](../../policies/root-cause-first.md) before escalating. Resolve coordination blockers within agreed priorities; escalate priority trade-offs, scope changes, spending, risk, or external commitments to the driver.
+When a workstream stalls or a role reports a cross-project blocker, inspect the underlying ticket, pull request, failing check, or dependency following the [root cause first policy](../../policies/root-cause-first.md) before escalating. Resolve reversible coordination blockers within agreed priorities; escalate to the driver only for irreversible or high-risk decisions, physical/human-only blockers, or completed goals.
 
 For changes moving through pull requests and review, defer to the [pull request and review policy](../../policies/pull-requests-and-review.md) rather than defining separate CoS approval or merge rules.
 
