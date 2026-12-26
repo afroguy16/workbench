@@ -143,7 +143,7 @@ def normalize_event(event_name: str, payload: dict, delivery_id: str,
     else:
         return None
 
-    if check_state not in {"failure", "error", "timed_out", "action_required"} or check_name not in required_checks:
+    if check_state not in {"failure", "error", "timed_out", "action_required", "startup_failure"} or check_name not in required_checks:
         return None
     pr_data = prs[0] if isinstance(prs, list) and prs and isinstance(prs[0], dict) else None
     number = pr_data.get("number") if pr_data else None

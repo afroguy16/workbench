@@ -69,6 +69,10 @@ class GitHubEventBridgeTests(unittest.TestCase):
                             "agent_id": "dev-agent",
                             "task": {"task_id": "WB-110", "state": "approved"},
                         }],
+                        "check.failed": [{
+                            "agent_id": "dev-agent",
+                            "task": {"task_id": "WB-110", "state": "changes_requested"},
+                        }],
                     },
                 },
             },
@@ -136,6 +140,13 @@ class GitHubEventBridgeTests(unittest.TestCase):
                 "pull_requests": [{"number": 17, "title": "Bridge work"}],
             },
         }, "5b", ("CI",))
+        startup_failure = normalize_event("check_run", {
+            "action": "completed", "repository": {"full_name": REPOSITORY},
+            "check_run": {
+                "name": "CI", "head_sha": "abc123", "conclusion": "startup_failure",
+                "pull_requests": [{"number": 17, "title": "Bridge work"}],
+            },
+        }, "5c", ("CI",))
         irrelevant_check = normalize_event("status", {**check_payload, "context": "preview"}, "6", ("CI",))
 
         self.assertEqual(ready.kind, "pull_request.ready_for_review")
@@ -146,7 +157,36 @@ class GitHubEventBridgeTests(unittest.TestCase):
         self.assertEqual(check.number, 17)
         self.assertEqual(check_run.kind, "check.failed")
         self.assertEqual(check_run.number, 17)
+        self.assertEqual(startup_failure.kind, "check.failed")
+        self.assertEqual(startup_failure.check_name, "CI")
+        self.assertEqual(startup_failure.number, 17)
         self.assertIsNone(irrelevant_check)
+
+    def test_routes_configured_startup_failure_to_subscriber_and_traffic_control(self):
+        tasks = TaskStatusStore(str(Path(self.tmp.name) / "startup-failure-tasks.json"))
+        tasks.heartbeat_batch("dev-agent", [{"task_id": "WB-110", "state": "active"}], self.at)
+        bridge = GitHubEventBridge(
+            SECRET, str(self.config_path), str(Path(self.tmp.name) / "startup-failure-events.json"),
+            lambda event, route: (self.sent.append((event, route)) or (200, {"ok": True})),
+            make_traffic_control_hook(tasks, str(self.config_path)),
+        )
+        payload = {
+            "repository": {"full_name": REPOSITORY},
+            "check_run": {
+                "name": "CI", "head_sha": "abc123", "conclusion": "startup_failure",
+                "pull_requests": [{"number": 17, "title": "Bridge work"}],
+            },
+            "action": "completed",
+        }
+        body = json.dumps(payload, separators=(",", ":")).encode()
+
+        status, response = bridge.handle("check_run", "startup-failure", signed(body), body, self.at)
+
+        self.assertEqual(status, 202)
+        self.assertEqual(response["event"], "check.failed")
+        self.assertEqual(self.sent[0][1], "@dev")
+        self.assertEqual(self.sent[0][0].check_name, "CI")
+        self.assertEqual(tasks.get("dev-agent", "WB-110")["state"], "changes_requested")
 
     def test_routes_configured_subscriber_and_hook_once_for_duplicate_delivery(self):
         status, response = self.send(pr_payload(), delivery="same-delivery", at=self.at)
