@@ -1,0 +1,40 @@
+name: Ticket
+description: A scoped piece of work
+title: "{{TICKET_PREFIX}}- "
+body:
+  - type: markdown
+    attributes:
+      value: The number is added when the issue is submitted.
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Why this work is needed.
+    validations:
+      required: true
+  - type: textarea
+    id: to-do
+    attributes:
+      label: To do
+      description: What should be done, in order.
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: Observable conditions for completion.
+    validations:
+      required: true
+  - type: textarea
+    id: not-in-scope
+    attributes:
+      label: Not in this ticket
+      description: What is excluded.
+    validations:
+      required: true
+  - type: textarea
+    id: needs
+    attributes:
+      label: Needs
+      description: Prerequisites, if any.

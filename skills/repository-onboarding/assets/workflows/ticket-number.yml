@@ -1,0 +1,34 @@
+name: Ticket number
+
+# Prefixes every repository issue with the configured ticket prefix and its immutable GitHub issue number.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  number:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          TICKET_PREFIX: ${{ vars.WORKBENCH_TICKET_PREFIX }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            if (issue.pull_request) {
+              core.notice(`Pull request #${issue.number} is not a ticket issue; its title was not changed.`);
+              return;
+            }
+            if (issue.state === 'closed') return;
+            const prefix = process.env.TICKET_PREFIX;
+            if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix)) { core.setFailed("WORKBENCH_TICKET_PREFIX must be letters or digits, starting with a letter."); return; }
+            const numberText = String(issue.number).padStart(3, "0");
+            const next = prefix + "-" + numberText;
+            const numbered = new RegExp(`^${prefix}-(\\d{3,})\\b`);
+            if (numbered.exec(issue.title)?.[1] === numberText) return;
+            const rest = issue.title.replace(new RegExp(`^${prefix}-\\S*\\s*`, "i"), "").trim() || "Untitled";
+            await github.rest.issues.update({ owner, repo, issue_number: issue.number, title: `${next} ${rest}` });
