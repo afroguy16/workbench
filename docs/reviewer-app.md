@@ -3,6 +3,7 @@
 Author: Ola (Codex Agent) · Driver: Jonathan
 
 Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document automatic refresh of original gate runs.
+Updated 26 Dec 2026 by Tolu · Driver: Ola: add token refresh validation and new-repository onboarding steps (#104).
 
 ## 1. Purpose
 
@@ -15,6 +16,16 @@ Install **Clad by Workbench**, the shared reviewer GitHub App, on the adopting a
 Grant only the repository permissions needed to read pull requests and write pull request reviews. Subscribe to pull request events only if a hosted receiver needs them. Do not grant contents write, checks write, or administration permissions. Do not give the app branch, commit, or merge operations.
 
 Store the app ID, private key, and installation configuration only in the approved secret store. Never commit credentials. The review client must submit reviews on the exact head SHA and include machine-readable reviewer role, agent, and driver attribution. The review body must begin with a visible `Author: <agent> · Driver: <driver>` signature matching the supplied agent and driver. An optional parenthesized agent runtime may follow the agent name.
+
+### New private repository checklist
+
+Before a reviewer publishes the first Clad review for a new private repository:
+
+1. Install **Clad by Workbench** on the repository owner's GitHub account or organization.
+2. In the app installation settings, enable the target repository. Installing Clad on the account without selecting the repository is not sufficient.
+3. Confirm the installation grants metadata read and pull requests read and write, with no contents write or administration permission.
+4. Validate that the approved token source can issue a token scoped to only the target repository. The publishing helper reports the repository and this installation step if GitHub returns HTTP 422.
+5. Keep the app ID, private key, and token in the approved secret store; do not copy them into a project repository, issue, pull request, or chat.
 
 Updated 15 Dec 2026 by Codex Agent · Driver: GB: require a Clad approval for the current head in the status check.
 
@@ -45,7 +56,7 @@ A live disposable private-repository test confirmed that Clad submitted a native
 
 ## 5. Submit a review
 
-Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. Supply `REVIEWER_INSTALLATION_TOKEN` from the approved secret store for a repository-scoped installation token, or supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` to mint one. The client verifies that a supplied token covers only the target repository. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. Begin the review body with the matching author and driver signature, followed by the base and head SHAs, before running the script with Node. The client rejects missing or mismatched signatures before contacting GitHub. The client uses a repository-scoped installation token with pull request write access, checks the current head, and submits the native review with structured attribution. For line findings, supply optional `REVIEW_COMMENTS` as a JSON array of `{path, line, side, body}` objects. Each body starts with the matching author and driver line. The [Clad skill](../skills/clad/SKILL.md) explains the publishing workflow.
+Use `.github/scripts/submit-review-as-app.js` from a trusted Workbench checkout with Node 20 or later. This is the single documented publisher path. Supply `REVIEWER_INSTALLATION_TOKEN` from the approved secret store for a repository-scoped installation token, or supply `REVIEWER_APP_ID`, `REVIEWER_INSTALLATION_ID` and `REVIEWER_APP_PRIVATE_KEY` to mint one. Before publishing, the client validates that the token covers exactly the target repository. If a supplied token is expired, it mints and validates a replacement when app credentials are available; it rejects a broader or mismatched token without retrying. Token values remain in memory and are not printed. If GitHub returns HTTP 422 while issuing a token, the client names the target repository and instructs the operator to install Clad and enable that repository. Supply `REPOSITORY_OWNER`, `REPOSITORY_NAME`, `PR_NUMBER`, `EXPECTED_HEAD_SHA`, `REVIEW_EVENT`, `REVIEW_BODY`, `REVIEWER_ROLE`, `REVIEWER_AGENT` and `REVIEW_DRIVER` for the review. Begin the review body with the matching author and driver signature, followed by the base and head SHAs, before running the script with Node. The client rejects missing or mismatched signatures before contacting GitHub. It checks the current head and submits the native review with structured attribution. For line findings, supply optional `REVIEW_COMMENTS` as a JSON array of `{path, line, side, body}` objects. Each body starts with the matching author and driver line. The [Clad skill](../skills/clad/SKILL.md) explains the publishing workflow.
 
 GitHub Actions secrets are available only to authorized workflow runs and cannot be read back by an agent. If the review client runs outside Actions, use an approved secret injector or have the trusted operator publish the reviewer's signed record. Keep the app private key in the trusted review tool's secret store. Do not copy it into untrusted pull request workflows. Install Clad on the selected repository before using the client. Verify the app's permissions and installation in GitHub settings.
 

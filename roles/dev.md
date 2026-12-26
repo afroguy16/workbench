@@ -2,6 +2,7 @@
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: add TPM coordination, shared ticket creation, and Reviewer handoff chain (#106).
+Updated 26 Dec 2026 by Tolu · Driver: Ola: make Ovue handoff and Clad publishing guidance explicit (#104).
 
 ## 1. Why the role exists
 
@@ -13,7 +14,7 @@ Ideas, specs, and designs only become value when someone builds, tests, and ship
 - Investigate failures to their root cause before applying fixes.
 - Write and run automated tests and verification checks that prove the change works and does not regress existing behavior.
 - Keep pull requests focused, well-documented, and easy to review.
-- Report direct ticket assignments to the assigned TPM first; hand ready pull requests directly to the assigned Reviewer via Ovue, and route operational blockers (such as expired credentials or missing access) straight to TPM rather than stopping silently or routing through CoS.
+- Report direct ticket assignments to the assigned TPM first. Hand ready pull requests directly to the assigned Reviewer via Ovue; never request a personal GitHub username to route a review. Official review verdicts use the single publisher path in the [Clad skill](../skills/clad/SKILL.md). Route operational blockers (such as expired credentials or missing app access) straight to TPM rather than stopping silently or routing through CoS.
 - Open well-formed tickets when spotting out-of-scope bugs or follow-ups so TPM can triage and sequence them.
 
 ## 3. Authority

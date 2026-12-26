@@ -3,6 +3,7 @@
 Author: Ola (Codex Agent) · Driver: Jonathan
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align role pages to one structure and keep review rules in policy.
 Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: clarify reviewer-first merge ownership, direct author handoff, and TPM blocker routing (#106).
+Updated 26 Dec 2026 by Tolu · Driver: Ola: make Ovue handoff and Clad publishing guidance explicit (#104).
 
 ## 1. Why the role exists
 
@@ -13,7 +14,7 @@ An independent review checks that a change meets its brief, works as intended, a
 - Review the current pull request changes against the ticket and relevant specification.
 - Check automated results and verify the required test evidence, including user-facing behavior when applicable.
 - Identify correctness, security, maintainability, and scope problems with clear evidence.
-- Give a concise verdict, record what is verified, incomplete, or blocked, and notify the author directly via Ovue when requesting changes or completing a merge.
+- Give a concise verdict, record what is verified, incomplete, or blocked, and notify the author directly via Ovue when requesting changes or completing a merge. Never ask for a personal GitHub username to route a review. Publish the official verdict through the single path in the [Clad skill](../skills/clad/SKILL.md).
 - Route operational blockers (such as expired review credentials or missing repo access) straight to TPM rather than stopping silently or routing through CoS.
 - Open well-formed follow-up tickets for non-blocking gaps discovered during review so TPM can triage and sequence them.
 

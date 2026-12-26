@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { appJwt, attribution, validateReviewSignature, submitReview } = require('./submit-review-as-app');
+const { appJwt, attribution, validateReviewSignature, getRepositoryScopedToken, submitReview } = require('./submit-review-as-app');
 
 test('App JWT is signed and uses GitHub App issuer', () => {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -26,6 +26,7 @@ test('review submission refuses a changed PR head before posting a review', asyn
   global.fetch = async (url, options) => {
     calls.push({ url, options });
     if (url.endsWith('/access_tokens')) return { ok: true, json: async () => ({ token: 'installation-token' }) };
+    if (url.includes('/installation/repositories')) return { ok: true, json: async () => ({ total_count: 1, repositories: [{ full_name: 'owner/repo' }] }) };
     if (url.endsWith('/pulls/7')) return { ok: true, json: async () => ({ head: { sha: 'new-head' } }) };
     throw new Error('Review must not be submitted');
   };
@@ -35,7 +36,7 @@ test('review submission refuses a changed PR head before posting a review', asyn
       number: 7, expectedHead: 'old-head', event: 'REQUEST_CHANGES', body: 'Author: Boma (Antigravity Agent) · Driver: Jonathan\n\nFix this\n\nReview verdict: changes requested',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     }), /Pull request head changed/);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.deepEqual(JSON.parse(calls[0].options.body), { repositories: ['repo'], permissions: { pull_requests: 'write' } });
   } finally { global.fetch = originalFetch; }
 });
@@ -83,6 +84,7 @@ test('submits the visible signature with matching machine-readable attribution',
   global.fetch = async (url, options) => {
     calls.push({ url, options });
     if (url.endsWith('/access_tokens')) return { ok: true, json: async () => ({ token: 'installation-token' }) };
+    if (url.includes('/installation/repositories')) return { ok: true, json: async () => ({ total_count: 1, repositories: [{ full_name: 'owner/repo' }] }) };
     if (url.endsWith('/pulls/7')) return { ok: true, json: async () => ({ head: { sha: 'head' } }) };
     if (url.endsWith('/pulls/7/reviews')) return { ok: true, json: async () => ({ state: 'APPROVED' }) };
     throw new Error('Unexpected request');
@@ -96,8 +98,8 @@ test('submits the visible signature with matching machine-readable attribution',
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     });
     assert.equal(result.state, 'APPROVED');
-    assert.equal(calls.length, 3);
-    const payload = JSON.parse(calls[2].options.body);
+    assert.equal(calls.length, 4);
+    const payload = JSON.parse(calls[3].options.body);
     assert.equal(payload.commit_id, 'head');
     assert.equal(payload.comments[0].path, 'src/example.js');
     assert.equal(payload.comments[0].line, 12);
@@ -179,5 +181,74 @@ test('rejects a token with access to another repository before submitting', asyn
       role: 'Reviewer', agent: 'Boma', driver: 'Jonathan',
     }), /scoped to the target repository/);
     assert.equal(calls, 1);
+  } finally { global.fetch = originalFetch; }
+});
+
+test('refreshes an expired token and validates the replacement repository scope', async () => {
+  const originalFetch = global.fetch;
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const refreshedToken = 'fresh-secret-token';
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push({ url, options });
+    if (url.includes('/installation/repositories')) {
+      if (options.headers.authorization === 'Bearer stale-secret-token') {
+        return { ok: false, status: 401, json: async () => ({ message: 'expired stale-secret-token' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ total_count: 1, repositories: [{ full_name: 'owner/repo' }] }) };
+    }
+    if (url.endsWith('/access_tokens')) {
+      return { ok: true, status: 201, json: async () => ({ token: refreshedToken }) };
+    }
+    throw new Error('Unexpected request');
+  };
+  try {
+    const token = await getRepositoryScopedToken({
+      installationToken: 'stale-secret-token', appId: '123', installationId: '456',
+      privateKey, owner: 'owner', repo: 'repo',
+    });
+    assert.equal(token, refreshedToken);
+    assert.equal(calls.length, 3);
+    assert.deepEqual(JSON.parse(calls[1].options.body), {
+      repositories: ['repo'], permissions: { pull_requests: 'write' },
+    });
+  } finally { global.fetch = originalFetch; }
+});
+
+test('HTTP 422 names the target repository and install action without exposing token data', async () => {
+  const originalFetch = global.fetch;
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  global.fetch = async () => ({
+    ok: false, status: 422,
+    json: async () => ({ message: 'secret-token-from-api should not escape' }),
+  });
+  try {
+    await assert.rejects(getRepositoryScopedToken({
+      appId: '123', installationId: '456', privateKey, owner: 'owner', repo: 'private-repo',
+    }), error => {
+      assert.match(error.message, /owner\/private-repo/);
+      assert.match(error.message, /Install Clad by Workbench/);
+      assert.match(error.message, /enable this repository/);
+      assert.doesNotMatch(error.message, /secret-token-from-api/);
+      assert.doesNotMatch(error.message, /Bearer\s|installation-token/);
+      return true;
+    });
+  } finally { global.fetch = originalFetch; }
+});
+
+test('expired token without app credentials fails safely without echoing the token', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async () => ({
+    ok: false, status: 401,
+    json: async () => ({ message: 'rejected private-value-123' }),
+  });
+  try {
+    await assert.rejects(getRepositoryScopedToken({
+      installationToken: 'private-value-123', owner: 'owner', repo: 'repo',
+    }), error => {
+      assert.match(error.message, /expired or invalid/);
+      assert.doesNotMatch(error.message, /private-value-123/);
+      return true;
+    });
   } finally { global.fetch = originalFetch; }
 });
