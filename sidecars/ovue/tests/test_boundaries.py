@@ -135,7 +135,8 @@ def capability_errors(name, source):
                         else [(node.module or "") + "." + item.name for item in node.names])
             for symbol in imported:
                 if symbol == "multiprocessing" or symbol.startswith((
-                    "multiprocessing.", "asyncio.subprocess.", "asyncio.create_subprocess_"
+                    "multiprocessing.", "asyncio.subprocess.", "asyncio.create_subprocess_",
+                    "concurrent.futures.ProcessPoolExecutor",
                 )) or symbol == "asyncio.subprocess":
                     if name not in CAPABILITIES["process"]:
                         errors.append(f"{name}: process import via {symbol}")
@@ -150,6 +151,7 @@ def capability_errors(name, source):
                 cap = "file"
             elif symbol.startswith((
                 "subprocess.", "multiprocessing.", "asyncio.subprocess.", "asyncio.create_subprocess_",
+                "concurrent.futures.ProcessPoolExecutor", "pty.",
                 "os.kill", "os.spawn", "os.exec", "os.fork", "os.posix_spawn",
             )) or symbol in {"os.system", "os.popen"}:
                 cap = "process"
@@ -212,6 +214,8 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("messaging.payload", "from multiprocessing import Process as P\nP(target=print).start()"))
         self.assertTrue(capability_errors("messaging.payload", "import asyncio\nasyncio.create_subprocess_exec('true')"))
         self.assertTrue(capability_errors("messaging.payload", "from asyncio import create_subprocess_shell\ncreate_subprocess_shell('true')"))
+        self.assertTrue(capability_errors("messaging.payload", "import concurrent.futures\nconcurrent.futures.ProcessPoolExecutor().submit(print)"))
+        self.assertTrue(capability_errors("messaging.payload", "from concurrent.futures import ProcessPoolExecutor as PPE\nPPE().submit(print)"))
         self.assertTrue(capability_errors("messaging.payload", "open('file')"))
         self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path\nPath('file').open()"))
         self.assertTrue(capability_errors("messaging.payload", "from os import environ as env\nenv['OVUE_SECRET']"))
