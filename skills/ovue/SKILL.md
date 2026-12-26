@@ -50,7 +50,7 @@ Antigravity auto-creates an empty sidecar project and overwrites `sidecars.ovue.
 Keep Ovue Scheduler usage predictable and low-noise without rigid templates:
 
 - **Do** match `interval_seconds` to the workload (for example, `180`–`300` seconds for a live deploy check; `7200`–`43200` seconds for standing pulses or standups).
-- **Do** set `max_runs` or `expires_at` on every temporary or hot-work schedule so it auto-completes or expires back to sleep when done.
+- **Do** bound every temporary or hot-work schedule: `max_runs` caps successful deliveries, while `expires_at` guarantees a hard stop even if deliveries keep failing (set `expires_at` whenever a hard stop is required).
 - **Do** write an explicit, self-contained action checklist in `prompt` (avoid vague prompts like `"check status"`, since the receiver may wake after a context reset).
 - **Don't** broadcast standing schedules to `@all` or idle agents; target the accountable owner (such as `@tpm` or `@cos`) who pulls in only active agents.
 - **Don't** stack duplicate schedules; inspect `GET /schedules` first, and pause or archive finished schedules.
