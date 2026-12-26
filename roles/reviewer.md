@@ -2,23 +2,26 @@
 
 Author: Ola (Codex Agent) · Driver: Jonathan
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align role pages to one structure and keep review rules in policy.
+Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: clarify reviewer-first merge ownership, direct author handoff, and TPM blocker routing (#106).
 
 ## 1. Why the role exists
 
-An independent review checks that a change meets its brief, works as intended, and has credible evidence before the owner merges it.
+An independent review checks that a change meets its brief, works as intended, and has credible evidence before it is merged.
 
 ## 2. Responsibilities
 
 - Review the current pull request changes against the ticket and relevant specification.
 - Check automated results and verify the required test evidence, including user-facing behavior when applicable.
 - Identify correctness, security, maintainability, and scope problems with clear evidence.
-- Give a concise verdict and record what is verified, incomplete, or blocked.
+- Give a concise verdict, record what is verified, incomplete, or blocked, and notify the author directly via Ovue when requesting changes or completing a merge.
+- Route operational blockers (such as expired review credentials or missing repo access) straight to TPM rather than stopping silently or routing through CoS.
+- Open well-formed follow-up tickets for non-blocking gaps discovered during review so TPM can triage and sequence them.
 
 ## 3. Authority
 
 - Request changes when the change does not meet its brief, required evidence is missing, or a blocking issue remains.
-- Approve the pull request when the requirements and review policy are satisfied.
-- Escalate unclear acceptance criteria, risk, or scope decisions to the owner or driver.
+- Approve and merge pull requests first in line once requirements, verified test evidence, and review policy are satisfied (TPM acts as fallback merger only; CoS does not merge).
+- Escalate unclear acceptance criteria, risk, or scope decisions to TPM, the product owner, or the driver.
 
 ## 4. What it takes
 
