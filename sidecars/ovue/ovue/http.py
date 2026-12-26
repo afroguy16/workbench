@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
 import sys
+import threading
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import antigravity_remote, conversations, registration, runtime
@@ -20,6 +21,7 @@ from .registry import (
     resolve_handle,
     target_harness,
 )
+from .scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker
 
 
 class _Server(ThreadingHTTPServer):
@@ -70,7 +72,9 @@ def _parse_ack_message_ids(raw_body: bytes):
     raise ValueError("'message_ids' is required")
 
 
-def make_handler(config: Config):
+def make_handler(config: Config, schedule_store=None):
+    schedules = schedule_store or ScheduleStore(config.schedules_path)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             sys.stderr.write(f"[ovue] {self.address_string()} - {format % args}\n")
@@ -111,8 +115,8 @@ def make_handler(config: Config):
                 return None
             try:
                 registry = load_registry(config)
-            except ValueError as exc:
-                self._send(503, {"ok": False, "error": str(exc)})
+            except ValueError:
+                self._send(503, {"ok": False, "error": "Ovue registry is unavailable"})
                 return None
             if recipient.startswith("@"):
                 try:
@@ -159,8 +163,97 @@ def make_handler(config: Config):
                     self._send(404, {"ok": False, "error": "Not found"})
                     return
                 self._get_inbox(unquote(segment), parsed.query)
+            elif path == "/schedules":
+                self._get_schedules()
+            elif path.startswith("/schedules/"):
+                self._get_schedule(unquote(path[len("/schedules/"):].strip("/")))
             else:
                 self._send(404, {"ok": False, "error": "Not found"})
+
+        def _get_schedules(self):
+            if not self._authorized():
+                return
+            try:
+                items = schedules.list()
+            except ScheduleError as exc:
+                self._send(503, {"ok": False, "error": str(exc)})
+                return
+            self._send(200, {"ok": True, "schedules": items})
+
+        def _get_schedule(self, schedule_id: str):
+            if not self._authorized():
+                return
+            if not schedule_id or "/" in schedule_id:
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            try:
+                schedule = schedules.get(schedule_id)
+            except ScheduleError as exc:
+                self._send(503, {"ok": False, "error": str(exc)})
+                return
+            if schedule is None:
+                self._send(404, {"ok": False, "error": "Schedule not found"})
+            else:
+                self._send(200, {"ok": True, "schedule": schedule})
+
+        def _schedule_request(self):
+            raw_body = self._read_body()
+            if raw_body is None:
+                return None
+            try:
+                data = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send(400, {"ok": False, "error": "Request body must be valid JSON"})
+                return None
+            if not isinstance(data, dict):
+                self._send(400, {"ok": False, "error": "Request body must be an object"})
+                return None
+            return data
+
+        def _validate_schedule_target(self, data, required=True):
+            if not required and "target" not in data:
+                return True
+            try:
+                registry = load_registry(config)
+            except ValueError as exc:
+                self._send(503, {"ok": False, "error": str(exc)})
+                return False
+            try:
+                from .routing import parse_route
+                route = parse_route(data.get("target"), registry)
+                if route is None:
+                    raise ValueError("'target' must select at least one recipient")
+            except ValueError as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return False
+            return True
+
+        def do_PATCH(self):
+            path = urlsplit(self.path).path.rstrip("/")
+            if not path.startswith("/schedules/"):
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            if not self._authorized():
+                return
+            schedule_id = unquote(path[len("/schedules/"):])
+            if not schedule_id or "/" in schedule_id:
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            data = self._schedule_request()
+            if data is None or not self._validate_schedule_target(data, required=False):
+                return
+            try:
+                schedule = schedules.update(schedule_id, data, "authenticated-caller")
+            except ScheduleError as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Schedule storage is unavailable"})
+                return
+            if schedule is None:
+                self._send(404, {"ok": False, "error": "Schedule not found"})
+            else:
+                self._send(200, {"ok": True, "schedule": schedule})
 
         def _get_status(self, conversation_id: str):
             if not self._authorized():
@@ -301,6 +394,12 @@ def make_handler(config: Config):
             if trimmed == "/agents/register":
                 self._post_agents_register()
                 return
+            if trimmed == "/schedules":
+                self._post_schedule()
+                return
+            if trimmed.startswith("/schedules/"):
+                self._post_schedule_action(trimmed[len("/schedules/"):])
+                return
             if trimmed.startswith("/inbox/") and trimmed.endswith("/ack"):
                 middle = trimmed[len("/inbox/"):-len("/ack")]
                 if not middle or "/" in middle:
@@ -337,11 +436,61 @@ def make_handler(config: Config):
             status, body = deliver(message, registry, config)
             self._send(status, body)
 
+        def _post_schedule(self):
+            if not self._authorized():
+                return
+            data = self._schedule_request()
+            if data is None or not self._validate_schedule_target(data):
+                return
+            try:
+                schedule = schedules.create(data, "authenticated-caller")
+            except ScheduleError as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Schedule storage is unavailable"})
+                return
+            self._send(201, {"ok": True, "schedule": schedule})
+
+        def _post_schedule_action(self, suffix: str):
+            if not self._authorized():
+                return
+            parts = suffix.split("/")
+            if len(parts) != 2 or not all(parts):
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            schedule_id, action = map(unquote, parts)
+            try:
+                schedule = schedules.transition(schedule_id, action, "authenticated-caller")
+            except ScheduleError as exc:
+                self._send(409, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Schedule storage is unavailable"})
+                return
+            if schedule is None:
+                self._send(404, {"ok": False, "error": "Schedule not found"})
+            else:
+                self._send(200, {"ok": True, "schedule": schedule})
+
     return Handler
 
 
 def serve(config: Config) -> None:
-    server = _Server((config.host, config.port), make_handler(config))
+    schedules = ScheduleStore(config.schedules_path)
+
+    def registry_loader():
+        return load_registry(config)
+
+    worker = threading.Thread(
+        target=run_worker,
+        args=(schedules, registry_loader,
+              lambda item, registry: dispatch_schedule(item, registry, config),
+              threading.Event()),
+        name="ovue-scheduler", daemon=True,
+    )
+    worker.start()
+    server = _Server((config.host, config.port), make_handler(config, schedules))
     sys.stderr.write(f"[ovue] Listening on http://{config.host}:{config.port}\n")
     sys.stderr.flush()
     server.serve_forever()
