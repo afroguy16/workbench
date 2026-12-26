@@ -22,6 +22,11 @@ Use this skill when an unattended agent workflow requires an authenticated web U
 
 - Never automate password entry, 2FA/OTP/WebAuthn challenges, CAPTCHAs, or billing/security changes. Pause and ask the operator to sign in via the authenticated noVNC endpoint per [human-only approval gates](../../docs/persistent-remote-browser.md#3-human-only-approval-gates).
 
-## 4. Verify persistence and private attach
+## 4. Tab, idle, and lifecycle hygiene
+
+- Keep at most 2 to 3 open tabs during a session and close finished tabs before handing back.
+- Wake and stop the container on demand with `remote-browser-ctl start | stop | status` so idle RAM stays at 0 MB while preserving the durable profile volume.
+
+## 5. Verify persistence and private attach
 
 - Run the checks in [verification checklist](../../docs/persistent-remote-browser.md#5-verification-checklist) to confirm session persistence across container restarts, private CDP attachment on a non-sensitive test page, and zero public/unauthenticated port exposure.
