@@ -71,8 +71,62 @@ async function request(url, token, options = {}) {
     },
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`GitHub API request failed: ${response.status} ${data.message || ''}`);
+  if (!response.ok) {
+    const error = new Error(`GitHub API request failed with HTTP ${response.status}.`);
+    error.status = response.status;
+    throw error;
+  }
   return data;
+}
+
+function exactRepositoryScope(access, owner, repo) {
+  return access.total_count === 1 &&
+    access.repositories?.[0]?.full_name?.toLowerCase() === `${owner}/${repo}`.toLowerCase();
+}
+
+async function validateInstallationToken(token, owner, repo) {
+  return request('https://api.github.com/installation/repositories?per_page=100', token)
+    .then(access => {
+      if (!exactRepositoryScope(access, owner, repo)) {
+        throw new Error('Installation token must be scoped to the target repository only.');
+      }
+      return token;
+    });
+}
+
+async function mintInstallationToken({ appId, installationId, privateKey, owner, repo }) {
+  const jwt = appJwt(appId, privateKey);
+  try {
+    const installation = await request(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, {
+      method: 'POST',
+      body: JSON.stringify({ repositories: [repo], permissions: { pull_requests: 'write' } }),
+    });
+    return installation.token;
+  } catch (error) {
+    if (error.status === 422) {
+      throw new Error(`Clad cannot issue a token for ${owner}/${repo}. Install Clad by Workbench on the account and enable this repository in the app installation settings.`);
+    }
+    throw error;
+  }
+}
+
+async function getRepositoryScopedToken({ installationToken, appId, installationId, privateKey, owner, repo }) {
+  const hasAppCredentials = Boolean(appId && installationId && privateKey);
+  if (installationToken) {
+    try {
+      return await validateInstallationToken(installationToken, owner, repo);
+    } catch (error) {
+      if (error.status !== 401) throw error;
+      if (!hasAppCredentials) {
+        throw new Error('Clad installation token is expired or invalid. Refresh it in the approved secret store before publishing.');
+      }
+    }
+  }
+  if (!hasAppCredentials) {
+    throw new Error('Clad app credentials or a valid repository-scoped installation token are required.');
+  }
+  const token = await mintInstallationToken({ appId, installationId, privateKey, owner, repo });
+  return validateInstallationToken(token, owner, repo);
 }
 
 async function submitReview({ appId, installationId, privateKey, owner, repo, number, expectedHead, event, body, role, agent, driver, comments = [], installationToken }) {
@@ -86,17 +140,7 @@ async function submitReview({ appId, installationId, privateKey, owner, repo, nu
       (event === 'COMMENT' && verdicts.length)) {
     throw new Error('Review verdict must match the native GitHub review event.');
   }
-  let token = installationToken;
-  if (token) {
-    const access = await request('https://api.github.com/installation/repositories?per_page=100', token);
-    if (access.total_count !== 1 || access.repositories?.[0]?.full_name?.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) {
-      throw new Error('Installation token must be scoped to the target repository only.');
-    }
-  } else {
-    const jwt = appJwt(appId, privateKey);
-    const installation = await request(`https://api.github.com/app/installations/${installationId}/access_tokens`, jwt, { method: 'POST', body: JSON.stringify({ repositories: [repo], permissions: { pull_requests: 'write' } }) });
-    token = installation.token;
-  }
+  const token = await getRepositoryScopedToken({ installationToken, appId, installationId, privateKey, owner, repo });
   const pr = await request(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, token);
   if (pr.head.sha !== expectedHead) throw new Error(`Pull request head changed: expected ${expectedHead}, found ${pr.head.sha}.`);
   return request(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}/reviews`, token, {
@@ -126,4 +170,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { appJwt, attribution, validateReviewSignature, validateInlineComments, submitReview };
+module.exports = { appJwt, attribution, validateReviewSignature, validateInlineComments, getRepositoryScopedToken, submitReview };
