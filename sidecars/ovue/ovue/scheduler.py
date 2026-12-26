@@ -303,9 +303,9 @@ class ScheduleStore:
 
 def dispatch_schedule(schedule: dict, registry, config):
     """Send the stored prompt via Ovue's existing selector and delivery path."""
-    from .dispatch import deliver
-    from .payload import Message
-    from .routing import parse_route
+    from .delivery.dispatch import deliver
+    from .messaging.models import Message
+    from .messaging.routing import parse_route
 
     route = parse_route(schedule["target"], registry)
     if route is None:

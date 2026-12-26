@@ -14,7 +14,8 @@ from uuid import UUID
 
 from ovue import antigravity_remote
 from ovue.config import Config
-from ovue.http import _Server, _parse_wait, make_handler
+from ovue.http import _Server, make_handler
+from ovue.http.server import _parse_wait
 
 REMOTE_ID = "44444444-4444-4444-8444-444444444444"
 LOCAL_ID = "11111111-1111-4111-8111-111111111111"

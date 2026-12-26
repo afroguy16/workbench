@@ -7,7 +7,7 @@ import re
 import subprocess
 from typing import Optional
 
-from ..result import Delivery
+from ..result import Delivery, MetadataLookup
 
 UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
 

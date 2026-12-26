@@ -8,12 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import patch, MagicMock
 
-from ovue import agentapi, conversations, runtime
+from ovue import runtime
+from ovue.harnesses.antigravity import agentapi, conversations
 from ovue.config import Config
-from ovue.dispatch import deliver
-from ovue.payload import Message
-from ovue.registry import load_registry
-from ovue.routing import Route
+from ovue.delivery.dispatch import deliver
+from ovue.messaging.models import Message
+from ovue.registry.store import load_registry
+from ovue.messaging.routing import Route
 
 CID = "12345678-1234-7123-8123-123456789abc"
 OTHER = "abcdefab-1234-7123-8123-123456789abc"
@@ -128,7 +129,7 @@ class RuntimeTests(unittest.TestCase):
         path = Path(self.directory) / (CID + ".json")
         path.unlink()
         self.assertEqual(json.loads(self.roster.read_text())["agents"][0]["antigravity_runtime"], "cli")
-        with patch("ovue.runtime.conversation_meta") as lookup, patch("ovue.agentapi.send_message") as send:
+        with patch("ovue.runtime.conversation_meta") as lookup, patch("ovue.harnesses.antigravity.agentapi.send_message") as send:
             with self.assertRaisesRegex(runtime.RuntimeUnavailable, "registration is missing"):
                 conversations.status(CID, self.config)
             code, result = deliver(Message("hello", Route(conversations=(CID,))),
@@ -167,7 +168,7 @@ class RuntimeTests(unittest.TestCase):
         meta = {"conversation": {"id": CID, "state": {"runState": "IDLE"}}}
         with patch("ovue.runtime.conversation_meta", return_value=meta) as lookup:
             status = conversations.status(CID, self.config)
-            with patch("ovue.agentapi.subprocess.run", return_value=MagicMock(returncode=0)) as run:
+            with patch("ovue.harnesses.antigravity.agentapi.subprocess.run", return_value=MagicMock(returncode=0)) as run:
                 registry = load_registry(self.config)
                 code, result = deliver(Message("hello", Route(conversations=(CID,))), registry, self.config)
             self.assertEqual(status["run_state"], "IDLE")
@@ -182,7 +183,7 @@ class RuntimeTests(unittest.TestCase):
     def test_stale_lookup_blocks_status_and_delivery(self):
         self.register()
         with patch("ovue.runtime.conversation_meta", side_effect=runtime.RuntimeUnavailable("stale connection")), \
-             patch("ovue.agentapi.subprocess.run") as run:
+             patch("ovue.harnesses.antigravity.agentapi.subprocess.run") as run:
             with self.assertRaises(runtime.RuntimeUnavailable):
                 conversations.status(CID, self.config)
             code, result = deliver(Message("hello", Route(conversations=(CID,))),
@@ -210,7 +211,7 @@ class RuntimeTests(unittest.TestCase):
         second = runtime.Connection("127.0.0.1:3456", "second", "/second", cli=True)
         with patch("ovue.runtime.resolve", side_effect=[first, second]) as resolve, \
              patch("ovue.runtime.conversation_meta", return_value={"conversation": {"id": CID}}) as lookup, \
-             patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
+             patch("ovue.harnesses.antigravity.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
             code, result = deliver(Message("hello", Route(conversations=(CID,))),
                                    load_registry(self.config), self.config)
         self.assertEqual(code, 200)
@@ -220,7 +221,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_agentapi_errors_do_not_return_credentials(self):
         conn = runtime.Connection("127.0.0.1:2345", "synthetic-private", "/brain", "/bin/agentapi", True)
-        with patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+        with patch("ovue.harnesses.antigravity.agentapi.subprocess.run", return_value=MagicMock(
                 returncode=1, stderr="synthetic-private", stdout="")):
             result = agentapi.send_message(CID, "hello", connection=conn)
         self.assertFalse(result.ok)
@@ -232,7 +233,7 @@ class RuntimeTests(unittest.TestCase):
         metadata = {"conversation": {"id": CID, "state": {"runState": "IDLE"}}}
         with patch.dict("os.environ", {"HTTP_PROXY": "http://proxy.invalid",
                                       "https_proxy": "http://proxy.invalid"}), \
-             patch("ovue.agentapi.subprocess.run", return_value=MagicMock(
+             patch("ovue.harnesses.antigravity.agentapi.subprocess.run", return_value=MagicMock(
                  returncode=0, stdout=json.dumps(metadata))) as run, \
              patch("ovue.runtime.urllib.request.OpenerDirector.open") as hub_request:
             result = runtime.conversation_meta(CID, conn)
@@ -255,7 +256,7 @@ class RuntimeTests(unittest.TestCase):
         )
         for result in failures:
             with self.subTest(returncode=result.returncode, stdout=result.stdout), \
-                 patch("ovue.agentapi.subprocess.run", return_value=result):
+                 patch("ovue.harnesses.antigravity.agentapi.subprocess.run", return_value=result):
                 with self.assertRaises(runtime.RuntimeUnavailable) as error:
                     runtime.conversation_meta(CID, conn)
                 self.assertNotIn("synthetic-private", str(error.exception))

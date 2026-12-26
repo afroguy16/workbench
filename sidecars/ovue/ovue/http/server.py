@@ -220,7 +220,7 @@ def make_handler(config: Config, schedule_store=None):
                 self._send(503, {"ok": False, "error": str(exc)})
                 return False
             try:
-                from .routing import parse_route
+                from ..messaging.routing import parse_route
                 route = parse_route(data.get("target"), registry)
                 if route is None:
                     raise ValueError("'target' must select at least one recipient")

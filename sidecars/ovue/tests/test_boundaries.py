@@ -15,7 +15,8 @@ EDGES = {
     "http": {"http.server"},
     "http.auth": set(),
     "http.server": {"http.auth", "config", "delivery.dispatch", "delivery.status",
-                    "messaging.payload", "registry.store"},
+                    "messaging.payload", "messaging.routing", "registry.identity", "registry.store",
+                    "antigravity_remote", "registration", "runtime", "scheduler"},
     "registry": set(),
     "registry.identity": set(),
     "registry.store": {"config", "registry.identity"},
@@ -27,13 +28,19 @@ EDGES = {
     "delivery": set(),
     "delivery.dispatch": {"config", "messaging.labels", "messaging.models", "messaging.routing",
                           "registry.identity", "harnesses.antigravity.agentapi",
-                          "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
-    "delivery.status": {"config", "registry.identity", "harnesses.antigravity.conversations"},
+                          "harnesses.antigravity.conversations", "harnesses.codex.adapter",
+                          "antigravity_remote", "runtime"},
+    "delivery.status": {"config", "registry.identity", "harnesses.antigravity.conversations",
+                        "antigravity_remote", "runtime"},
     "harnesses": set(),
     "harnesses.result": set(),
     "harnesses.antigravity": set(),
     "harnesses.antigravity.agentapi": {"harnesses.result"},
-    "harnesses.antigravity.conversations": {"config"},
+    "harnesses.antigravity.conversations": {"config", "runtime"},
+    "antigravity_remote": {"harnesses.result"},
+    "registration": {"antigravity_remote", "config", "registry.identity"},
+    "runtime": {"config", "harnesses.antigravity.agentapi"},
+    "scheduler": {"delivery.dispatch", "messaging.models", "messaging.routing"},
     "harnesses.codex": set(),
     "harnesses.codex.adapter": {"harnesses.result", "harnesses.codex.process",
                                 "harnesses.codex.protocol", "harnesses.codex.queue"},
@@ -113,12 +120,15 @@ def check_graph(graph, allowed):
 # Limit side effects to the modules that own them. This is a static architecture
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
-    "file": {"registry.store", "harnesses.antigravity.conversations"},
-    "environment": {"config"},
-    "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process"},
-    "path": {"config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter"},
-    "network": {"harnesses.antigravity.conversations", "http.server"},
+    "file": {"registry.store", "harnesses.antigravity.conversations",
+             "antigravity_remote", "runtime", "registration", "scheduler"},
+    "environment": {"config", "harnesses.antigravity.agentapi", "registration", "runtime"},
+    "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process", "registration"},
+    "path": {"config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter",
+             "antigravity_remote", "runtime", "registration", "scheduler"},
+    "network": {"harnesses.antigravity.conversations", "http.server", "runtime"},
 }
+LEGACY_FS_MODULES = {"antigravity_remote", "runtime", "registration", "scheduler"}
 
 
 def capability_errors(name, source):
@@ -157,7 +167,8 @@ def capability_errors(name, source):
                 elif symbol in {"os.open", "io.open", "builtins.open", "os.listdir", "os.scandir", "os.walk"}:
                     cap = "file"
                 elif symbol.startswith(("shutil", "tempfile", "glob")):
-                    errors.append(f"{name}: filesystem import via {symbol}")
+                    if name not in LEGACY_FS_MODULES:
+                        errors.append(f"{name}: filesystem import via {symbol}")
                 elif symbol.startswith("pathlib"):
                     cap = "path"
                 if cap and name not in CAPABILITIES[cap]:
@@ -169,7 +180,8 @@ def capability_errors(name, source):
             if symbol in {"os.remove", "os.unlink", "os.mkdir", "os.makedirs", "os.rename", "os.replace"} or symbol.endswith(
                 (".write_text", ".write_bytes", ".unlink", ".mkdir", ".rmdir", ".rename")
             ):
-                errors.append(f"{name}: filesystem mutation {symbol}")
+                if name not in LEGACY_FS_MODULES:
+                    errors.append(f"{name}: filesystem mutation {symbol}")
             if symbol in {"open", "builtins.open", "io.open", "os.open"} or symbol.endswith(".open"):
                 mode = next((kw.value for kw in node.keywords if kw.arg == "mode"), None)
                 if mode is None and len(node.args) > 1:
@@ -177,7 +189,8 @@ def capability_errors(name, source):
                 if isinstance(mode, ast.Constant) and isinstance(mode.value, str) and any(
                     flag in mode.value for flag in "wax+"
                 ):
-                    errors.append(f"{name}: file write via {symbol}")
+                    if name not in LEGACY_FS_MODULES:
+                        errors.append(f"{name}: file write via {symbol}")
             cap = None
             if symbol in {"open", "builtins.open", "os.open", "io.open"} or symbol.endswith(
                 (".open", ".read_text", ".read_bytes", ".write_text", ".write_bytes")

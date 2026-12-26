@@ -241,7 +241,7 @@ def conversation_meta(cid: str, connection: Connection):
         if connection.cli:
             # The CLI daemon exposes metadata through agentapi, not the Hub
             # ConversationService endpoint.
-            from . import agentapi
+            from .harnesses.antigravity import agentapi
 
             lookup = agentapi.get_conversation_metadata(cid, connection)
             if not lookup.ok or lookup.metadata is None:

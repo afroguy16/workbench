@@ -79,9 +79,9 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(body["results"][0]["error"], "rejected")
         ag.assert_not_called()
 
-        with patch("ovue.dispatch.antigravity_remote.send_message",
+        with patch("ovue.delivery.dispatch.antigravity_remote.send_message",
                    return_value=Delivery(False, REMOTE_SID, "inbox unavailable")), \
-             patch("ovue.dispatch.agentapi.send_message") as ag:
+             patch("ovue.delivery.dispatch.agentapi.send_message") as ag:
             status, body = deliver(Message("hi", Route(conversations=(REMOTE_SID,))), registry, self.config)
         self.assertEqual(status, 502)
         self.assertEqual(body["results"][0]["error"], "inbox unavailable")

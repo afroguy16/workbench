@@ -10,13 +10,14 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from ovue import agentapi, conversations, runtime
+from ovue import runtime
+from ovue.harnesses.antigravity import agentapi, conversations
 from ovue.config import Config
-from ovue.dispatch import deliver
-from ovue.payload import Message
-from ovue.registry import load_registry
-from ovue.routing import Route
-from test_runtime import CID, helper
+from ovue.delivery.dispatch import deliver
+from ovue.messaging.models import Message
+from ovue.registry.store import load_registry
+from ovue.messaging.routing import Route
+from tests.test_runtime import CID, helper
 
 
 @contextmanager
@@ -124,7 +125,7 @@ class RuntimeHttpTests(unittest.TestCase):
                                     str(root / "brain"), f"{advertised}:{port}", "hub-test",
                                     runtime_dir=str(root / "records"))
                     self.assertEqual(conversations.status(CID, config)["run_state"], "IDLE")
-                    with patch("ovue.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
+                    with patch("ovue.harnesses.antigravity.agentapi.send_message", return_value=agentapi.Delivery(True)) as send:
                         code, result = deliver(Message("hello", Route(conversations=(CID,))),
                                                load_registry(config), config)
                     self.assertEqual(code, 200)
@@ -164,7 +165,7 @@ class RuntimeHttpTests(unittest.TestCase):
                     ok=True, metadata={"conversation": {"id": conversation_id,
                                                         "state": {"runState": "IDLE"}}})
 
-            with patch("ovue.agentapi.get_conversation_metadata", side_effect=metadata_lookup):
+            with patch("ovue.harnesses.antigravity.agentapi.get_conversation_metadata", side_effect=metadata_lookup):
                 with language_server("first-test") as address:
                     active_tokens.add("first-test")
                     env.update(ANTIGRAVITY_LS_ADDRESS=address, ANTIGRAVITY_CSRF_TOKEN="first-test")

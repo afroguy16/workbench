@@ -46,7 +46,7 @@ class StatusTests(unittest.TestCase):
         self.assertIsNone(body["latest_reply"])
 
     def test_antigravity_remote_status_is_explicitly_unsupported_with_pending_count(self):
-        with patch("ovue.http.conversations.status") as legacy:
+        with patch("ovue.delivery.status.conversations.status") as legacy:
             self.handler._get_status(REMOTE_SID)
             antigravity_remote.send_message(REMOTE_SID, "queued prompt", self.inbox_dir)
             self.handler._get_status(REMOTE_SID)

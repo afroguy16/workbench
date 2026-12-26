@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from ovue.config import Config
 from ovue.harnesses.result import Delivery
@@ -50,7 +50,7 @@ class HttpDeliveryTests(unittest.TestCase):
                     self.assertEqual(response.status, 200)
                     self.assertEqual(body["sent"], 2)
                     prompt = "From: @Sender (Dev)\nTo: @Dev\nExcept: sender @Sender\n\nreview"
-                    legacy.assert_called_once_with("legacy", prompt)
+                    legacy.assert_called_once_with("legacy", prompt, connection=ANY)
                     codex.assert_called_once_with("codex-id", directory, prompt, executable="codex")
                 finally:
                     server.shutdown()
