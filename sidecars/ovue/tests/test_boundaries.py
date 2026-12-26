@@ -134,7 +134,9 @@ def capability_errors(name, source):
             imported = ([item.name for item in node.names] if isinstance(node, ast.Import)
                         else [(node.module or "") + "." + item.name for item in node.names])
             for symbol in imported:
-                if symbol == "multiprocessing" or symbol.startswith("multiprocessing."):
+                if symbol == "multiprocessing" or symbol.startswith((
+                    "multiprocessing.", "asyncio.subprocess.", "asyncio.create_subprocess_"
+                )) or symbol == "asyncio.subprocess":
                     if name not in CAPABILITIES["process"]:
                         errors.append(f"{name}: process import via {symbol}")
         if isinstance(node, ast.Call):
@@ -147,7 +149,8 @@ def capability_errors(name, source):
             ):
                 cap = "file"
             elif symbol.startswith((
-                "subprocess.", "multiprocessing.", "os.kill", "os.spawn", "os.exec", "os.fork", "os.posix_spawn"
+                "subprocess.", "multiprocessing.", "asyncio.subprocess.", "asyncio.create_subprocess_",
+                "os.kill", "os.spawn", "os.exec", "os.fork", "os.posix_spawn",
             )) or symbol in {"os.system", "os.popen"}:
                 cap = "process"
             elif symbol in {"os.getenv", "os.environ.get"}:
@@ -207,6 +210,8 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("messaging.payload", "from os import posix_spawn\nposix_spawn('/bin/true', ['true'], {})"))
         self.assertTrue(capability_errors("messaging.payload", "import multiprocessing\nmultiprocessing.Process(target=print).start()"))
         self.assertTrue(capability_errors("messaging.payload", "from multiprocessing import Process as P\nP(target=print).start()"))
+        self.assertTrue(capability_errors("messaging.payload", "import asyncio\nasyncio.create_subprocess_exec('true')"))
+        self.assertTrue(capability_errors("messaging.payload", "from asyncio import create_subprocess_shell\ncreate_subprocess_shell('true')"))
         self.assertTrue(capability_errors("messaging.payload", "open('file')"))
         self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path\nPath('file').open()"))
         self.assertTrue(capability_errors("messaging.payload", "from os import environ as env\nenv['OVUE_SECRET']"))
