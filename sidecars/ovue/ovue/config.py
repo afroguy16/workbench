@@ -1,6 +1,6 @@
 """Runtime configuration, read once from environment variables."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from typing import Mapping, Optional
 
@@ -25,6 +25,9 @@ class Config:
     schedules_path: str = os.path.expanduser("~/.gemini/config/ovue/schedules.json")
     task_status_path: str = os.path.expanduser("~/.gemini/config/ovue/task-status.json")
     queue_path: str = ""
+    github_webhook_secret: str = field(default="", repr=False)
+    github_event_config_path: str = ""
+    github_event_state_path: str = os.path.expanduser("~/.gemini/config/ovue/github-event-state.json")
 
     @property
     def has_language_server(self) -> bool:
@@ -51,6 +54,13 @@ class Config:
             runtime_dir=env.get("OVUE_RUNTIME_DIR", "").strip() or home("~/.gemini/config/ovue/antigravity-runtime"),
             cli_home=env.get("OVUE_CLI_HOME", "").strip() or home("~/.gemini/antigravity-cli"),
             schedules_path=env.get("OVUE_SCHEDULES_PATH", "").strip() or home("~/.gemini/config/ovue/schedules.json"),
-            task_status_path=env.get("OVUE_TASK_STATUS_PATH", "").strip() or home("~/.gemini/config/ovue/task-status.json"),
+            task_status_path=(
+                env.get("OVUE_TASK_STATUS_PATH", "").strip()
+                or home("~/.gemini/config/ovue/task-status.json")
+            ),
             queue_path=env.get("OVUE_QUEUE_PATH", home("~/.local/state/ovue/queue.sqlite3")),
+            github_webhook_secret=env.get("OVUE_GITHUB_WEBHOOK_SECRET", ""),
+            github_event_config_path=env.get("OVUE_GITHUB_EVENT_CONFIG", "").strip(),
+            github_event_state_path=env.get("OVUE_GITHUB_EVENT_STATE_PATH", "").strip()
+            or home("~/.gemini/config/ovue/github-event-state.json"),
         )

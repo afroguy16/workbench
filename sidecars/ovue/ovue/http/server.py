@@ -19,6 +19,9 @@ from ..messaging.payload import parse_message
 from ..messaging.routing import parse_route
 from ..registry.store import empty_registry, load_registry
 from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker, validate_target
+from ..github_event_bridge import (
+    GitHubEventBridge, make_ovue_sender, make_traffic_control_hook,
+)
 from ..traffic_control import (
     TaskStatusStore, TrafficControlError, dispatch_transition,
     validate_heartbeat_request, run_worker as run_traffic_worker,
@@ -73,9 +76,18 @@ def _parse_ack_message_ids(raw_body: bytes):
     raise ValueError("'message_ids' is required")
 
 
-def make_handler(config: Config, queue=None, schedule_store=None, task_status_store=None):
+def make_handler(config: Config, queue=None, schedule_store=None, task_status_store=None, github_event_bridge=None):
     schedules = schedule_store or ScheduleStore(config.schedules_path)
     task_statuses = task_status_store or TaskStatusStore(config.task_status_path)
+    github_events = github_event_bridge
+    if github_events is None and config.github_webhook_secret and config.github_event_config_path:
+        github_events = GitHubEventBridge(
+            config.github_webhook_secret,
+            config.github_event_config_path,
+            config.github_event_state_path,
+            make_ovue_sender(lambda: load_registry(config), config),
+            transition_hook=make_traffic_control_hook(task_statuses, config.github_event_config_path),
+        )
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             sys.stderr.write(f"[ovue] {self.address_string()} - {format % args}\n")
@@ -338,6 +350,9 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             if trimmed == "/traffic-control/heartbeat":
                 self._post_task_heartbeat()
                 return
+            if trimmed == "/github/events":
+                self._post_github_event()
+                return
             if trimmed.startswith("/schedules/"):
                 self._post_schedule_action(trimmed[len("/schedules/"):])
                 return
@@ -375,6 +390,19 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
                 return
 
             status, body = deliver(message, registry, config, queue)
+            self._send(status, body)
+
+        def _post_github_event(self):
+            if github_events is None:
+                self._send(503, {"ok": False, "error": "GitHub event bridge is not configured"})
+                return
+            raw_body = self._read_body()
+            if raw_body is None:
+                return
+            event_name = self.headers.get("X-GitHub-Event", "")
+            delivery_id = self.headers.get("X-GitHub-Delivery", "")
+            signature = self.headers.get("X-Hub-Signature-256")
+            status, body = github_events.handle(event_name, delivery_id, signature, raw_body)
             self._send(status, body)
 
         def _post_task_heartbeat(self):
