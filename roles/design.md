@@ -20,7 +20,7 @@ Working software is not enough if users hesitate, misread controls, or need inst
 
 - Raises usability blockers, UX gaps, and visual craft regressions against any screen or flow.
 - Recommends flow and clarity improvements without prescribing implementation details that belong to builders.
-- Escalates product scope trade-offs and irreversible UX changes to TPM, the product owner, or the driver.
+- Escalates product scope trade-offs and irreversible UX changes to TPM and CoS (direct escalation to the driver applies only for irreversible/high-risk decisions or when no TPM/CoS is seated).
 
 ## 4. What it takes
 

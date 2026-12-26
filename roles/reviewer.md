@@ -21,7 +21,7 @@ An independent review checks that a change meets its brief, works as intended, a
 
 - Request changes when the change does not meet its brief, required evidence is missing, or a blocking issue remains.
 - Approve and merge pull requests first in line once requirements, verified test evidence, and review policy are satisfied (TPM acts as fallback merger only; CoS does not merge).
-- Escalate unclear acceptance criteria, risk, or scope decisions to TPM, the product owner, or the driver.
+- Escalate unclear acceptance criteria, risk, or scope decisions to TPM and CoS (direct escalation to the driver applies only for irreversible/high-risk decisions or when no TPM/CoS is seated).
 
 ## 4. What it takes
 

@@ -20,7 +20,7 @@ Ideas, specs, and designs only become value when someone builds, tests, and ship
 
 - Chooses implementation patterns, code structure, and test design within the agreed architecture and spec.
 - Pushes back on unclear briefs or conflicting requirements before writing code.
-- Escalates architectural changes, scope drift, or external side effects to TPM, the product owner, or the driver.
+- Escalates architectural changes, scope drift, or external side effects to TPM and CoS (direct escalation to the driver applies only for irreversible/high-risk decisions or when no TPM/CoS is seated).
 
 ## 4. What it takes
 
