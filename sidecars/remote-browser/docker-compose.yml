@@ -1,0 +1,52 @@
+# Author: Tari (Antigravity Agent) · Driver: Jonathan
+services:
+  remote-browser:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ${BROWSER_CONTAINER_NAME:-workbench-remote-browser}
+    restart: unless-stopped
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    shm_size: ${SHM_SIZE:-512m}
+    cpus: ${CPU_LIMIT:-1.0}
+    mem_limit: ${MEMORY_LIMIT:-1536m}
+    memswap_limit: ${MEMORY_SWAP_LIMIT:-2048m}
+    pids_limit: ${PIDS_LIMIT:-512}
+    environment:
+      BROWSER_PROFILE_DIR: ${BROWSER_PROFILE_DIR:-/data/profile}
+      CDP_PORT: ${CDP_PORT:-9222}
+      NOVNC_BIND_HOST: ${NOVNC_BIND_HOST:-127.0.0.1}
+      NOVNC_PORT: ${NOVNC_PORT:-6080}
+      DISPLAY_WIDTH: ${DISPLAY_WIDTH:-1280}
+      DISPLAY_HEIGHT: ${DISPLAY_HEIGHT:-800}
+      DISPLAY_DEPTH: ${DISPLAY_DEPTH:-24}
+      VNC_PASSWORD_FILE: /run/secrets/vnc_password
+    ports:
+      # Private loopback binds only; expose to operators via SSH tunnel or authenticated reverse proxy.
+      - "127.0.0.1:${CDP_PORT:-9222}:9222"
+      - "127.0.0.1:${NOVNC_PORT:-6080}:6080"
+    volumes:
+      - remote_browser_profile:${BROWSER_PROFILE_DIR:-/data/profile}
+    secrets:
+      - vnc_password
+    networks:
+      - remote_browser_net
+
+volumes:
+  remote_browser_profile:
+    name: ${BROWSER_PROFILE_VOLUME:-workbench_browser_profile}
+
+secrets:
+  vnc_password:
+    file: ${VNC_PASSWORD_FILE:?missing}
+
+networks:
+  remote_browser_net:
+    name: ${BROWSER_NETWORK:-remote_browser_net}
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
