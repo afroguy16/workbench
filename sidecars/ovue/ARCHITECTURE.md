@@ -65,3 +65,9 @@ Every create, edit, transition, and dispatch event records the actor, schedule I
 Antigravity status uses conversation metadata and the local transcript. Codex status and latest reply are explicitly unsupported and return HTTP `501` with null fields. Antigravity Remote Agents status and latest reply are likewise unsupported and return HTTP `501` with null fields plus `pending_inbox_count`. Ovue never reads local Antigravity transcripts for a registered Codex or Antigravity Remote Agents session.
 
 One shared secret authorizes access to the host's registered agents and remote inboxes (`X-Ovue-Secret` or `Authorization: Bearer`). Cloud senders should configure `OVUE_SECRET` as a host-scoped Network Secret and send `Authorization: Bearer $OVUE_SECRET` so the raw secret never enters the cloud environment. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [Codex receiver setup](README.md#6-codex-receiver-setup) and [Antigravity Remote Agents setup](README.md#7-antigravity-remote-agents-setup) for runtime requirements and troubleshooting.
+
+## 6. Boundary checks
+
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added contract and boundary checks for the package migration.
+
+The default Ovue suite checks HTTP framing and authentication and verifies the production import graph and access to runtime capabilities. The checks reject unknown modules, forbidden dependencies and cycles. They also exercise rejection with synthetic examples. The static checks support architectural review and do not provide a runtime security sandbox.
