@@ -1,10 +1,11 @@
 # Developer
 
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
+Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: add TPM coordination, shared ticket creation, and Reviewer handoff chain (#106).
 
 ## 1. Why the role exists
 
-Ideas, specs, and designs only become value when someone builds, tests, and ships reliable software. This seat exists to turn scoped briefs into clean, verified, maintainable code.
+Ideas, specs, and designs only become value when someone builds, tests, and ships reliable software. This seat exists to focus on clean, verified implementation while TPM handles cross-team traffic.
 
 ## 2. Responsibilities
 
@@ -12,12 +13,14 @@ Ideas, specs, and designs only become value when someone builds, tests, and ship
 - Investigate failures to their root cause before applying fixes.
 - Write and run automated tests and verification checks that prove the change works and does not regress existing behavior.
 - Keep pull requests focused, well-documented, and easy to review.
+- Report direct ticket assignments to the assigned TPM first; hand ready pull requests directly to the assigned Reviewer via Ovue, and route operational blockers (such as expired credentials or missing access) straight to TPM rather than stopping silently or routing through CoS.
+- Open well-formed tickets when spotting out-of-scope bugs or follow-ups so TPM can triage and sequence them.
 
 ## 3. Authority
 
 - Chooses implementation patterns, code structure, and test design within the agreed architecture and spec.
 - Pushes back on unclear briefs or conflicting requirements before writing code.
-- Escalates architectural changes, scope drift, or external side effects to the product owner or driver.
+- Escalates architectural changes, scope drift, or external side effects to TPM and CoS (direct escalation to the driver applies only for irreversible/high-risk decisions or when no TPM/CoS is seated).
 
 ## 4. What it takes
 
