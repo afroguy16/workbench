@@ -13,14 +13,15 @@ services:
       - no-new-privileges:true
     shm_size: ${SHM_SIZE:-512m}
     cpus: ${CPU_LIMIT:-1.0}
-    mem_limit: ${MEMORY_LIMIT:-1536m}
-    memswap_limit: ${MEMORY_SWAP_LIMIT:-2048m}
+    mem_limit: ${MEMORY_LIMIT:-1g}
+    memswap_limit: ${MEMORY_SWAP_LIMIT:-1.5g}
     pids_limit: ${PIDS_LIMIT:-512}
     environment:
       BROWSER_PROFILE_DIR: ${BROWSER_PROFILE_DIR:-/data/profile}
       CDP_PORT: ${CDP_PORT:-9222}
       NOVNC_BIND_HOST: ${NOVNC_BIND_HOST:-127.0.0.1}
       NOVNC_PORT: ${NOVNC_PORT:-6080}
+      BRIDGE_FORWARD: ${BRIDGE_FORWARD:-1}
       DISPLAY_WIDTH: ${DISPLAY_WIDTH:-1280}
       DISPLAY_HEIGHT: ${DISPLAY_HEIGHT:-800}
       DISPLAY_DEPTH: ${DISPLAY_DEPTH:-24}

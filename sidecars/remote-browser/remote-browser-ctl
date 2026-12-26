@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Author: Tari (Antigravity Agent) · Driver: Jonathan
+# Scoped on-demand lifecycle helper for the persistent remote-browser container.
+# Keeps idle RAM at 0 MB when stopped while preserving the durable profile volume.
+
+if [[ $# -ne 1 ]]; then
+  echo "Usage: remote-browser-ctl {start|stop|status}" >&2
+  exit 2
+fi
+
+ACTION="$1"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+COMPOSE_DIR="${REMOTE_BROWSER_COMPOSE_DIR:-${SCRIPT_DIR}}"
+ENV_FILE="${REMOTE_BROWSER_ENV_FILE:-}"
+SERVICE="remote-browser"
+
+COMPOSE_ARGS=(-f "${COMPOSE_DIR}/docker-compose.yml")
+if [[ -n "${ENV_FILE}" ]]; then
+  COMPOSE_ARGS+=(--env-file "${ENV_FILE}")
+fi
+
+case "${ACTION}" in
+  start)
+    docker compose "${COMPOSE_ARGS[@]}" up -d "${SERVICE}"
+    ;;
+  stop)
+    # Stops only the container; the named profile volume remains intact with 0 MB idle RAM.
+    docker compose "${COMPOSE_ARGS[@]}" stop "${SERVICE}"
+    ;;
+  status)
+    docker compose "${COMPOSE_ARGS[@]}" ps "${SERVICE}"
+    ;;
+  *)
+    echo "Unsupported action: ${ACTION}. Expected start, stop, or status." >&2
+    exit 2
+    ;;
+esac

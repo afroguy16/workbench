@@ -146,14 +146,26 @@ class RemoteBrowserTests(unittest.TestCase):
         self.assertIn('user: "10001:10001"', compose)
         self.assertIn("- ALL", compose)
         self.assertIn("no-new-privileges:true", compose)
+        self.assertIn("cpus: ${CPU_LIMIT:-1.0}", compose)
+        self.assertIn("mem_limit: ${MEMORY_LIMIT:-1g}", compose)
+        self.assertIn("memswap_limit: ${MEMORY_SWAP_LIMIT:-1.5g}", compose)
         self.assertIn('"127.0.0.1:${CDP_PORT:-9222}:9222"', compose)
         self.assertIn('"127.0.0.1:${NOVNC_PORT:-6080}:6080"', compose)
+        self.assertIn("BRIDGE_FORWARD: ${BRIDGE_FORWARD:-1}", compose)
         self.assertIn("remote_browser_profile:${BROWSER_PROFILE_DIR:-/data/profile}", compose)
         self.assertIn('com.docker.network.bridge.enable_icc: "false"', compose)
 
         entrypoint = (KIT_DIR / "entrypoint.sh").read_text(encoding="utf-8")
+        self.assertIn("--no-sandbox", entrypoint)
         self.assertIn('--user-data-dir="${PROFILE_DIR}"', entrypoint)
         self.assertIn("--remote-debugging-address=127.0.0.1", entrypoint)
+        self.assertIn("--disable-dev-shm-usage", entrypoint)
+        self.assertIn('DISPLAY_SOCKET="/tmp/.X11-unix/X${DISPLAY_NUM#:}"', entrypoint)
+        self.assertIn('-S "${DISPLAY_SOCKET}"', entrypoint)
+        self.assertIn("socat", entrypoint)
+        self.assertIn("INTERNAL_CDP_PORT", entrypoint)
+        self.assertIn("INTERNAL_NOVNC_PORT", entrypoint)
+        self.assertIn("len(pw) > 8", entrypoint)
         self.assertIn("-localhost", entrypoint)
         self.assertIn("-passwdfile /run/browser/vnc.pass", entrypoint)
         self.assertNotIn("-storepasswd", entrypoint)
@@ -162,16 +174,33 @@ class RemoteBrowserTests(unittest.TestCase):
         proc = subprocess.run(["bash", "-n", str(KIT_DIR / "entrypoint.sh")], check=False)
         self.assertEqual(proc.returncode, 0)
 
+        ctl = KIT_DIR / "remote-browser-ctl"
+        self.assertTrue(ctl.exists())
+        self.assertEqual(subprocess.run(["bash", "-n", str(ctl)], check=False).returncode, 0)
+        bad_ctl = subprocess.run(["bash", str(ctl), "invalid"], capture_output=True, text=True, check=False)
+        self.assertEqual(bad_ctl.returncode, 2)
+        self.assertIn("Unsupported action", bad_ctl.stderr)
+
+    def test_decimal_memory_swap_and_docs_hygiene(self) -> None:
+        self.assertEqual(browser_config.parse_size_bytes("1g"), 1024**3)
+        self.assertEqual(browser_config.parse_size_bytes("1.5g"), int(1.5 * 1024**3))
+
     def test_docs_and_skill_hygiene(self) -> None:
         doc = (REPO_ROOT / "docs" / "persistent-remote-browser.md").read_text(encoding="utf-8")
         self.assertNotIn("—", doc)
         self.assertIn("10001:10001", doc)
         self.assertNotIn("root:root", doc)
+        self.assertIn("8 characters", doc)
+        self.assertIn("2 to 3 open tabs", doc)
+        self.assertIn("remote-browser-ctl", doc)
+        self.assertIn("0 MB idle RAM", doc)
         env_example = (KIT_DIR / "browser.env.example").read_text(encoding="utf-8")
         self.assertIn("0600 owned by 10001:10001", env_example)
+        self.assertIn("8 characters", env_example)
         skill = (REPO_ROOT / "skills" / "persistent-remote-browser" / "SKILL.md").read_text(encoding="utf-8")
         self.assertTrue(skill.startswith("---\nname: persistent-remote-browser\n"))
         self.assertIn("../../docs/persistent-remote-browser.md", skill)
+        self.assertIn("remote-browser-ctl", skill)
 
 
 if __name__ == "__main__":

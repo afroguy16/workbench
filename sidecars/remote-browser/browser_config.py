@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-_SIZE_RE = re.compile(r"^(\d+)([kmgKMG]?)$")
+_SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)([kmgKMG]?)$")
 _FORBIDDEN_BIND_HOSTS = {"0.0.0.0", "::", "*"}
 _FORBIDDEN_NETWORKS = {"host", "bridge", "none"}
 
@@ -41,10 +41,10 @@ def parse_size_bytes(raw: str) -> int:
     m = _SIZE_RE.match(raw.strip())
     if not m:
         raise ValueError(f"Invalid byte size: {raw}")
-    num = int(m.group(1))
+    num = float(m.group(1))
     unit = m.group(2).lower()
     scale = {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3}[unit]
-    return num * scale
+    return int(num * scale)
 
 
 def is_private_or_loopback_host(host: str) -> bool:
