@@ -1,6 +1,7 @@
 """Values shared by message parsing, routing and rendering."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Optional, Tuple
 
 
@@ -31,9 +32,14 @@ class Caller:
     role: Optional[str] = None
 
 
+def utc_timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 @dataclass(frozen=True)
 class Message:
     prompt: str
     route: Optional[Route] = None
     caller: Optional[Caller] = None
     sender: Optional[str] = None
+    sent_at: str = field(default_factory=utc_timestamp)

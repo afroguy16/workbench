@@ -6,10 +6,12 @@ import math
 import sys
 import threading
 from urllib.parse import parse_qs, unquote, urlsplit
+from uuid import UUID
 
 from .. import registration
 from .auth import is_authorized
 from ..config import Config
+from ..delivery.antigravity_queue import AntigravityQueue, QueueError
 from ..delivery.dispatch import deliver
 from ..delivery import inbox as delivery_inbox
 from ..delivery import status as delivery_status
@@ -71,10 +73,9 @@ def _parse_ack_message_ids(raw_body: bytes):
     raise ValueError("'message_ids' is required")
 
 
-def make_handler(config: Config, schedule_store=None, task_status_store=None):
+def make_handler(config: Config, queue=None, schedule_store=None, task_status_store=None):
     schedules = schedule_store or ScheduleStore(config.schedules_path)
     task_statuses = task_status_store or TaskStatusStore(config.task_status_path)
-
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             sys.stderr.write(f"[ovue] {self.address_string()} - {format % args}\n")
@@ -142,8 +143,32 @@ def make_handler(config: Config, schedule_store=None, task_status_store=None):
                 self._get_task_statuses(parsed.query)
             elif path.startswith("/schedules/"):
                 self._get_schedule(unquote(path[len("/schedules/"):].strip("/")))
+            elif path.startswith("/messages/"):
+                self._get_message(path[len("/messages/"):].strip("/"))
             else:
                 self._send(404, {"ok": False, "error": "Not found"})
+
+        def _get_message(self, message_id):
+            if not self._authorized():
+                return
+            try:
+                if str(UUID(message_id)) != message_id:
+                    raise ValueError
+            except ValueError:
+                self._send(404, {"ok": False, "error": "Message not found"})
+                return
+            if queue is None:
+                self._send(503, {"ok": False, "error": "Antigravity queue unavailable"})
+                return
+            try:
+                message = queue.status(message_id)
+            except QueueError:
+                self._send(503, {"ok": False, "error": "Antigravity queue unavailable"})
+                return
+            if message is None:
+                self._send(404, {"ok": False, "error": "Message not found"})
+            else:
+                self._send(200, {"ok": True, **message})
 
         def _get_schedules(self):
             if not self._authorized():
@@ -349,7 +374,7 @@ def make_handler(config: Config, schedule_store=None, task_status_store=None):
                 self._send(503, {"ok": False, "error": registry_error})
                 return
 
-            status, body = deliver(message, registry, config)
+            status, body = deliver(message, registry, config, queue)
             self._send(status, body)
 
         def _post_task_heartbeat(self):
@@ -434,29 +459,31 @@ def serve(config: Config) -> None:
     def registry_loader():
         return load_registry(config)
 
-    worker = threading.Thread(
-        target=run_worker,
-        args=(schedules, registry_loader,
-              lambda item, registry: dispatch_schedule(item, registry, config),
-              threading.Event()),
-        name="ovue-scheduler", daemon=True,
-    )
-    worker.start()
-    def send_transition(event):
-        try:
-            registry = load_registry(config)
-        except ValueError:
-            return 503, {"ok": False, "error": "Ovue registry is unavailable"}
-        return dispatch_transition(event, registry, config)
+    with AntigravityQueue(config) as queue:
+        worker = threading.Thread(
+            target=run_worker,
+            args=(schedules, registry_loader,
+                  lambda item, registry: dispatch_schedule(item, registry, config, queue),
+                  threading.Event()),
+            name="ovue-scheduler", daemon=True,
+        )
+        worker.start()
 
-    traffic_stop = threading.Event()
-    traffic_worker = threading.Thread(
-        target=run_traffic_worker,
-        args=(task_statuses, send_transition, traffic_stop),
-        name="ovue-traffic-control", daemon=True,
-    )
-    traffic_worker.start()
-    server = _Server((config.host, config.port), make_handler(config, schedules, task_statuses))
-    sys.stderr.write(f"[ovue] Listening on http://{config.host}:{config.port}\n")
-    sys.stderr.flush()
-    server.serve_forever()
+        def send_transition(event):
+            try:
+                registry = load_registry(config)
+            except ValueError:
+                return 503, {"ok": False, "error": "Ovue registry is unavailable"}
+            return dispatch_transition(event, registry, config, queue=queue)
+
+        traffic_stop = threading.Event()
+        traffic_worker = threading.Thread(
+            target=run_traffic_worker,
+            args=(task_statuses, send_transition, traffic_stop),
+            name="ovue-traffic-control", daemon=True,
+        )
+        traffic_worker.start()
+        with _Server((config.host, config.port), make_handler(config, queue=queue, schedule_store=schedules, task_status_store=task_statuses)) as server:
+            sys.stderr.write(f"[ovue] Listening on http://{config.host}:{config.port}\n")
+            sys.stderr.flush()
+            server.serve_forever()

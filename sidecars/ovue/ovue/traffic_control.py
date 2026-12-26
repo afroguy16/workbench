@@ -345,7 +345,7 @@ class TaskStatusStore:
         return attempted
 
 
-def dispatch_transition(event: dict, registry, config):
+def dispatch_transition(event: dict, registry, config, queue=None):
     """Deliver one status transition to only its stored selector via Ovue."""
     from .delivery.dispatch import deliver
     from .messaging.models import Message
@@ -366,7 +366,7 @@ def dispatch_transition(event: dict, registry, config):
     note = event.get("note")
     if note:
         lines.append(f"Note: {note}")
-    return deliver(Message(prompt="\n".join(lines), route=route), registry, config)
+    return deliver(Message(prompt="\n".join(lines), route=route), registry, config, queue=queue)
 
 
 def run_worker(store: TaskStatusStore, sender: Callable[[dict], tuple[int, dict]], stop: threading.Event) -> None:
