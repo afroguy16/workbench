@@ -7,22 +7,15 @@ import sys
 import threading
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .. import antigravity_remote, registration, runtime
+from .. import registration
 from .auth import is_authorized
 from ..config import Config
 from ..delivery.dispatch import deliver
+from ..delivery import inbox as delivery_inbox
 from ..delivery import status as delivery_status
 from ..messaging.payload import parse_message
-from ..registry.identity import (
-    Registry,
-    find_registered_agent,
-    is_valid_id,
-    registered_agent,
-    resolve_handle,
-    target_harness,
-)
 from ..registry.store import empty_registry, load_registry
-from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker
+from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker, validate_target
 
 
 class _Server(ThreadingHTTPServer):
@@ -46,7 +39,7 @@ def _parse_wait(query: str) -> float:
         raise ValueError("Invalid 'wait' query parameter: must be a non-negative number") from None
     if not math.isfinite(wait) or wait < 0:
         raise ValueError("Invalid 'wait' query parameter: must be a non-negative number")
-    return min(wait, antigravity_remote.MAX_WAIT_SECONDS)
+    return min(wait, delivery_inbox.MAX_WAIT_SECONDS)
 
 
 def _parse_ack_message_ids(raw_body: bytes):
@@ -62,12 +55,12 @@ def _parse_ack_message_ids(raw_body: bytes):
         ids = data["message_ids"]
         if not isinstance(ids, list) or not ids:
             raise ValueError("'message_ids' must be a non-empty array of valid message_id UUIDs")
-        if not all(antigravity_remote.is_valid_message_id(mid) for mid in ids):
+        if not all(delivery_inbox.is_valid_message_id(mid) for mid in ids):
             raise ValueError("'message_ids' must contain only valid UUIDs")
         return ids
     if has_one:
         mid = data["message_id"]
-        if not antigravity_remote.is_valid_message_id(mid):
+        if not delivery_inbox.is_valid_message_id(mid):
             raise ValueError("'message_id' must be a valid UUID")
         return [mid]
     raise ValueError("'message_ids' is required")
@@ -109,9 +102,8 @@ def make_handler(config: Config, schedule_store=None):
                 return None
             return self.rfile.read(length)
 
-        def _resolve_inbox_agent(self, raw_recipient: str):
-            recipient = raw_recipient.strip()
-            if not recipient:
+        def _resolve_inbox_target(self, raw_recipient: str):
+            if not raw_recipient.strip():
                 self._send(400, {"ok": False, "error": "Invalid recipient"})
                 return None
             try:
@@ -119,37 +111,11 @@ def make_handler(config: Config, schedule_store=None):
             except ValueError:
                 self._send(503, {"ok": False, "error": "Ovue registry is unavailable"})
                 return None
-            if recipient.startswith("@"):
-                try:
-                    cid = resolve_handle(recipient, registry.agent_handles, "recipient")
-                except ValueError:
-                    self._send(404, {"ok": False, "error": "Unknown inbox recipient"})
-                    return None
-            else:
-                if not is_valid_id(recipient):
-                    self._send(400, {"ok": False, "error": "Invalid recipient"})
-                    return None
-                cid = recipient
-            try:
-                agent = find_registered_agent(registry, cid)
-            except ValueError as exc:
-                self._send(409, {"ok": False, "error": str(exc)})
+            target, err = delivery_inbox.resolve_inbox_target(raw_recipient, registry)
+            if err is not None:
+                self._send(*err)
                 return None
-            if agent is None:
-                self._send(404, {"ok": False, "error": "Unknown inbox recipient"})
-                return None
-            try:
-                harness = target_harness(agent)
-            except ValueError as exc:
-                self._send(409, {"ok": False, "error": str(exc)})
-                return None
-            if harness != "antigravity-remote":
-                self._send(409, {"ok": False, "error": "Recipient harness does not use the remote inbox"})
-                return None
-            if not antigravity_remote.is_valid_conversation_id(cid):
-                self._send(409, {"ok": False, "error": "Antigravity remote conversation_id must be a UUID"})
-                return None
-            return agent
+            return target
 
         def do_GET(self):
             parsed = urlsplit(self.path)
@@ -220,10 +186,7 @@ def make_handler(config: Config, schedule_store=None):
                 self._send(503, {"ok": False, "error": str(exc)})
                 return False
             try:
-                from ..messaging.routing import parse_route
-                route = parse_route(data.get("target"), registry)
-                if route is None:
-                    raise ValueError("'target' must select at least one recipient")
+                validate_target(data.get("target"), registry)
             except ValueError as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return False
@@ -278,29 +241,17 @@ def make_handler(config: Config, schedule_store=None):
             except ValueError as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return
-            agent = self._resolve_inbox_agent(raw_recipient)
-            if agent is None:
+            target = self._resolve_inbox_target(raw_recipient)
+            if target is None:
                 return
-            cid = agent["conversation_id"]
-            try:
-                messages = antigravity_remote.read_messages(cid, config.inbox_dir, wait_seconds=wait)
-            except antigravity_remote.InboxError as exc:
-                self._send(500, {"ok": False, "error": str(exc)})
-                return
-            self._send(200, {
-                "ok": True,
-                "name": agent.get("name"),
-                "conversation_id": cid,
-                "harness": "antigravity-remote",
-                "count": len(messages),
-                "messages": messages,
-            })
+            status, body = delivery_inbox.read_inbox(target, wait, config)
+            self._send(status, body)
 
         def _post_inbox_ack(self, raw_recipient: str):
             if not self._authorized():
                 return
-            agent = self._resolve_inbox_agent(raw_recipient)
-            if agent is None:
+            target = self._resolve_inbox_target(raw_recipient)
+            if target is None:
                 return
             raw_body = self._read_body()
             if raw_body is None:
@@ -310,34 +261,8 @@ def make_handler(config: Config, schedule_store=None):
             except (UnicodeDecodeError, ValueError) as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return
-            cid = agent["conversation_id"]
-            try:
-                acked, already_acked, remaining = antigravity_remote.ack_messages(
-                    cid, message_ids, config.inbox_dir
-                )
-            except antigravity_remote.UnknownMessageError as exc:
-                self._send(404, {
-                    "ok": False,
-                    "conversation_id": cid,
-                    "unknown_message_ids": exc.unknown_ids,
-                    "error": str(exc),
-                })
-                return
-            except ValueError as exc:
-                self._send(400, {"ok": False, "error": str(exc)})
-                return
-            except antigravity_remote.InboxError as exc:
-                self._send(500, {"ok": False, "error": str(exc)})
-                return
-            self._send(200, {
-                "ok": True,
-                "name": agent.get("name"),
-                "conversation_id": cid,
-                "harness": "antigravity-remote",
-                "acknowledged": acked,
-                "already_acknowledged": already_acked,
-                "remaining": remaining,
-            })
+            status, body = delivery_inbox.ack_inbox(target, message_ids, config)
+            self._send(status, body)
 
         def _post_agents_register(self):
             if not self._authorized():

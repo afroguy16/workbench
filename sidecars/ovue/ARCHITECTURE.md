@@ -67,13 +67,7 @@ Antigravity status uses conversation metadata and the local transcript. Codex st
 
 One shared secret authorizes access to the host's registered agents and remote inboxes (`X-Ovue-Secret` or `Authorization: Bearer`). Cloud senders should configure `OVUE_SECRET` as a host-scoped Network Secret and send `Authorization: Bearer $OVUE_SECRET` so the raw secret never enters the cloud environment. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [Codex receiver setup](README.md#6-codex-receiver-setup) and [Antigravity Remote Agents setup](README.md#7-antigravity-remote-agents-setup) for runtime requirements and troubleshooting.
 
-## 6. Boundary checks
-
-Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added contract and boundary checks for the package migration.
-
-The default Ovue suite checks HTTP framing and authentication and verifies the production import graph and access to runtime capabilities. The checks reject unknown modules, forbidden dependencies and cycles. They also exercise rejection with synthetic examples. The static checks support architectural review and do not provide a runtime security sandbox.
-
-## 7. Package boundaries
+## 6. Package boundaries
 
 The service entry point imports `ovue.http`. Each package owns its unit tests in its
 `tests/` directory. Cross-module tests and the opt-in live check remain in
@@ -85,17 +79,19 @@ The service entry point imports `ovue.http`. Each package owns its unit tests in
 | `registry/store.py` | Read a fresh snapshot of the roster, roles and projects |
 | `registry/identity.py` | Validate IDs, resolve handles and select the registered harness |
 | `messaging/` | Message types, parsing, target selection and audience labels |
-| `delivery/` | Select adapters, aggregate delivery results and choose status handling |
+| `delivery/` | Select adapters, aggregate delivery results, orchestrate remote inbox reads/acks and choose status handling |
 | `harnesses/antigravity/` | Run agentapi and read Antigravity conversation metadata |
 | `harnesses/codex/` | Validate the thread and workspace, frame protocol messages, manage helper processes and interpret queue acknowledgements |
 | `harnesses/result.py` | Shared delivery result without a dependency between harnesses |
 
 HTTP calls the store, message parser and delivery layer. Messaging uses registry
-identities without reading files. Delivery selects a harness using the registry.
+identities without reading files. Delivery resolves targets and selects harnesses using the registry.
 Neither harness imports delivery or the other harness. The Codex adapter uses
 separate protocol, process and queue modules.
 
-## 6. Boundary checks and test discovery
+## 7. Boundary checks and test discovery
+
+Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added contract and boundary checks for the package migration.
 
 The cross-module [boundary tests](tests/test_boundaries.py) resolve direct imports
 and check them against the module allowlist. They reject unknown modules,
@@ -118,7 +114,7 @@ tests are found. The workflow also runs the shared identity suite. The live
 `e2e_codex.py` check remains opt-in as described in the
 [setup guide](README.md#61-verify-delivery).
 
-## 7. Migration and rollback
+## 8. Migration and rollback
 
 The migration separates contract checks, registry storage, messaging, harnesses,
 and HTTP and delivery in that order. Each slice keeps the existing HTTP and
