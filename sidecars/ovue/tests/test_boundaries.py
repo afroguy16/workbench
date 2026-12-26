@@ -16,7 +16,7 @@ EDGES = {
     "http.auth": set(),
     "http.server": {"http.auth", "config", "delivery.dispatch", "delivery.inbox",
                     "delivery.status", "messaging.payload", "registry.store",
-                    "registration", "scheduler"},
+                    "messaging.routing", "registration", "scheduler", "traffic_control"},
     "registry": set(),
     "registry.identity": set(),
     "registry.store": {"config", "registry.identity"},
@@ -42,6 +42,7 @@ EDGES = {
     "registration": {"antigravity_remote", "config", "registry.identity"},
     "runtime": {"config", "harnesses.antigravity.agentapi"},
     "scheduler": {"delivery.dispatch", "messaging.models", "messaging.routing"},
+    "traffic_control": {"delivery.dispatch", "messaging.models", "messaging.routing"},
     "harnesses.codex": set(),
     "harnesses.codex.adapter": {"harnesses.result", "harnesses.codex.process",
                                 "harnesses.codex.protocol", "harnesses.codex.queue"},
@@ -122,14 +123,14 @@ def check_graph(graph, allowed):
 # check, not a security sandbox. Review indirect calls when adding capabilities.
 CAPABILITIES = {
     "file": {"registry.store", "harnesses.antigravity.conversations",
-             "antigravity_remote", "runtime", "registration", "scheduler"},
+             "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control"},
     "environment": {"config", "harnesses.antigravity.agentapi", "registration", "runtime"},
     "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process", "registration"},
     "path": {"config", "registry.store", "harnesses.antigravity.conversations", "harnesses.codex.adapter",
-             "antigravity_remote", "runtime", "registration", "scheduler"},
+             "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control"},
     "network": {"harnesses.antigravity.conversations", "http.server", "runtime"},
 }
-LEGACY_FS_MODULES = {"antigravity_remote", "runtime", "registration", "scheduler"}
+LEGACY_FS_MODULES = {"antigravity_remote", "runtime", "registration", "scheduler", "traffic_control"}
 
 
 def capability_errors(name, source):

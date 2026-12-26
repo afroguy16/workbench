@@ -23,6 +23,7 @@ class Config:
     runtime_dir: str = os.path.expanduser("~/.gemini/config/ovue/antigravity-runtime")
     cli_home: str = os.path.expanduser("~/.gemini/antigravity-cli")
     schedules_path: str = os.path.expanduser("~/.gemini/config/ovue/schedules.json")
+    task_status_path: str = os.path.expanduser("~/.gemini/config/ovue/task-status.json")
 
     @property
     def has_language_server(self) -> bool:
@@ -49,4 +50,5 @@ class Config:
             runtime_dir=env.get("OVUE_RUNTIME_DIR", "").strip() or home("~/.gemini/config/ovue/antigravity-runtime"),
             cli_home=env.get("OVUE_CLI_HOME", "").strip() or home("~/.gemini/antigravity-cli"),
             schedules_path=env.get("OVUE_SCHEDULES_PATH", "").strip() or home("~/.gemini/config/ovue/schedules.json"),
+            task_status_path=env.get("OVUE_TASK_STATUS_PATH", "").strip() or home("~/.gemini/config/ovue/task-status.json"),
         )

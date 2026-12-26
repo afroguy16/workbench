@@ -1,5 +1,7 @@
 # Ovue
 
+Updated 26 Dec 2026 by Tolu (Codex Agent) · Driver: Jonathan: document reusable Traffic Control task heartbeats and transition notifications.
+
 Updated 25 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: document reusable recurring schedules.
 
 Updated 24 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: document CLI wrapper identity verification.
@@ -53,10 +55,14 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `GET /schedules` and `GET /schedules/<schedule_id>`: list or read schedules, including state, next run, successful run count, last attempt, and audit events.
 - `PATCH /schedules/<schedule_id>`: update supplied schedule fields while the schedule is draft or paused. The prompt value is stored and delivered without trimming or interpreting it.
 - `POST /schedules/<schedule_id>/activate`, `/pause`, `/resume`, and `/archive`: change schedule state. Activation starts the interval clock; it does not dispatch immediately.
+- `POST /traffic-control/heartbeat`: refresh one agent's full open-task snapshot. Each task contains `task_id`, `state` (`active`, `blocked`, `ready_for_review`, `changes_requested`, `approved`, or `merged`), optional short `note`, and optional task-specific `subscribers` selector using the standard Ovue route grammar. Optional `debounce_seconds` and `cooldown_seconds` control transition dispatch. Same-state updates refresh `heartbeat_at` without dispatching.
+- `GET /traffic-control/tasks?agent_id=<id>`: read the stored state and timestamps for one agent's tasks.
 
 Schedule states are `draft`, `active`, `paused`, `completed`, `expired`, and `archived`. A successful dispatch increments the run count. A failed delivery is recorded with its time and HTTP status but does not count as a successful run. Reaching `max_runs` completes the schedule. Reaching `expires_at` expires it. Completed and expired schedules can be archived; archived schedules are terminal. Each schedule is independent and survives service restarts. Scheduler events record actor, schedule, time, action, and bounded result data. Routine logs and event records do not include prompts or credentials. Selectors resolve against the current shared Ovue registry when each run is due.
 
 Schedule state is stored in a private local JSON file. Set `OVUE_SCHEDULES_PATH` to choose another local storage location. No schedule data is sent to a client-specific service.
+
+Traffic Control state and pending transition data are stored separately in a private local JSON file. Set `OVUE_TASK_STATUS_PATH` to choose another local storage location. The heartbeat is a batch snapshot sent at each agent turn end. Ovue persists state first, diffs state transitions in ordinary code, and sends actionable transitions through the existing Ovue selector and delivery path after the debounce and cooldown windows. Subscriber selectors are supplied by the caller at runtime; this repository contains no client subscriber configuration. Traffic Control complements Scheduler and does not change schedule behavior.
 
 For agent messages, set `message.from` to the sender's registered `@handle` or session ID. Ovue looks up the sender's role in the shared registry. All three harnesses receive the same prompt, with labels such as the example shown here.
 
