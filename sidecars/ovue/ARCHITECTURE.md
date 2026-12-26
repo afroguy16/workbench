@@ -71,3 +71,7 @@ One shared secret authorizes access to the host's registered agents and remote i
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: added contract and boundary checks for the package migration.
 
 The default Ovue suite checks HTTP framing and authentication and verifies the production import graph and access to runtime capabilities. The checks reject unknown modules, forbidden dependencies and cycles. They also exercise rejection with synthetic examples. The static checks support architectural review and do not provide a runtime security sandbox.
+
+## 6. Registry storage
+
+The registry store reads a fresh snapshot from disk on each request. Identity resolution, handle validation and harness selection live in the registry identity module. CI discovers both package unit tests and cross-module tests. The identity suite continues to run separately.

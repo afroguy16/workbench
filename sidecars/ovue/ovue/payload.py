@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import json
 from typing import Optional
 
-from .registry import Registry, find_registered_agent, resolve_handle, role_label
+from .registry.identity import Registry, find_registered_agent, resolve_handle, role_label
 from .routing import Route, audience_exclusions, audience_label, parse_route
 
 
