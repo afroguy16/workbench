@@ -238,6 +238,73 @@ class GitHubEventBridgeTests(unittest.TestCase):
         self.assertEqual(response["event"], "pull_request.ready_for_review")
         self.assertEqual(len(self.sent), 1)
 
+    def test_overlapping_pending_retry_is_retryable_after_first_send_fails(self):
+        payload = pr_payload()
+        body = json.dumps(payload, separators=(",", ":")).encode()
+
+        for overlap_with_same_delivery_id in (True, False):
+            with self.subTest(same_delivery_id=overlap_with_same_delivery_id):
+                sender_started = threading.Event()
+                release_sender = threading.Event()
+                calls = []
+
+                def sender(event, route):
+                    calls.append((event, route))
+                    if len(calls) == 1:
+                        sender_started.set()
+                        if not release_sender.wait(timeout=2):
+                            return 503, {"ok": False}
+                        return 503, {"ok": False}
+                    return 200, {"ok": True}
+
+                bridge = GitHubEventBridge(
+                    SECRET,
+                    str(self.config_path),
+                    str(Path(self.tmp.name) / f"overlap-{overlap_with_same_delivery_id}.json"),
+                    sender,
+                )
+                first_delivery = "same-delivery" if overlap_with_same_delivery_id else "first-delivery"
+                overlap_delivery = "same-delivery" if overlap_with_same_delivery_id else "overlap-delivery"
+                first_result = []
+                first_thread = threading.Thread(
+                    target=lambda: first_result.append(
+                        bridge.handle(
+                            "pull_request", first_delivery, signed(body), body, self.at
+                        )
+                    ),
+                    daemon=True,
+                )
+                first_thread.start()
+                try:
+                    self.assertTrue(sender_started.wait(timeout=2))
+                    overlap_status, overlap_response = bridge.handle(
+                        "pull_request",
+                        overlap_delivery,
+                        signed(body),
+                        body,
+                        self.at + timedelta(seconds=1),
+                    )
+                    self.assertEqual(overlap_status, 503)
+                    self.assertTrue(overlap_response["error"].endswith("retry is safe"))
+                    self.assertEqual(len(calls), 1)
+                finally:
+                    release_sender.set()
+                    first_thread.join(timeout=2)
+
+                self.assertFalse(first_thread.is_alive())
+                self.assertEqual(first_result[0][0], 503)
+
+                retry_status, retry_response = bridge.handle(
+                    "pull_request",
+                    overlap_delivery,
+                    signed(body),
+                    body,
+                    self.at + timedelta(seconds=2),
+                )
+                self.assertEqual(retry_status, 202)
+                self.assertEqual(retry_response["event"], "pull_request.ready_for_review")
+                self.assertEqual(len(calls), 2)
+
     def test_failed_delivery_is_retryable_and_state_does_not_store_secret(self):
         calls = []
         bridge = GitHubEventBridge(

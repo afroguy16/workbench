@@ -280,6 +280,9 @@ class GitHubEventStore:
             snapshot = deepcopy(self._data)
             deliveries = self._data["deliveries"]
             if delivery_id in deliveries:
+                entry = deliveries[delivery_id]
+                if isinstance(entry, dict) and entry.get("state") == "pending":
+                    return "in_progress"
                 return "duplicate"
             cutoff = at - DELIVERY_RETENTION
             for key, entry in list(deliveries.items()):
@@ -302,13 +305,7 @@ class GitHubEventStore:
                 return "debounced"
             if any(item.get("state") == "pending" and item.get("fingerprint") == fingerprint
                    for item in deliveries.values() if isinstance(item, dict)):
-                deliveries[delivery_id] = {"state": "debounced", "at": self._now_text(at)}
-                try:
-                    self._save()
-                except OSError:
-                    self._data = snapshot
-                    raise
-                return "debounced"
+                return "in_progress"
             deliveries[delivery_id] = {
                 "state": "pending", "fingerprint": fingerprint, "at": self._now_text(at),
             }
@@ -388,6 +385,11 @@ class GitHubEventBridge:
             return 202, {"ok": True, "duplicate": True, "event": event.kind}
         if claim == "debounced":
             return 202, {"ok": True, "debounced": True, "event": event.kind}
+        if claim == "in_progress":
+            return 503, {
+                "ok": False,
+                "error": "Matching GitHub event delivery is still in progress; retry is safe",
+            }
         try:
             if self.transition_hook is not None:
                 self.transition_hook(event)
