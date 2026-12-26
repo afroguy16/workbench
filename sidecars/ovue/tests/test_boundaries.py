@@ -139,9 +139,9 @@ def capability_errors(name, source):
                 (".open", ".read_text", ".read_bytes", ".write_text", ".write_bytes")
             ):
                 cap = "file"
-            elif symbol.startswith(("subprocess.", "os.kill", "os.spawn", "os.exec", "os.fork", "os.posix_spawn")) or symbol in {
-                "os.system", "os.popen"
-            }:
+            elif symbol.startswith((
+                "subprocess.", "multiprocessing.", "os.kill", "os.spawn", "os.exec", "os.fork", "os.posix_spawn"
+            )) or symbol in {"os.system", "os.popen"}:
                 cap = "process"
             elif symbol in {"os.getenv", "os.environ.get"}:
                 cap = "environment"
@@ -198,6 +198,8 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(capability_errors("messaging.payload", "import subprocess as s\ns.run([])"))
         self.assertTrue(capability_errors("messaging.payload", "import os\nos.fork()"))
         self.assertTrue(capability_errors("messaging.payload", "from os import posix_spawn\nposix_spawn('/bin/true', ['true'], {})"))
+        self.assertTrue(capability_errors("messaging.payload", "import multiprocessing\nmultiprocessing.Process(target=print)"))
+        self.assertTrue(capability_errors("messaging.payload", "from multiprocessing import Process as P\nP(target=print)"))
         self.assertTrue(capability_errors("messaging.payload", "open('file')"))
         self.assertTrue(capability_errors("messaging.payload", "from pathlib import Path\nPath('file').open()"))
         self.assertTrue(capability_errors("messaging.payload", "from os import environ as env\nenv['OVUE_SECRET']"))
