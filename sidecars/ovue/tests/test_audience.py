@@ -10,7 +10,7 @@ from uuid import UUID
 from ovue.agentapi import Delivery
 from ovue.config import Config
 from ovue.dispatch import deliver
-from ovue.payload import parse_message
+from ovue.messaging.payload import parse_message
 from ovue.registry.store import load_registry
 
 

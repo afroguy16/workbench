@@ -11,7 +11,7 @@ from . import antigravity_remote, conversations, registration, runtime
 from .auth import is_authorized
 from .config import Config
 from .dispatch import deliver
-from .payload import parse_message
+from .messaging.payload import parse_message
 from .registry.identity import (
     Registry,
     find_registered_agent,
@@ -219,7 +219,7 @@ def make_handler(config: Config, schedule_store=None):
                 self._send(503, {"ok": False, "error": str(exc)})
                 return False
             try:
-                from .routing import parse_route
+                from .messaging.routing import parse_route
                 route = parse_route(data.get("target"), registry)
                 if route is None:
                     raise ValueError("'target' must select at least one recipient")
