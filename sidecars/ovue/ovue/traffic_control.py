@@ -163,6 +163,7 @@ class TaskStatusStore:
             raise TrafficControlError("Task status storage is unavailable or invalid")
         version = raw.get("version")
         if version == 1:
+            self._tasks = self._migrate_v1_tasks(raw["tasks"])
             return
         if version != 2:
             raise TrafficControlError("Task status storage is unavailable or invalid")
@@ -181,6 +182,72 @@ class TaskStatusStore:
             parse_optional_timestamp(item.get("escalation_due_at"), "escalation_due_at", TrafficControlError)
             loaded[task_id] = deepcopy(item)
         self._tasks = loaded
+
+    @classmethod
+    def _migrate_v1_tasks(cls, items: list) -> dict[str, dict]:
+        v1_state_map = {
+            "active": "active",
+            "blocked": "blocked",
+            "ready_for_review": "active",
+            "changes_requested": "active",
+            "approved": "active",
+            "merged": "done",
+        }
+        migrated: dict[str, dict] = {}
+        for item in items:
+            if not isinstance(item, dict):
+                raise TrafficControlError("Task status storage is unavailable or invalid")
+            agent_id = item.get("agent_id")
+            task_id = item.get("task_id")
+            legacy_state = item.get("state")
+            if (
+                not isinstance(agent_id, str)
+                or not agent_id
+                or not isinstance(task_id, str)
+                or not task_id
+                or legacy_state not in v1_state_map
+            ):
+                raise TrafficControlError("Task status storage is unavailable or invalid")
+            heartbeat_dt = parse_timestamp(item.get("heartbeat_at"), "heartbeat_at", TrafficControlError)
+            changed_dt = parse_timestamp(item.get("state_changed_at"), "state_changed_at", TrafficControlError)
+            state = v1_state_map[legacy_state]
+            assigned = agent_id if agent_id.startswith("@") else f"@{agent_id}"
+            record = {
+                "task_id": task_id,
+                "title": task_id,
+                "assigned_to": assigned,
+                "manager": deepcopy(item.get("subscribers")),
+                "state": state,
+                "unblocker": None,
+                "reason": item.get("note") if state == "blocked" else None,
+                "queued": False,
+                "interval_seconds": DEFAULT_INTERVAL_SECONDS,
+                "follow_up_seconds": DEFAULT_FOLLOW_UP_CAP_SECONDS,
+                "max_resets": DEFAULT_MAX_RESETS,
+                "resets_used": 0,
+                "created_at": timestamp(changed_dt),
+                "updated_at": timestamp(heartbeat_dt),
+                "countdown_started_at": None,
+                "next_ping_at": None,
+                "assigned_pinged_at": None,
+                "escalation_due_at": None,
+                "escalated_at": None,
+                "last_nudge_at": None,
+                "events": [
+                    {
+                        "id": str(uuid4()),
+                        "task_id": task_id,
+                        "type": "migrated_v1",
+                        "actor": "traffic_control",
+                        "at": timestamp(heartbeat_dt),
+                        "data": {"legacy_state": legacy_state},
+                    }
+                ],
+            }
+            if state == "active":
+                cls._arm_countdown(record, heartbeat_dt)
+            migrated[task_id] = record
+        return migrated
 
     def _save(self, tasks: dict[str, dict], global_paused: bool) -> None:
         atomic_write_json(

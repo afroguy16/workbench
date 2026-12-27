@@ -152,6 +152,42 @@ class TrafficControlTests(unittest.TestCase):
         with self.assertRaises(TrafficControlError):
             reloaded.transition("missing", state="done", actor="@tpm")
 
+    def test_migrates_v1_task_records_without_data_loss(self):
+        self.path.write_text(
+            '{"version": 1, "tasks": ['
+            '{"agent_id": "agent-a", "task_id": "WB-99", "state": "blocked", "note": "waiting on DNS", '
+            '"heartbeat_at": "2026-12-27T10:00:00Z", "state_changed_at": "2026-12-27T09:50:00Z", '
+            '"subscribers": "@tpm"}, '
+            '{"agent_id": "agent-b", "task_id": "WB-100", "state": "merged", "note": null, '
+            '"heartbeat_at": "2026-12-27T10:05:00Z", "state_changed_at": "2026-12-27T10:05:00Z", '
+            '"subscribers": null}'
+            ']}',
+            encoding="utf-8",
+        )
+        migrated = TaskStatusStore(str(self.path))
+        wb99 = migrated.get("WB-99")
+        wb100 = migrated.get("WB-100")
+        self.assertIsNotNone(wb99)
+        self.assertEqual(wb99["state"], "blocked")
+        self.assertEqual(wb99["assigned_to"], "@agent-a")
+        self.assertEqual(wb99["manager"], "@tpm")
+        self.assertEqual(wb99["reason"], "waiting on DNS")
+        self.assertEqual(wb99["last_event"]["type"], "migrated_v1")
+        self.assertEqual(wb100["state"], "done")
+
+        # Writing a new task preserves migrated records in v2 storage.
+        migrated.start("WB-130", assigned_to="@DevA", manager="@tpm", actor="@tpm", at=self.at)
+        reloaded = TaskStatusStore(str(self.path))
+        self.assertEqual(reloaded.get("WB-99")["state"], "blocked")
+        self.assertEqual(reloaded.get("WB-100")["state"], "done")
+        self.assertEqual(reloaded.get("WB-130")["state"], "active")
+
+        # Malformed v1 records fail closed.
+        bad_path = Path(self.temp.name) / "bad-v1.json"
+        bad_path.write_text('{"version": 1, "tasks": [{"agent_id": "a", "task_id": "bad"}]}', encoding="utf-8")
+        with self.assertRaises(TrafficControlError):
+            TaskStatusStore(str(bad_path))
+
 
 if __name__ == "__main__":
     unittest.main()
