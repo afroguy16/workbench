@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from ovue.config import Config
+from ovue import runtime
 from ovue.delivery.antigravity_queue import AntigravityQueue, is_idle
 from ovue.delivery.queue_store import QueueError, QueueStore
 from ovue.harnesses.result import Delivery
@@ -15,6 +16,9 @@ from ovue.harnesses.result import Delivery
 SENT = "2026-01-02T03:04:05.000Z"
 IDLE = {"conversation": {"state": {"runState": "RUN_STATE_IDLE"}}}
 BUSY = {"conversation": {"state": {"runState": "RUN_STATE_RUNNING"}}}
+CLI_METADATA_WITHOUT_RUN_STATE = {
+    "response": {"conversationMetadata": {"metadata": {"conversationId": "cli"}}}
+}
 
 
 class QueueTests(unittest.TestCase):
@@ -31,6 +35,41 @@ class QueueTests(unittest.TestCase):
         for meta in (None, {}, {"state": {}}, BUSY, {"state": {"runState": "IDLE"}}, []):
             with self.subTest(meta=meta):
                 self.assertFalse(is_idle(meta))
+        self.assertTrue(is_idle(CLI_METADATA_WITHOUT_RUN_STATE, allow_missing_run_state=True))
+        self.assertFalse(is_idle(BUSY, allow_missing_run_state=True))
+
+    def test_cli_metadata_without_run_state_drains_queued_message(self):
+        message_id = self.queue.enqueue("cli", "hello", SENT)
+        connection = runtime.Connection("127.0.0.1:2345", "local", "/brain", "/cli/agentapi", True)
+        with patch("ovue.delivery.antigravity_queue.runtime.resolve", return_value=connection), \
+             patch("ovue.delivery.antigravity_queue.conversations.get_meta",
+                   return_value=CLI_METADATA_WITHOUT_RUN_STATE) as get_meta, \
+             patch("ovue.delivery.antigravity_queue.agentapi.send_message",
+                   return_value=Delivery(True)) as send:
+            self.queue.run_once()
+        send.assert_called_once_with("cli", "hello", connection=connection)
+        self.assertEqual(get_meta.call_count, 2)
+        self.assertEqual(self.store.status(message_id)["state"], "delivered")
+
+    def test_hub_busy_state_waits_then_idle_state_drains_in_fifo_order(self):
+        first = self.queue.enqueue("hub", "first", SENT)
+        second = self.queue.enqueue("hub", "second", SENT)
+        connection = runtime.Connection("127.0.0.1:2345", "hub-token", "/brain")
+        with patch("ovue.delivery.antigravity_queue.runtime.resolve", return_value=connection), \
+             patch("ovue.delivery.antigravity_queue.conversations.get_meta",
+                   side_effect=[BUSY, IDLE, IDLE, IDLE, IDLE]), \
+             patch("ovue.delivery.antigravity_queue.agentapi.send_message",
+                   return_value=Delivery(True)) as send:
+            self.queue.run_once()
+            self.assertEqual(self.store.status(first)["state"], "pending")
+            self.assertEqual(self.store.status(second)["state"], "pending")
+            send.assert_not_called()
+            self.queue.run_once()
+            self.assertEqual(self.store.status(first)["state"], "delivered")
+            self.assertEqual(self.store.status(second)["state"], "pending")
+            self.queue.run_once()
+        self.assertEqual([call.args[1] for call in send.call_args_list], ["first", "second"])
+        self.assertEqual(self.store.status(second)["state"], "delivered")
 
     def test_busy_or_unknown_recipient_does_not_block_another_recipient(self):
         first = self.queue.enqueue("a", "first", SENT)
