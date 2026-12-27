@@ -308,6 +308,7 @@ class TaskStatusStore:
         if target is None:
             return
         outbox.append({
+            "id": str(uuid4()),
             "kind": kind,
             "target": deepcopy(target),
             "task_id": task["task_id"],
@@ -709,15 +710,21 @@ class TaskStatusStore:
         sent_count = 0
 
         with self._lock:
-            pending_outbox = list(self._outbox)
-            self._outbox.clear()
+            pending_outbox = deepcopy(self._outbox)
 
+        delivered_ids: set[str] = set()
         for notification in pending_outbox:
             try:
-                sender(notification)
-                sent_count += 1
+                status, _body = sender(notification)
+                if isinstance(status, int) and 200 <= status < 300:
+                    delivered_ids.add(notification["id"])
+                    sent_count += 1
             except Exception:
-                pass
+                continue
+
+        if delivered_ids:
+            with self._lock:
+                self._outbox = [item for item in self._outbox if item.get("id") not in delivered_ids]
 
         with self._lock:
             if self.global_paused:
@@ -732,40 +739,21 @@ class TaskStatusStore:
                     task.get("escalation_due_at"), "escalation_due_at", TrafficControlError
                 )
                 if task.get("assigned_pinged_at") is None and next_ping is not None and at >= next_ping:
-                    if int(task.get("resets_used", 0)) >= int(task.get("max_resets", DEFAULT_MAX_RESETS)):
-                        if task.get("escalated_at") is None and task.get("manager") is not None:
-                            self._inflight.add(tid)
-                            to_send.append((
-                                tid,
-                                "escalate",
-                                {
-                                    "kind": "escalate",
-                                    "target": deepcopy(task["manager"]),
-                                    "task_id": tid,
-                                    "title": task["title"],
-                                    "state": task["state"],
-                                    "assigned_to": deepcopy(task["assigned_to"]),
-                                    "manager": deepcopy(task["manager"]),
-                                    "at": timestamp(at),
-                                    "reason": "max_resets_reached",
-                                },
-                            ))
-                    else:
-                        self._inflight.add(tid)
-                        to_send.append((
-                            tid,
-                            "silence_ping",
-                            {
-                                "kind": "silence_ping",
-                                "target": deepcopy(task["assigned_to"]),
-                                "task_id": tid,
-                                "title": task["title"],
-                                "state": task["state"],
-                                "assigned_to": deepcopy(task["assigned_to"]),
-                                "manager": deepcopy(task.get("manager")),
-                                "at": timestamp(at),
-                            },
-                        ))
+                    self._inflight.add(tid)
+                    to_send.append((
+                        tid,
+                        "silence_ping",
+                        {
+                            "kind": "silence_ping",
+                            "target": deepcopy(task["assigned_to"]),
+                            "task_id": tid,
+                            "title": task["title"],
+                            "state": task["state"],
+                            "assigned_to": deepcopy(task["assigned_to"]),
+                            "manager": deepcopy(task.get("manager")),
+                            "at": timestamp(at),
+                        },
+                    ))
                 elif (
                     task.get("assigned_pinged_at") is not None
                     and task.get("escalated_at") is None
@@ -774,6 +762,11 @@ class TaskStatusStore:
                     and task.get("manager") is not None
                 ):
                     self._inflight.add(tid)
+                    reason = (
+                        "max_resets_reached"
+                        if int(task.get("resets_used", 0)) >= int(task.get("max_resets", DEFAULT_MAX_RESETS))
+                        else "silence_after_ping"
+                    )
                     to_send.append((
                         tid,
                         "escalate",
@@ -786,7 +779,7 @@ class TaskStatusStore:
                             "assigned_to": deepcopy(task["assigned_to"]),
                             "manager": deepcopy(task["manager"]),
                             "at": timestamp(at),
-                            "reason": "silence_after_ping",
+                            "reason": reason,
                         },
                     ))
 

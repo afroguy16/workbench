@@ -202,6 +202,51 @@ class TrafficControlTests(unittest.TestCase):
         with self.assertRaises(TrafficControlError):
             TaskStatusStore(str(bad_path))
 
+    def test_max_resets_still_pings_assigned_first_before_escalating(self):
+        sent = []
+        self.store.start(
+            "WB-130",
+            assigned_to="@DevA",
+            manager="@tpm",
+            interval_seconds=60,
+            follow_up_seconds=30,
+            max_resets=1,
+            actor="@tpm",
+            at=self.at,
+        )
+        self.store.reset("WB-130", actor="@DevA", at=self.at + timedelta(seconds=10))
+        # At X expiry (11:01:10Z), resets_used (1) >= max_resets (1), must STILL ping assigned_to first.
+        self.assertEqual(self.store.run_due(lambda n: (sent.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=70)), 1)
+        self.assertEqual(sent[-1]["kind"], "silence_ping")
+        self.assertEqual(sent[-1]["target"], "@DevA")
+
+        # After follow-up window (11:01:40Z), escalate to manager with max_resets_reached.
+        self.assertEqual(self.store.run_due(lambda n: (sent.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=100)), 1)
+        self.assertEqual(sent[-1]["kind"], "escalate")
+        self.assertEqual(sent[-1]["target"], "@tpm")
+        self.assertEqual(sent[-1]["reason"], "max_resets_reached")
+
+    def test_outbox_retains_failed_or_non_2xx_notifications_until_delivered(self):
+        self.store.start("WB-130", assigned_to="@DevA", manager="@tpm", interval_seconds=60, actor="@tpm", at=self.at)
+        self.store.transition("WB-130", state="blocked", reason="DNS", actor="@DevA", at=self.at + timedelta(seconds=5))
+
+        # First attempt returns 503 -> retained in outbox.
+        self.assertEqual(self.store.run_due(lambda _n: (503, {"ok": False}), self.at + timedelta(seconds=5)), 0)
+        self.assertEqual(len(self.store._outbox), 1)
+
+        # Second attempt raises exception -> still retained in outbox.
+        def boom(_n):
+            raise RuntimeError("network down")
+
+        self.assertEqual(self.store.run_due(boom, self.at + timedelta(seconds=6)), 0)
+        self.assertEqual(len(self.store._outbox), 1)
+
+        # Third attempt returns 200 -> delivered and cleared from outbox.
+        delivered = []
+        self.assertEqual(self.store.run_due(lambda n: (delivered.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=7)), 1)
+        self.assertEqual(len(self.store._outbox), 0)
+        self.assertEqual(delivered[0]["kind"], "blocked")
+
 
 if __name__ == "__main__":
     unittest.main()
