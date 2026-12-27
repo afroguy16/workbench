@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
-import os
 from pathlib import Path
-import tempfile
 import threading
 from typing import Callable, Optional, TypedDict, Union
 from uuid import uuid4
+
+from .wakeup_store import atomic_write_json, now_utc, parse_optional_timestamp, timestamp
 
 
 class ScheduleError(ValueError):
@@ -44,26 +44,8 @@ class ScheduleRecord(TypedDict, total=False):
     events: list
 
 
-def now_utc() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def timestamp(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
 def parse_timestamp(value, field: str) -> Optional[datetime]:
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ScheduleError(f"'{field}' must be an ISO 8601 timestamp")
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        raise ScheduleError(f"'{field}' must be an ISO 8601 timestamp") from None
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ScheduleError(f"'{field}' must include a timezone")
-    return parsed.astimezone(timezone.utc)
+    return parse_optional_timestamp(value, field=field, error_cls=ScheduleError)
 
 
 def validate_request(data: dict) -> ScheduleSpec:
@@ -123,22 +105,11 @@ class ScheduleStore:
         return schedules
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        data = json.dumps({"version": 1, "schedules": list(self._schedules.values())}, ensure_ascii=False)
-        fd, temp_path = tempfile.mkstemp(prefix=".schedules-", dir=str(self.path.parent))
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(data)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temp_path, self.path)
-            os.chmod(self.path, 0o600)
-        finally:
-            try:
-                os.unlink(temp_path)
-            except FileNotFoundError:
-                pass
+        atomic_write_json(
+            self.path,
+            {"version": 1, "schedules": list(self._schedules.values())},
+            prefix=".schedules-",
+        )
 
     def _event(self, schedule: dict, action: str, actor: str, result: str, at: datetime) -> None:
         schedule.setdefault("events", []).append({

@@ -26,7 +26,8 @@ class SchedulerHttpTests(unittest.TestCase):
         projects.mkdir()
         (projects / "project-a.json").write_text(json.dumps({"id": "project-a", "name": "work"}))
         config = Config("127.0.0.1", 0, "test-secret", str(roster), str(roles), str(projects),
-                        str(root), "", "", schedules_path=str(root / "schedules.json"))
+                        str(root), "", "", schedules_path=str(root / "schedules.json"),
+                        task_status_path=str(root / "task-status.json"))
         self.server = ThreadingHTTPServer((config.host, config.port), make_handler(config))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -80,18 +81,42 @@ class SchedulerHttpTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/schedules", body)[0], 400)
         self.assertEqual(self.request("GET", "/schedules/missing")[0], 404)
 
-    def test_traffic_control_accepts_batch_snapshot_and_lists_state(self):
-        body = {"agent_id": "agent-a", "tasks": [
-            {"task_id": "WB-102", "state": "active", "note": "implementation"},
-            {"task_id": "WB-99", "state": "blocked", "subscribers": "@DevOne"},
-        ]}
-        status, response = self.request("POST", "/traffic-control/heartbeat", body)
+    def test_traffic_control_task_actions_and_reads(self):
+        start_body = {
+            "task_id": "WB-130",
+            "title": "Simplify wakeup",
+            "assigned_to": "@DevOne",
+            "manager": "@tpm",
+            "interval_seconds": 120,
+        }
+        status, started = self.request("POST", "/traffic-control/tasks", start_body)
         self.assertEqual(status, 200)
-        self.assertEqual([task["task_id"] for task in response["tasks"]], ["WB-102", "WB-99"])
-        status, listed = self.request("GET", "/traffic-control/tasks?agent_id=agent-a")
+        self.assertEqual(started["task"]["state"], "active")
+
+        status, reset = self.request("POST", "/traffic-control/tasks/WB-130/reset", {"note": "running tests"})
         self.assertEqual(status, 200)
-        self.assertEqual([task["state"] for task in listed["tasks"]], ["active", "blocked"])
-        self.assertEqual(self.request("POST", "/traffic-control/heartbeat", body, auth=False)[0], 401)
+        self.assertEqual(reset["task"]["resets_used"], 1)
+
+        status, inquired = self.request("POST", "/traffic-control/tasks/WB-130/inquire", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(inquired["task"]["last_event"]["type"], "inquire")
+
+        status, paused = self.request("POST", "/traffic-control/pause", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(paused["global_paused"])
+
+        status, resumed = self.request("POST", "/traffic-control/resume", {})
+        self.assertEqual(status, 200)
+        self.assertFalse(resumed["global_paused"])
+
+        status, done = self.request("POST", "/traffic-control/tasks/WB-130/state", {"state": "done"})
+        self.assertEqual(status, 200)
+        self.assertEqual(done["task"]["state"], "done")
+
+        status, listed = self.request("GET", "/traffic-control/tasks?assigned_to=@DevOne")
+        self.assertEqual(status, 200)
+        self.assertEqual(listed["tasks"][0]["last_event"]["type"], "state")
+        self.assertEqual(self.request("POST", "/traffic-control/tasks", start_body, auth=False)[0], 401)
 
 
 if __name__ == "__main__":

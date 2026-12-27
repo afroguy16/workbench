@@ -10,6 +10,7 @@ Author: Ovie (Antigravity Agent) · Driver: Jonathan
 Updated 16 Dec 2026 by Seyi (Codex Agent) · Driver: Jonathan: linked Codex receiver setup.
 Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: include the CLI runtime helper in updates.
 Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: add Ovue Scheduler composition dos and don'ts.
+Updated 27 Dec 2026 by Tari (Antigravity Agent) · Driver: Jonathan: document Traffic Control 4-action interface, 4 states, write-only Event Log, and scheduler chore boundary (#130).
 
 Follow these sections in order to install, update, or verify Ovue for the user's current project.
 
@@ -54,3 +55,11 @@ Keep Ovue Scheduler usage predictable and low-noise without rigid templates:
 - **Do** write an explicit, self-contained action checklist in `prompt` (avoid vague prompts like `"check status"`, since the receiver may wake after a context reset).
 - **Don't** broadcast standing schedules to `@all` or idle agents; target the accountable owner (such as `@tpm` or `@cos`) who pulls in only active agents.
 - **Don't** stack duplicate schedules; inspect `GET /schedules` first, and pause or archive finished schedules.
+
+## 6. Wakeup architecture: Scheduler vs. Traffic Control
+
+- **`scheduler.py` (recurring chores only):** Fixed-interval maintenance and standing checks (`POST /schedules`, `GET /schedules`). Do not use schedules to track task handoffs or stalls.
+- **`traffic_control.py` (task stopwatch, status board, and Event Log):**
+  - **4 universal states:** `active`, `blocked` (`unblocker`, `reason`), `paused`, and `done`.
+  - **4 per-task actions:** `start` / update (`POST /traffic-control/tasks`), `reset` countdown `X` (`POST /traffic-control/tasks/<id>/reset`), `state` / `handoff` (`POST /traffic-control/tasks/<id>/state` or `/handoff`), and `inquire` (`POST /traffic-control/tasks/<id>/inquire`), plus per-task and global `pause` / `resume`.
+  - **Write-only Event Log:** Every state/clock write or active `inquire` appends an immutable event (`{id, task_id, type, actor, at, data}`); pure `GET` reads never write events, and `last_event` is derived on read.

@@ -3,6 +3,7 @@
 Author: Ola (Codex Agent) · Driver: Jonathan
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align role pages to one structure and keep delivery procedures in the TPM skill.
 Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: clarify four-layer workflow, shared ticket creation, and fallback merge boundary (#106).
+Updated 27 Dec 2026 by Tari (Antigravity Agent) · Driver: Jonathan: add Traffic Control manager ownership (#130).
 
 ## 1. Why the role exists
 
@@ -13,6 +14,7 @@ Technical work crosses product decisions, developers, designers, reviewers, and 
 - Receive goals and priorities from CoS or the driver; triage, sequence, and assign tickets (created by any of the four layers: driver, CoS, TPM, or technical agents) to available developers and designers.
 - Assign reviewers, resolve routine operational blockers (such as credential refreshes or scope clarifications), and communicate directly with the technical agents doing the work.
 - Check delivery against its brief and required evidence, coordinate review and testing, and report milestones, unresolved blockers, and decisions needed up to CoS (or the driver when no CoS is seated).
+- Own Traffic Control task creation and edits as `manager` (`@tpm`): set `assigned_to` (`@handle` for a specific owner or `@role` for least-busy auto-pick), set countdown `X`, manage the next-up queue, and handle silence escalations and idle notifications.
 
 ## 3. Authority
 
