@@ -182,6 +182,20 @@ class TrafficControlTests(unittest.TestCase):
         self.assertEqual(reloaded.get("WB-100")["state"], "done")
         self.assertEqual(reloaded.get("WB-130")["state"], "active")
 
+        # Duplicate task_id across different agents fails closed instead of silently overwriting.
+        dup_path = Path(self.temp.name) / "dup-v1.json"
+        dup_path.write_text(
+            '{"version": 1, "tasks": ['
+            '{"agent_id": "agent-a", "task_id": "WB-99", "state": "active", '
+            '"heartbeat_at": "2026-12-27T10:00:00Z", "state_changed_at": "2026-12-27T09:50:00Z"}, '
+            '{"agent_id": "agent-b", "task_id": "WB-99", "state": "blocked", '
+            '"heartbeat_at": "2026-12-27T10:05:00Z", "state_changed_at": "2026-12-27T10:05:00Z"}'
+            ']}',
+            encoding="utf-8",
+        )
+        with self.assertRaises(TrafficControlError):
+            TaskStatusStore(str(dup_path))
+
         # Malformed v1 records fail closed.
         bad_path = Path(self.temp.name) / "bad-v1.json"
         bad_path.write_text('{"version": 1, "tasks": [{"agent_id": "a", "task_id": "bad"}]}', encoding="utf-8")

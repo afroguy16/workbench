@@ -206,6 +206,7 @@ class TaskStatusStore:
                 or not isinstance(task_id, str)
                 or not task_id
                 or legacy_state not in v1_state_map
+                or task_id in migrated
             ):
                 raise TrafficControlError("Task status storage is unavailable or invalid")
             heartbeat_dt = parse_timestamp(item.get("heartbeat_at"), "heartbeat_at", TrafficControlError)
