@@ -182,6 +182,13 @@ class TaskStatusStore:
             parse_optional_timestamp(item.get("next_ping_at"), "next_ping_at", TrafficControlError)
             parse_optional_timestamp(item.get("escalation_due_at"), "escalation_due_at", TrafficControlError)
             loaded[task_id] = deepcopy(item)
+        raw_outbox = raw.get("outbox", [])
+        if not isinstance(raw_outbox, list) or any(
+            not isinstance(item, dict) or not isinstance(item.get("id"), str) or not isinstance(item.get("kind"), str)
+            for item in raw_outbox
+        ):
+            raise TrafficControlError("Task status storage is unavailable or invalid")
+        self._outbox = deepcopy(raw_outbox)
         self._tasks = loaded
 
     @classmethod
@@ -267,10 +274,16 @@ class TaskStatusStore:
             migrated[task_id] = record
         return migrated, migrated_outbox
 
-    def _save(self, tasks: dict[str, dict], global_paused: bool) -> None:
+    def _save(self, tasks: dict[str, dict], global_paused: bool, outbox: Optional[list[dict]] = None) -> None:
+        persisted_outbox = self._outbox if outbox is None else outbox
         atomic_write_json(
             self.path,
-            {"version": 2, "global_paused": global_paused, "tasks": list(tasks.values())},
+            {
+                "version": 2,
+                "global_paused": global_paused,
+                "tasks": list(tasks.values()),
+                "outbox": list(persisted_outbox),
+            },
             prefix=".task-status-",
         )
 
@@ -610,7 +623,7 @@ class TaskStatusStore:
                     **({"note": cleaned_note} if cleaned_note else {}),
                 },
             )
-            self._save(working, self.global_paused)
+            self._save(working, self.global_paused, self._outbox + outbox)
             self._tasks = working
             self._outbox.extend(outbox)
             return self._with_virtual_last_event(task)
@@ -730,18 +743,28 @@ class TaskStatusStore:
             pending_outbox = deepcopy(self._outbox)
 
         delivered_ids: set[str] = set()
+        delivered_pending_tasks: set[str] = set()
         for notification in pending_outbox:
             try:
                 status, _body = sender(notification)
                 if isinstance(status, int) and 200 <= status < 300:
                     delivered_ids.add(notification["id"])
+                    if notification.get("kind") == "pending_transition" and isinstance(notification.get("task_id"), str):
+                        delivered_pending_tasks.add(notification["task_id"])
                     sent_count += 1
             except Exception:
                 continue
 
         if delivered_ids:
             with self._lock:
-                self._outbox = [item for item in self._outbox if item.get("id") not in delivered_ids]
+                working = deepcopy(self._tasks)
+                for tid in delivered_pending_tasks:
+                    if tid in working:
+                        working[tid]["pending_transition"] = None
+                remaining_outbox = [item for item in self._outbox if item.get("id") not in delivered_ids]
+                self._save(working, self.global_paused, remaining_outbox)
+                self._tasks = working
+                self._outbox = remaining_outbox
 
         with self._lock:
             if self.global_paused:

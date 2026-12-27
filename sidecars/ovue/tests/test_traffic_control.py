@@ -194,7 +194,7 @@ class TrafficControlTests(unittest.TestCase):
         self.assertEqual(wb100["state"], "done")
         self.assertEqual(len(migrated._outbox), 1)
 
-        # Writing a new task preserves migrated records and v1 fields in v2 storage.
+        # Writing a new task preserves migrated records, v1 fields, and queued pending_transition across restart.
         migrated.start("WB-130", assigned_to="@DevA", manager="@tpm", actor="@tpm", at=self.at)
         reloaded = TaskStatusStore(str(self.path))
         wb99_reloaded = reloaded.get("WB-99")
@@ -206,6 +206,17 @@ class TrafficControlTests(unittest.TestCase):
         self.assertEqual(wb99_reloaded["pending_transition"], pending_tx)
         self.assertEqual(reloaded.get("WB-100")["state"], "done")
         self.assertEqual(reloaded.get("WB-130")["state"], "active")
+
+        # Restarted store delivers the migrated pending_transition notification exactly once.
+        delivered = []
+        self.assertEqual(reloaded.run_due(lambda n: (delivered.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=1)), 1)
+        self.assertEqual([n["kind"] for n in delivered], ["pending_transition"])
+        self.assertEqual(delivered[0]["task_id"], "WB-99")
+        self.assertIsNone(reloaded.get("WB-99")["pending_transition"])
+
+        reloaded_after = TaskStatusStore(str(self.path))
+        self.assertEqual(reloaded_after.run_due(lambda n: (delivered.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=2)), 0)
+        self.assertEqual(len(delivered), 1)
 
         # Duplicate task_id across different agents fails closed instead of silently overwriting.
         dup_path = Path(self.temp.name) / "dup-v1.json"
