@@ -8,15 +8,21 @@ from ..harnesses.antigravity import agentapi, conversations
 from .queue_store import QueueError, QueueStore
 
 
-def is_idle(meta):
-    """Unknown or malformed state never authorizes a send."""
+def is_idle(meta, allow_missing_run_state=False):
+    """Accept only idle state, except runtimes that expose no run state."""
     if not isinstance(meta, dict):
         return False
     conversation = meta.get("conversation", meta)
     if not isinstance(conversation, dict):
         return False
-    state = conversation.get("state")
-    return isinstance(state, dict) and state.get("runState") == "RUN_STATE_IDLE"
+    if "state" not in conversation:
+        return allow_missing_run_state
+    state = conversation["state"]
+    if not isinstance(state, dict):
+        return False
+    if "runState" not in state:
+        return allow_missing_run_state
+    return state["runState"] == "RUN_STATE_IDLE"
 
 
 class AntigravityQueue:
@@ -68,7 +74,10 @@ class AntigravityQueue:
             connection = self._connection(recipient)
             if connection is None:
                 return is_idle(conversations.get_meta(recipient, self.config))
-            return is_idle(conversations.get_meta(recipient, self.config, connection))
+            # CLI metadata has no runState field. That runtime accepts direct
+            # delivery, while Hub conversations keep the explicit idle gate.
+            return is_idle(conversations.get_meta(recipient, self.config, connection),
+                           allow_missing_run_state=connection.cli)
         except (OSError, ValueError, TypeError):
             return False
 
