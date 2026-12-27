@@ -34,7 +34,7 @@ Use this skill when a workflow requires an authenticated web UI that has no scop
 ## 5. Log out and clear data
 
 - **Single site:** Sign out inside that site's UI and clear its site data/cookies in browser settings without disturbing other sessions.
-- **Full profile reset:** Stop the container (`remote-browser-ctl stop`), remove the named profile volume (`workbench_browser_profile` by default) on the host, and start a fresh container when a complete reset is required.
+- **Full profile reset:** Warning: a full reset permanently removes **all** saved sessions, cookies, and browser data across the entire profile. Obtain explicit driver or operator approval before proceeding, then stop the container (`remote-browser-ctl stop`), remove the named profile volume (`workbench_browser_profile` by default) on the host, and start a fresh container.
 
 ## 6. Validate configuration and verify
 
