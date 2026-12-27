@@ -163,7 +163,8 @@ class TaskStatusStore:
             raise TrafficControlError("Task status storage is unavailable or invalid")
         version = raw.get("version")
         if version == 1:
-            self._tasks = self._migrate_v1_tasks(raw["tasks"])
+            self._tasks, migrated_outbox = self._migrate_v1_tasks(raw["tasks"])
+            self._outbox.extend(migrated_outbox)
             return
         if version != 2:
             raise TrafficControlError("Task status storage is unavailable or invalid")
@@ -184,7 +185,7 @@ class TaskStatusStore:
         self._tasks = loaded
 
     @classmethod
-    def _migrate_v1_tasks(cls, items: list) -> dict[str, dict]:
+    def _migrate_v1_tasks(cls, items: list) -> tuple[dict[str, dict], list[dict]]:
         v1_state_map = {
             "active": "active",
             "blocked": "blocked",
@@ -194,6 +195,7 @@ class TaskStatusStore:
             "merged": "done",
         }
         migrated: dict[str, dict] = {}
+        migrated_outbox: list[dict] = []
         for item in items:
             if not isinstance(item, dict):
                 raise TrafficControlError("Task status storage is unavailable or invalid")
@@ -213,12 +215,14 @@ class TaskStatusStore:
             changed_dt = parse_timestamp(item.get("state_changed_at"), "state_changed_at", TrafficControlError)
             state = v1_state_map[legacy_state]
             assigned = agent_id if agent_id.startswith("@") else f"@{agent_id}"
+            pending_transition = deepcopy(item.get("pending_transition"))
             record = {
                 "task_id": task_id,
                 "title": task_id,
                 "assigned_to": assigned,
                 "manager": deepcopy(item.get("subscribers")),
                 "state": state,
+                "previous_state": item.get("previous_state"),
                 "unblocker": None,
                 "reason": item.get("note") if state == "blocked" else None,
                 "queued": False,
@@ -226,6 +230,10 @@ class TaskStatusStore:
                 "follow_up_seconds": DEFAULT_FOLLOW_UP_CAP_SECONDS,
                 "max_resets": DEFAULT_MAX_RESETS,
                 "resets_used": 0,
+                "debounce_seconds": item.get("debounce_seconds"),
+                "cooldown_seconds": item.get("cooldown_seconds"),
+                "last_notified_at": item.get("last_notified_at"),
+                "pending_transition": pending_transition,
                 "created_at": timestamp(changed_dt),
                 "updated_at": timestamp(heartbeat_dt),
                 "countdown_started_at": None,
@@ -247,8 +255,17 @@ class TaskStatusStore:
             }
             if state == "active":
                 cls._arm_countdown(record, heartbeat_dt)
+            if isinstance(pending_transition, dict) and record.get("manager") is not None:
+                cls._queue_notification(
+                    migrated_outbox,
+                    "pending_transition",
+                    record.get("manager"),
+                    record,
+                    heartbeat_dt,
+                    {"note": pending_transition.get("note")},
+                )
             migrated[task_id] = record
-        return migrated
+        return migrated, migrated_outbox
 
     def _save(self, tasks: dict[str, dict], global_paused: bool) -> None:
         atomic_write_json(

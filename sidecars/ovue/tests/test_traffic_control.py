@@ -1,6 +1,7 @@
 """Tests for Traffic Control stopwatch, status board, role routing, and event log."""
 
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -153,9 +154,21 @@ class TrafficControlTests(unittest.TestCase):
             reloaded.transition("missing", state="done", actor="@tpm")
 
     def test_migrates_v1_task_records_without_data_loss(self):
+        pending_tx = {
+            "id": "tx-1",
+            "from_state": "active",
+            "state": "blocked",
+            "note": "waiting on DNS",
+            "changed_at": "2026-12-27T09:50:00Z",
+            "not_before": "2026-12-27T09:50:02Z",
+            "retry_after": None,
+        }
         self.path.write_text(
             '{"version": 1, "tasks": ['
             '{"agent_id": "agent-a", "task_id": "WB-99", "state": "blocked", "note": "waiting on DNS", '
+            '"previous_state": "active", "debounce_seconds": 5, "cooldown_seconds": 45, '
+            '"last_notified_at": "2026-12-27T09:40:00Z", '
+            f'"pending_transition": {json.dumps(pending_tx)}, '
             '"heartbeat_at": "2026-12-27T10:00:00Z", "state_changed_at": "2026-12-27T09:50:00Z", '
             '"subscribers": "@tpm"}, '
             '{"agent_id": "agent-b", "task_id": "WB-100", "state": "merged", "note": null, '
@@ -169,16 +182,28 @@ class TrafficControlTests(unittest.TestCase):
         wb100 = migrated.get("WB-100")
         self.assertIsNotNone(wb99)
         self.assertEqual(wb99["state"], "blocked")
+        self.assertEqual(wb99["previous_state"], "active")
+        self.assertEqual(wb99["debounce_seconds"], 5)
+        self.assertEqual(wb99["cooldown_seconds"], 45)
+        self.assertEqual(wb99["last_notified_at"], "2026-12-27T09:40:00Z")
+        self.assertEqual(wb99["pending_transition"], pending_tx)
         self.assertEqual(wb99["assigned_to"], "@agent-a")
         self.assertEqual(wb99["manager"], "@tpm")
         self.assertEqual(wb99["reason"], "waiting on DNS")
         self.assertEqual(wb99["last_event"]["type"], "migrated_v1")
         self.assertEqual(wb100["state"], "done")
+        self.assertEqual(len(migrated._outbox), 1)
 
-        # Writing a new task preserves migrated records in v2 storage.
+        # Writing a new task preserves migrated records and v1 fields in v2 storage.
         migrated.start("WB-130", assigned_to="@DevA", manager="@tpm", actor="@tpm", at=self.at)
         reloaded = TaskStatusStore(str(self.path))
-        self.assertEqual(reloaded.get("WB-99")["state"], "blocked")
+        wb99_reloaded = reloaded.get("WB-99")
+        self.assertEqual(wb99_reloaded["state"], "blocked")
+        self.assertEqual(wb99_reloaded["previous_state"], "active")
+        self.assertEqual(wb99_reloaded["debounce_seconds"], 5)
+        self.assertEqual(wb99_reloaded["cooldown_seconds"], 45)
+        self.assertEqual(wb99_reloaded["last_notified_at"], "2026-12-27T09:40:00Z")
+        self.assertEqual(wb99_reloaded["pending_transition"], pending_tx)
         self.assertEqual(reloaded.get("WB-100")["state"], "done")
         self.assertEqual(reloaded.get("WB-130")["state"], "active")
 
