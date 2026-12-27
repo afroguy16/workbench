@@ -18,8 +18,7 @@ EDGES = {
                     "delivery.status", "delivery.antigravity_queue", "messaging.payload", "registry.store",
                     "messaging.routing", "registration", "scheduler", "traffic_control",
                     "github_event_bridge"},
-    "github_event_bridge": {"delivery.dispatch", "messaging.models", "messaging.routing",
-                            "traffic_control"},
+    "github_event_bridge": {"traffic_control", "wakeup_store"},
     "registry": set(),
     "registry.identity": set(),
     "registry.store": {"config", "registry.identity"},
@@ -48,8 +47,9 @@ EDGES = {
     "antigravity_remote": {"harnesses.result"},
     "registration": {"antigravity_remote", "config", "registry.identity"},
     "runtime": {"config", "harnesses.antigravity.agentapi"},
-    "scheduler": {"delivery.dispatch", "messaging.models", "messaging.routing"},
-    "traffic_control": {"delivery.dispatch", "messaging.models", "messaging.routing"},
+    "scheduler": {"delivery.dispatch", "messaging.models", "messaging.routing", "wakeup_store"},
+    "traffic_control": {"delivery.dispatch", "messaging.models", "messaging.routing", "wakeup_store"},
+    "wakeup_store": set(),
     "harnesses.codex": set(),
     "harnesses.codex.adapter": {"harnesses.result", "harnesses.codex.process",
                                 "harnesses.codex.protocol", "harnesses.codex.queue"},
@@ -131,18 +131,18 @@ def check_graph(graph, allowed):
 CAPABILITIES = {
     "file": {"registry.store", "harnesses.antigravity.conversations", "delivery.queue_store",
              "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control",
-             "github_event_bridge"},
+             "github_event_bridge", "wakeup_store"},
     "environment": {"config", "harnesses.antigravity.agentapi", "registration", "runtime"},
     "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process", "registration"},
     "path": {"delivery.queue_store", "config", "registry.store", "harnesses.antigravity.conversations",
              "harnesses.codex.adapter", "antigravity_remote", "runtime", "registration", "scheduler",
-             "traffic_control", "github_event_bridge"},
+             "traffic_control", "github_event_bridge", "wakeup_store"},
     "storage": {"delivery.queue_store", "antigravity_remote"},
     "network": {"harnesses.antigravity.conversations", "http.server", "runtime"},
 }
 LEGACY_FS_MODULES = {
     "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control",
-    "github_event_bridge",
+    "github_event_bridge", "wakeup_store",
 }
 
 

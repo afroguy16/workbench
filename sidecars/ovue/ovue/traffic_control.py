@@ -1,371 +1,822 @@
-"""Persistent, client-independent task heartbeats and transition notifications."""
+"""Single deterministic task stopwatch, status board, and write-only event log."""
 
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
-import os
 from pathlib import Path
-import tempfile
 import threading
-from typing import Callable, Literal, Optional, TypedDict, Union
+from typing import Callable, Optional, Union
 from uuid import uuid4
 
+from .wakeup_store import (
+    atomic_write_json,
+    now_utc,
+    parse_optional_timestamp,
+    parse_timestamp,
+    timestamp,
+)
 
-TaskState = Literal[
-    "active", "blocked", "ready_for_review", "changes_requested", "approved", "merged"
-]
-TASK_STATES = frozenset({
-    "active", "blocked", "ready_for_review", "changes_requested", "approved", "merged"
-})
-ACTIONABLE_STATES = frozenset({
-    "blocked", "ready_for_review", "changes_requested", "approved", "merged"
-})
-DEFAULT_DEBOUNCE_SECONDS = 2
-DEFAULT_COOLDOWN_SECONDS = 30
-MAX_DEBOUNCE_SECONDS = 300
-MAX_COOLDOWN_SECONDS = 86_400
-MAX_AGENT_ID_LENGTH = 128
+
+TASK_STATES = frozenset({"active", "blocked", "paused", "done"})
+DEFAULT_INTERVAL_SECONDS = 900
+MAX_INTERVAL_SECONDS = 86_400
+DEFAULT_MAX_RESETS = 3
+MAX_RESETS_LIMIT = 100
+DEFAULT_FOLLOW_UP_CAP_SECONDS = 300
+INQUIRE_DEDUPE_CAP_SECONDS = 60
+MAX_EVENTS_PER_TASK = 50
 MAX_TASK_ID_LENGTH = 256
-MAX_NOTE_LENGTH = 500
+MAX_TITLE_LENGTH = 500
+MAX_TEXT_LENGTH = 500
 
 
 class TrafficControlError(ValueError):
-    """A task heartbeat or persisted task state is invalid or unavailable."""
+    """A task action or persisted task state is invalid or unavailable."""
 
 
-class TaskHeartbeat(TypedDict, total=False):
-    task_id: str
-    state: TaskState
-    note: Optional[str]
-    subscribers: Optional[Union[str, dict]]
-    debounce_seconds: int
-    cooldown_seconds: int
+def _clean_text(value: object, field: str, maximum: int, required: bool = False) -> Optional[str]:
+    if value is None:
+        if required:
+            raise TrafficControlError(f"'{field}' must be a non-empty string")
+        return None
+    if not isinstance(value, str):
+        raise TrafficControlError(f"'{field}' must be a string")
+    cleaned = value.strip()
+    if required and not cleaned:
+        raise TrafficControlError(f"'{field}' must be a non-empty string")
+    if len(cleaned) > maximum or not cleaned.isprintable():
+        raise TrafficControlError(f"'{field}' must be printable and at most {maximum} characters")
+    return cleaned or None
 
 
-class TaskStatus(TypedDict, total=False):
-    agent_id: str
-    task_id: str
-    state: TaskState
-    note: Optional[str]
-    heartbeat_at: str
-    state_changed_at: str
-    previous_state: Optional[TaskState]
-    subscribers: Optional[Union[str, dict]]
-    debounce_seconds: int
-    cooldown_seconds: int
-    last_notified_at: Optional[str]
-    pending_transition: Optional[dict]
+def _validate_target(value: object, field: str, required: bool = False) -> Optional[Union[str, dict]]:
+    if value is None:
+        if required:
+            raise TrafficControlError(f"'{field}' is required")
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            raise TrafficControlError(f"'{field}' must not be blank")
+        return cleaned
+    if isinstance(value, dict) and value:
+        return deepcopy(value)
+    raise TrafficControlError(f"'{field}' must be an Ovue target string or non-empty selector object")
 
 
-def now_utc() -> datetime:
-    return datetime.now(timezone.utc)
+def _validate_int(value: object, field: str, minimum: int, maximum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+        raise TrafficControlError(f"'{field}' must be an integer from {minimum} to {maximum}")
+    return value
 
 
-def timestamp(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+def _role_name(target: Optional[Union[str, dict]]) -> Optional[str]:
+    if isinstance(target, str) and target.startswith("@") and " " not in target:
+        return target
+    if isinstance(target, dict) and isinstance(target.get("role"), str):
+        return target["role"].strip() or None
+    return None
 
 
-def parse_timestamp(value: str) -> datetime:
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except (AttributeError, ValueError):
-        raise TrafficControlError("Persisted task timestamp is invalid") from None
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise TrafficControlError("Persisted task timestamp must include a timezone")
-    return parsed.astimezone(timezone.utc)
+def _is_role_selector(target: Optional[Union[str, dict]], registry) -> bool:
+    if registry is None:
+        return False
+    role = _role_name(target)
+    if not role:
+        return False
+    role_handles = getattr(registry, "role_handles", None) or {}
+    role_names = getattr(registry, "role_names", None) or {}
+    key = role.lstrip("@").lower()
+    return key in role_handles or role in role_names or key in role_names
 
 
-def validate_heartbeat_request(data: dict) -> tuple[str, list[TaskHeartbeat]]:
-    """Validate the complete per-agent open-task snapshot supplied at turn end."""
-    if not isinstance(data, dict):
-        raise TrafficControlError("Heartbeat body must be an object")
-    if set(data) != {"agent_id", "tasks"}:
-        raise TrafficControlError("Heartbeat body must contain only 'agent_id' and 'tasks'")
-    agent_id = data.get("agent_id")
-    if not isinstance(agent_id, str) or not agent_id.strip():
-        raise TrafficControlError("'agent_id' must be a non-empty string")
-    agent_id = agent_id.strip()
-    if len(agent_id) > MAX_AGENT_ID_LENGTH or not agent_id.isprintable():
-        raise TrafficControlError(f"'agent_id' must be printable and at most {MAX_AGENT_ID_LENGTH} characters")
-    tasks = data.get("tasks")
-    if not isinstance(tasks, list):
-        raise TrafficControlError("'tasks' must be an array")
+def _to_route_selector(target: Optional[Union[str, dict]], registry) -> Optional[Union[str, dict]]:
+    if target is None or registry is None:
+        return target
+    if isinstance(target, str):
+        key = target.strip().lstrip("@").lower()
+        agent_handles = getattr(registry, "agent_handles", None) or {}
+        role_handles = getattr(registry, "role_handles", None) or {}
+        if key not in agent_handles and key in role_handles:
+            return {"roles": [target.strip()]}
+    return target
 
-    normalized: list[TaskHeartbeat] = []
-    seen = set()
-    allowed = {"task_id", "state", "note", "subscribers", "debounce_seconds", "cooldown_seconds"}
-    for index, raw in enumerate(tasks):
-        if not isinstance(raw, dict):
-            raise TrafficControlError(f"tasks[{index}] must be an object")
-        if set(raw) - allowed:
-            raise TrafficControlError(f"tasks[{index}] contains unsupported fields")
-        task_id = raw.get("task_id")
-        if not isinstance(task_id, str) or not task_id.strip():
-            raise TrafficControlError(f"tasks[{index}].task_id must be a non-empty string")
-        task_id = task_id.strip()
-        if len(task_id) > MAX_TASK_ID_LENGTH or not task_id.isprintable():
-            raise TrafficControlError(
-                f"tasks[{index}].task_id must be printable and at most {MAX_TASK_ID_LENGTH} characters"
-            )
-        if task_id in seen:
-            raise TrafficControlError(f"Duplicate task_id '{task_id}' in heartbeat")
-        seen.add(task_id)
 
-        state = raw.get("state")
-        if not isinstance(state, str) or state not in TASK_STATES:
-            raise TrafficControlError(f"tasks[{index}].state must be one of: {', '.join(sorted(TASK_STATES))}")
-        item: TaskHeartbeat = {"task_id": task_id, "state": state}
+def resolve_least_busy_target(
+    target: Optional[Union[str, dict]],
+    tasks: dict[str, dict],
+    registry=None,
+) -> Optional[Union[str, dict]]:
+    """Resolve a @role target to the least-busy active agent handle, or return target unchanged."""
+    if target is None or registry is None or not _is_role_selector(target, registry):
+        return deepcopy(target)
+    from .messaging.routing import parse_route, select_targets
 
-        if "note" in raw:
-            note = raw["note"]
-            if note is not None and not isinstance(note, str):
-                raise TrafficControlError(f"tasks[{index}].note must be a string or null")
-            if isinstance(note, str) and len(note) > MAX_NOTE_LENGTH:
-                raise TrafficControlError(f"tasks[{index}].note must be at most {MAX_NOTE_LENGTH} characters")
-            item["note"] = note.strip() if isinstance(note, str) else None
+    route = parse_route(_to_route_selector(target, registry), registry)
+    if route is None or route.is_direct:
+        return deepcopy(target)
+    candidates = select_targets(route, registry)
+    if not candidates:
+        return deepcopy(target)
 
-        if "subscribers" in raw:
-            subscribers = raw["subscribers"]
-            if subscribers is not None and not isinstance(subscribers, (str, dict)):
-                raise TrafficControlError(f"tasks[{index}].subscribers must be a selector string, object, or null")
-            if isinstance(subscribers, str) and not subscribers.strip():
-                raise TrafficControlError(f"tasks[{index}].subscribers must not be blank")
-            item["subscribers"] = deepcopy(subscribers)
+    counts: dict[str, int] = {}
+    for task in tasks.values():
+        if task.get("state") != "active":
+            continue
+        owner = task.get("assigned_to")
+        if isinstance(owner, str):
+            counts[owner.lstrip("@").lower()] = counts.get(owner.lstrip("@").lower(), 0) + 1
 
-        for field, default, maximum in (
-            ("debounce_seconds", DEFAULT_DEBOUNCE_SECONDS, MAX_DEBOUNCE_SECONDS),
-            ("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS),
-        ):
-            value = raw.get(field, default)
-            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
-                raise TrafficControlError(f"tasks[{index}].{field} must be an integer from 0 to {maximum}")
-            item[field] = value
-        normalized.append(item)
-    return agent_id, normalized
+    best = min(
+        candidates,
+        key=lambda agent: (
+            counts.get(str(agent.get("name", "")).lower(), 0),
+            str(agent.get("name", "")).lower(),
+        ),
+    )
+    name = best.get("name")
+    return f"@{name}" if isinstance(name, str) and name else deepcopy(target)
 
 
 class TaskStatusStore:
-    """Store task state and pending notifications in a private atomic JSON file."""
+    """Persistent task stopwatch, status board, and append-only write event log."""
 
     def __init__(self, path: str):
         self.path = Path(path).expanduser()
         self._lock = threading.RLock()
-        self._inflight: set[tuple[str, str]] = set()
-        self._tasks = self._load()
+        self._inflight: set[str] = set()
+        self.global_paused = False
+        self._tasks: dict[str, dict] = {}
+        self._outbox: list[dict] = []
+        self._load()
 
-    @staticmethod
-    def _key(agent_id: str, task_id: str) -> tuple[str, str]:
-        return agent_id, task_id
-
-    def _load(self) -> dict[tuple[str, str], TaskStatus]:
+    def _load(self) -> None:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return {}
-        except (OSError, json.JSONDecodeError) as exc:
+            return
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise TrafficControlError("Task status storage is unavailable or invalid") from exc
-        if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("tasks"), list):
+        if not isinstance(raw, dict) or not isinstance(raw.get("tasks"), list):
             raise TrafficControlError("Task status storage is unavailable or invalid")
-        tasks: dict[tuple[str, str], TaskStatus] = {}
-        for item in data["tasks"]:
+        version = raw.get("version")
+        if version == 1:
+            return
+        if version != 2:
+            raise TrafficControlError("Task status storage is unavailable or invalid")
+        self.global_paused = bool(raw.get("global_paused", False))
+        loaded: dict[str, dict] = {}
+        for item in raw["tasks"]:
             if not isinstance(item, dict):
                 raise TrafficControlError("Task status storage is unavailable or invalid")
-            agent_id, task_id, state = item.get("agent_id"), item.get("task_id"), item.get("state")
-            if (not isinstance(agent_id, str) or not agent_id or not isinstance(task_id, str) or not task_id
-                    or state not in TASK_STATES or not isinstance(item.get("heartbeat_at"), str)
-                    or not isinstance(item.get("state_changed_at"), str)):
+            task_id = item.get("task_id")
+            state = item.get("state")
+            if not isinstance(task_id, str) or not task_id or state not in TASK_STATES or task_id in loaded:
                 raise TrafficControlError("Task status storage is unavailable or invalid")
-            parse_timestamp(item["heartbeat_at"])
-            parse_timestamp(item["state_changed_at"])
-            key = self._key(agent_id, task_id)
-            if key in tasks:
-                raise TrafficControlError("Task status storage contains duplicate tasks")
-            tasks[key] = deepcopy(item)
-        return tasks
+            parse_timestamp(item.get("created_at"), "created_at", TrafficControlError)
+            parse_timestamp(item.get("updated_at"), "updated_at", TrafficControlError)
+            parse_optional_timestamp(item.get("next_ping_at"), "next_ping_at", TrafficControlError)
+            parse_optional_timestamp(item.get("escalation_due_at"), "escalation_due_at", TrafficControlError)
+            loaded[task_id] = deepcopy(item)
+        self._tasks = loaded
 
-    def _save(self, tasks: dict[tuple[str, str], TaskStatus]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        data = json.dumps({"version": 1, "tasks": list(tasks.values())}, ensure_ascii=False)
-        fd, temp_path = tempfile.mkstemp(prefix=".task-status-", dir=str(self.path.parent))
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(data)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temp_path, self.path)
-            os.chmod(self.path, 0o600)
-        finally:
-            try:
-                os.unlink(temp_path)
-            except FileNotFoundError:
-                pass
-
-    def heartbeat_batch(
-        self, agent_id: str, updates: list[TaskHeartbeat], at: Optional[datetime] = None
-    ) -> list[TaskStatus]:
-        """Refresh each task in one end-of-turn snapshot and persist atomically."""
-        at = at or now_utc()
-        at_text = timestamp(at)
-        with self._lock:
-            working = deepcopy(self._tasks)
-            changed: list[TaskStatus] = []
-            for update in updates:
-                task_id = update["task_id"]
-                key = self._key(agent_id, task_id)
-                current = working.get(key)
-                if current is None:
-                    current = {
-                        "agent_id": agent_id,
-                        "task_id": task_id,
-                        "state": update["state"],
-                        "note": update.get("note"),
-                        "heartbeat_at": at_text,
-                        "state_changed_at": at_text,
-                        "previous_state": None,
-                        "subscribers": deepcopy(update.get("subscribers")),
-                        "debounce_seconds": update.get("debounce_seconds", DEFAULT_DEBOUNCE_SECONDS),
-                        "cooldown_seconds": update.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS),
-                        "last_notified_at": None,
-                        "pending_transition": None,
-                    }
-                    working[key] = current
-                else:
-                    old_state = current["state"]
-                    new_state = update["state"]
-                    current["heartbeat_at"] = at_text
-                    if "subscribers" in update:
-                        current["subscribers"] = deepcopy(update["subscribers"])
-                    if "debounce_seconds" in update:
-                        current["debounce_seconds"] = update["debounce_seconds"]
-                    if "cooldown_seconds" in update:
-                        current["cooldown_seconds"] = update["cooldown_seconds"]
-
-                    if new_state != old_state:
-                        current["previous_state"] = old_state
-                        current["state"] = new_state
-                        current["state_changed_at"] = at_text
-                        current["note"] = update.get("note")
-                        if new_state in ACTIONABLE_STATES and current.get("subscribers") is not None:
-                            current["pending_transition"] = self._pending(old_state, current, at)
-                        else:
-                            current["pending_transition"] = None
-                    elif "note" in update:
-                        current["note"] = update["note"]
-                    if current.get("subscribers") is None:
-                        current["pending_transition"] = None
-                changed.append(deepcopy(current))
-            if updates:
-                self._save(working)
-                self._tasks = working
-            return changed
+    def _save(self, tasks: dict[str, dict], global_paused: bool) -> None:
+        atomic_write_json(
+            self.path,
+            {"version": 2, "global_paused": global_paused, "tasks": list(tasks.values())},
+            prefix=".task-status-",
+        )
 
     @staticmethod
-    def _pending(old_state: Optional[str], task: TaskStatus, at: datetime) -> dict:
-        return {
+    def _with_virtual_last_event(task: dict) -> dict:
+        view = deepcopy(task)
+        events = view.get("events") or []
+        view["last_event"] = deepcopy(events[-1]) if events else None
+        return view
+
+    @staticmethod
+    def _append_event(task: dict, event_type: str, actor: str, at: datetime, data: Optional[dict] = None) -> dict:
+        event = {
             "id": str(uuid4()),
-            "from_state": old_state,
-            "state": task["state"],
-            "note": task.get("note"),
-            "changed_at": timestamp(at),
-            "not_before": timestamp(at + timedelta(seconds=task["debounce_seconds"])),
-            "retry_after": None,
+            "task_id": task["task_id"],
+            "type": event_type,
+            "actor": actor,
+            "at": timestamp(at),
+            "data": deepcopy(data or {}),
         }
+        events = task.setdefault("events", [])
+        events.append(event)
+        if len(events) > MAX_EVENTS_PER_TASK:
+            del events[: len(events) - MAX_EVENTS_PER_TASK]
+        return event
 
-    def list_for_agent(self, agent_id: str) -> list[TaskStatus]:
-        with self._lock:
-            return [deepcopy(item) for (owner, _task_id), item in sorted(self._tasks.items()) if owner == agent_id]
+    @staticmethod
+    def _arm_countdown(task: dict, at: datetime) -> None:
+        interval = task["interval_seconds"]
+        task["countdown_started_at"] = timestamp(at)
+        task["next_ping_at"] = timestamp(at + timedelta(seconds=interval))
+        task["assigned_pinged_at"] = None
+        task["escalation_due_at"] = None
+        task["escalated_at"] = None
 
-    def get(self, agent_id: str, task_id: str) -> Optional[TaskStatus]:
+    @staticmethod
+    def _disarm_countdown(task: dict) -> None:
+        task["next_ping_at"] = None
+        task["assigned_pinged_at"] = None
+        task["escalation_due_at"] = None
+        task["escalated_at"] = None
+
+    @staticmethod
+    def _queue_notification(
+        outbox: list[dict],
+        kind: str,
+        target: Optional[Union[str, dict]],
+        task: dict,
+        at: datetime,
+        extra: Optional[dict] = None,
+    ) -> None:
+        if target is None:
+            return
+        outbox.append({
+            "kind": kind,
+            "target": deepcopy(target),
+            "task_id": task["task_id"],
+            "title": task.get("title") or task["task_id"],
+            "state": task["state"],
+            "assigned_to": deepcopy(task.get("assigned_to")),
+            "manager": deepcopy(task.get("manager")),
+            "at": timestamp(at),
+            **(deepcopy(extra) if extra else {}),
+        })
+
+    def start(
+        self,
+        task_id: object,
+        *,
+        title: object = None,
+        assigned_to: object = None,
+        manager: object = None,
+        interval_seconds: object = DEFAULT_INTERVAL_SECONDS,
+        max_resets: object = DEFAULT_MAX_RESETS,
+        follow_up_seconds: object = None,
+        state: object = "active",
+        unblocker: object = None,
+        reason: object = None,
+        queued: bool = False,
+        actor: str = "system",
+        registry=None,
+        at: Optional[datetime] = None,
+    ) -> dict:
+        """Create or update a task and start its stopwatch when active."""
+        at = at or now_utc()
+        tid = _clean_text(task_id, "task_id", MAX_TASK_ID_LENGTH, required=True)
+        actor_name = _clean_text(actor, "actor", MAX_TASK_ID_LENGTH, required=True)
+        if state not in TASK_STATES:
+            raise TrafficControlError(f"'state' must be one of: {', '.join(sorted(TASK_STATES))}")
+        interval = _validate_int(interval_seconds, "interval_seconds", 1, MAX_INTERVAL_SECONDS)
+        resets_cap = _validate_int(max_resets, "max_resets", 0, MAX_RESETS_LIMIT)
+        follow_up = (
+            _validate_int(follow_up_seconds, "follow_up_seconds", 1, MAX_INTERVAL_SECONDS)
+            if follow_up_seconds is not None
+            else min(interval, DEFAULT_FOLLOW_UP_CAP_SECONDS)
+        )
         with self._lock:
-            item = self._tasks.get(self._key(agent_id, task_id))
-            return deepcopy(item) if item is not None else None
+            working = deepcopy(self._tasks)
+            existing = working.get(tid)
+            is_new = existing is None
+            resolved_assigned = (
+                resolve_least_busy_target(_validate_target(assigned_to, "assigned_to"), working, registry)
+                if assigned_to is not None
+                else (deepcopy(existing.get("assigned_to")) if existing else None)
+            )
+            if resolved_assigned is None:
+                raise TrafficControlError("'assigned_to' is required")
+            resolved_manager = (
+                _validate_target(manager, "manager")
+                if manager is not None
+                else (deepcopy(existing.get("manager")) if existing else None)
+            )
+            resolved_title = (
+                _clean_text(title, "title", MAX_TITLE_LENGTH)
+                if title is not None
+                else (existing.get("title") if existing else tid)
+            ) or tid
+            if existing is None:
+                task = {
+                    "task_id": tid,
+                    "title": resolved_title,
+                    "assigned_to": resolved_assigned,
+                    "manager": resolved_manager,
+                    "state": state,
+                    "unblocker": _clean_text(unblocker, "unblocker", MAX_TEXT_LENGTH),
+                    "reason": _clean_text(reason, "reason", MAX_TEXT_LENGTH),
+                    "queued": bool(queued and state == "paused"),
+                    "interval_seconds": interval,
+                    "follow_up_seconds": follow_up,
+                    "max_resets": resets_cap,
+                    "resets_used": 0,
+                    "created_at": timestamp(at),
+                    "updated_at": timestamp(at),
+                    "countdown_started_at": None,
+                    "next_ping_at": None,
+                    "assigned_pinged_at": None,
+                    "escalation_due_at": None,
+                    "escalated_at": None,
+                    "last_nudge_at": None,
+                    "events": [],
+                }
+                working[tid] = task
+            else:
+                task = existing
+                task["title"] = resolved_title
+                task["assigned_to"] = resolved_assigned
+                task["manager"] = resolved_manager
+                task["state"] = state
+                task["queued"] = bool(queued and state == "paused")
+                task["interval_seconds"] = interval
+                task["follow_up_seconds"] = follow_up
+                task["max_resets"] = resets_cap
+                task["updated_at"] = timestamp(at)
+                if unblocker is not None:
+                    task["unblocker"] = _clean_text(unblocker, "unblocker", MAX_TEXT_LENGTH)
+                if reason is not None:
+                    task["reason"] = _clean_text(reason, "reason", MAX_TEXT_LENGTH)
+
+            if state == "active":
+                task["resets_used"] = 0
+                self._arm_countdown(task, at)
+            else:
+                self._disarm_countdown(task)
+            self._append_event(
+                task,
+                "start" if is_new else "update",
+                actor_name,
+                at,
+                {"state": state, "assigned_to": resolved_assigned, "interval_seconds": interval},
+            )
+            self._save(working, self.global_paused)
+            self._tasks = working
+            return self._with_virtual_last_event(task)
+
+    def reset(
+        self,
+        task_id: object,
+        *,
+        actor: str = "system",
+        note: object = None,
+        if_active: bool = False,
+        at: Optional[datetime] = None,
+    ) -> Optional[dict]:
+        """Restart the X countdown for an active task."""
+        at = at or now_utc()
+        tid = _clean_text(task_id, "task_id", MAX_TASK_ID_LENGTH, required=True)
+        actor_name = _clean_text(actor, "actor", MAX_TASK_ID_LENGTH, required=True)
+        cleaned_note = _clean_text(note, "note", MAX_TEXT_LENGTH)
+        with self._lock:
+            working = deepcopy(self._tasks)
+            task = working.get(tid)
+            if task is None:
+                if if_active:
+                    return None
+                raise TrafficControlError(f"Task '{tid}' not found")
+            if task["state"] != "active":
+                if if_active:
+                    return self._with_virtual_last_event(task)
+                raise TrafficControlError(f"Task '{tid}' cannot be reset in state '{task['state']}'")
+            task["resets_used"] = int(task.get("resets_used", 0)) + 1
+            task["updated_at"] = timestamp(at)
+            self._arm_countdown(task, at)
+            self._append_event(
+                task,
+                "reset",
+                actor_name,
+                at,
+                {"resets_used": task["resets_used"], **({"note": cleaned_note} if cleaned_note else {})},
+            )
+            self._save(working, self.global_paused)
+            self._tasks = working
+            return self._with_virtual_last_event(task)
+
+    def transition(
+        self,
+        task_id: object,
+        *,
+        state: object = None,
+        handoff_to: object = None,
+        unblocker: object = None,
+        reason: object = None,
+        note: object = None,
+        actor: str = "system",
+        registry=None,
+        at: Optional[datetime] = None,
+    ) -> dict:
+        """Change task state and/or hand off assigned_to."""
+        at = at or now_utc()
+        tid = _clean_text(task_id, "task_id", MAX_TASK_ID_LENGTH, required=True)
+        actor_name = _clean_text(actor, "actor", MAX_TASK_ID_LENGTH, required=True)
+        cleaned_note = _clean_text(note, "note", MAX_TEXT_LENGTH)
+        if state is None and handoff_to is None:
+            raise TrafficControlError("'state' or 'handoff_to' is required")
+        if state is not None and state not in TASK_STATES:
+            raise TrafficControlError(f"'state' must be one of: {', '.join(sorted(TASK_STATES))}")
+
+        with self._lock:
+            working = deepcopy(self._tasks)
+            task = working.get(tid)
+            if task is None:
+                raise TrafficControlError(f"Task '{tid}' not found")
+
+            old_state = task["state"]
+            old_assigned = deepcopy(task.get("assigned_to"))
+            outbox: list[dict] = []
+
+            if handoff_to is not None:
+                new_assigned = resolve_least_busy_target(
+                    _validate_target(handoff_to, "handoff_to", required=True),
+                    working,
+                    registry,
+                )
+                task["assigned_to"] = new_assigned
+                new_state = state or "active"
+            else:
+                new_state = state
+
+            task["state"] = new_state
+            task["queued"] = False
+            task["updated_at"] = timestamp(at)
+
+            if new_state == "blocked":
+                task["unblocker"] = _clean_text(unblocker, "unblocker", MAX_TEXT_LENGTH)
+                task["reason"] = _clean_text(reason, "reason", MAX_TEXT_LENGTH) or cleaned_note
+                self._disarm_countdown(task)
+                self._queue_notification(
+                    outbox,
+                    "blocked",
+                    task.get("manager"),
+                    task,
+                    at,
+                    {"unblocker": task.get("unblocker"), "reason": task.get("reason")},
+                )
+            elif new_state == "active":
+                task["unblocker"] = None
+                task["reason"] = None
+                task["resets_used"] = 0
+                self._arm_countdown(task, at)
+                if handoff_to is not None:
+                    self._queue_notification(
+                        outbox,
+                        "handoff",
+                        task.get("assigned_to"),
+                        task,
+                        at,
+                        {"from_assigned_to": old_assigned, "note": cleaned_note},
+                    )
+            elif new_state == "paused":
+                self._disarm_countdown(task)
+            elif new_state == "done":
+                self._disarm_countdown(task)
+                next_task = self._find_next_queued(working, old_assigned, exclude_id=tid)
+                if next_task is not None:
+                    next_task["state"] = "active"
+                    next_task["queued"] = False
+                    next_task["resets_used"] = 0
+                    next_task["updated_at"] = timestamp(at)
+                    self._arm_countdown(next_task, at)
+                    self._append_event(
+                        next_task,
+                        "auto_start",
+                        "traffic_control",
+                        at,
+                        {"after_task_id": tid},
+                    )
+                    self._queue_notification(
+                        outbox,
+                        "auto_start",
+                        next_task.get("assigned_to"),
+                        next_task,
+                        at,
+                        {"after_task_id": tid},
+                    )
+                else:
+                    self._queue_notification(
+                        outbox,
+                        "idle",
+                        task.get("manager"),
+                        task,
+                        at,
+                        {"idle_target": old_assigned},
+                    )
+
+            event_type = "handoff" if handoff_to is not None else "state"
+            self._append_event(
+                task,
+                event_type,
+                actor_name,
+                at,
+                {
+                    "from_state": old_state,
+                    "state": new_state,
+                    "assigned_to": task.get("assigned_to"),
+                    **({"unblocker": task.get("unblocker")} if task.get("unblocker") else {}),
+                    **({"reason": task.get("reason")} if task.get("reason") else {}),
+                    **({"note": cleaned_note} if cleaned_note else {}),
+                },
+            )
+            self._save(working, self.global_paused)
+            self._tasks = working
+            self._outbox.extend(outbox)
+            return self._with_virtual_last_event(task)
+
+    @staticmethod
+    def _find_next_queued(
+        tasks: dict[str, dict],
+        assigned_to: Optional[Union[str, dict]],
+        exclude_id: str,
+    ) -> Optional[dict]:
+        candidates = [
+            item
+            for item in tasks.values()
+            if item["task_id"] != exclude_id
+            and item["state"] == "paused"
+            and item.get("queued")
+            and item.get("assigned_to") == assigned_to
+        ]
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: (item["created_at"], item["task_id"]))
+        return candidates[0]
+
+    def pause(self, task_id: Optional[object] = None, *, actor: str = "system", at: Optional[datetime] = None) -> dict:
+        """Pause a single task or pause all countdowns globally."""
+        at = at or now_utc()
+        actor_name = _clean_text(actor, "actor", MAX_TASK_ID_LENGTH, required=True)
+        if task_id is None:
+            with self._lock:
+                self._save(self._tasks, True)
+                self.global_paused = True
+                return {"global_paused": True}
+        return self.transition(task_id, state="paused", actor=actor_name, at=at)
+
+    def resume(self, task_id: Optional[object] = None, *, actor: str = "system", at: Optional[datetime] = None) -> dict:
+        """Resume a single paused task or resume all countdowns globally."""
+        at = at or now_utc()
+        actor_name = _clean_text(actor, "actor", MAX_TASK_ID_LENGTH, required=True)
+        if task_id is None:
+            with self._lock:
+                self._save(self._tasks, False)
+                self.global_paused = False
+                return {"global_paused": False}
+        return self.transition(task_id, state="active", actor=actor_name, at=at)
+
+    def inquire(
+        self,
+        task_id: object,
+        *,
+        actor: str = "system",
+        note: object = None,
+        at: Optional[datetime] = None,
+    ) -> dict:
+        """Record an active status inquiry and queue a nudge unless deduped against a recent nudge."""
+        at = at or now_utc()
+        tid = _clean_text(task_id, "task_id", MAX_TASK_ID_LENGTH, required=True)
+        actor_name = _clean_text(actor, "actor", MAX_TASK_ID_LENGTH, required=True)
+        cleaned_note = _clean_text(note, "note", MAX_TEXT_LENGTH)
+        with self._lock:
+            working = deepcopy(self._tasks)
+            task = working.get(tid)
+            if task is None:
+                raise TrafficControlError(f"Task '{tid}' not found")
+            dedupe_window = timedelta(seconds=min(task["interval_seconds"], INQUIRE_DEDUPE_CAP_SECONDS))
+            last_nudge = (
+                parse_optional_timestamp(task.get("last_nudge_at"), "last_nudge_at", TrafficControlError)
+                or parse_optional_timestamp(task.get("assigned_pinged_at"), "assigned_pinged_at", TrafficControlError)
+            )
+            deduped = last_nudge is not None and (at - last_nudge) < dedupe_window
+            task["updated_at"] = timestamp(at)
+            if not deduped:
+                task["last_nudge_at"] = timestamp(at)
+                self._queue_notification(
+                    self._outbox,
+                    "inquire",
+                    task.get("assigned_to"),
+                    task,
+                    at,
+                    {"note": cleaned_note},
+                )
+            self._append_event(
+                task,
+                "inquire",
+                actor_name,
+                at,
+                {"deduped": deduped, **({"note": cleaned_note} if cleaned_note else {})},
+            )
+            self._save(working, self.global_paused)
+            self._tasks = working
+            return self._with_virtual_last_event(task)
+
+    def get(self, task_id: str) -> Optional[dict]:
+        """Pure read of one task with virtual last_event; never writes an event."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            return self._with_virtual_last_event(task) if task is not None else None
+
+    def list_tasks(self, assigned_to: Optional[str] = None, state: Optional[str] = None) -> list[dict]:
+        """Pure read of tasks with virtual last_event; never writes an event."""
+        with self._lock:
+            items = []
+            for task_id in sorted(self._tasks):
+                task = self._tasks[task_id]
+                if state is not None and task.get("state") != state:
+                    continue
+                if assigned_to is not None and task.get("assigned_to") != assigned_to:
+                    continue
+                items.append(self._with_virtual_last_event(task))
+            return items
 
     def run_due(self, sender: Callable[[dict], tuple[int, dict]], at: Optional[datetime] = None) -> int:
-        """Send stable actionable transitions; retain failed sends for throttled retry."""
+        """Flush queued transition notifications and process expired stopwatch countdowns."""
         at = at or now_utc()
-        ready: list[tuple[tuple[str, str], dict, dict]] = []
-        with self._lock:
-            for key, task in self._tasks.items():
-                pending = task.get("pending_transition")
-                if key in self._inflight or not isinstance(pending, dict):
-                    continue
-                if task.get("subscribers") is None or pending.get("state") != task.get("state"):
-                    continue
-                not_before = parse_timestamp(pending["not_before"])
-                retry_after = parse_timestamp(pending["retry_after"]) if pending.get("retry_after") else None
-                last_notified = parse_timestamp(task["last_notified_at"]) if task.get("last_notified_at") else None
-                cooldown_until = (
-                    last_notified + timedelta(seconds=task.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS))
-                    if last_notified else None
-                )
-                if at < not_before or (retry_after and at < retry_after) or (cooldown_until and at < cooldown_until):
-                    continue
-                self._inflight.add(key)
-                ready.append((key, deepcopy(task), deepcopy(pending)))
+        sent_count = 0
 
-        attempted = 0
-        for key, snapshot, pending in ready:
-            attempted += 1
-            event = {
-                "agent_id": snapshot["agent_id"],
-                "task_id": snapshot["task_id"],
-                "state": snapshot["state"],
-                "note": pending.get("note"),
-                "subscribers": deepcopy(snapshot.get("subscribers")),
-                "transition": pending,
-                "heartbeat_at": snapshot["heartbeat_at"],
-            }
+        with self._lock:
+            pending_outbox = list(self._outbox)
+            self._outbox.clear()
+
+        for notification in pending_outbox:
+            try:
+                sender(notification)
+                sent_count += 1
+            except Exception:
+                pass
+
+        with self._lock:
+            if self.global_paused:
+                return sent_count
+            working = deepcopy(self._tasks)
+            to_send: list[tuple[str, str, dict]] = []
+            for tid, task in working.items():
+                if tid in self._inflight or task["state"] != "active":
+                    continue
+                next_ping = parse_optional_timestamp(task.get("next_ping_at"), "next_ping_at", TrafficControlError)
+                escalation_due = parse_optional_timestamp(
+                    task.get("escalation_due_at"), "escalation_due_at", TrafficControlError
+                )
+                if task.get("assigned_pinged_at") is None and next_ping is not None and at >= next_ping:
+                    if int(task.get("resets_used", 0)) >= int(task.get("max_resets", DEFAULT_MAX_RESETS)):
+                        if task.get("escalated_at") is None and task.get("manager") is not None:
+                            self._inflight.add(tid)
+                            to_send.append((
+                                tid,
+                                "escalate",
+                                {
+                                    "kind": "escalate",
+                                    "target": deepcopy(task["manager"]),
+                                    "task_id": tid,
+                                    "title": task["title"],
+                                    "state": task["state"],
+                                    "assigned_to": deepcopy(task["assigned_to"]),
+                                    "manager": deepcopy(task["manager"]),
+                                    "at": timestamp(at),
+                                    "reason": "max_resets_reached",
+                                },
+                            ))
+                    else:
+                        self._inflight.add(tid)
+                        to_send.append((
+                            tid,
+                            "silence_ping",
+                            {
+                                "kind": "silence_ping",
+                                "target": deepcopy(task["assigned_to"]),
+                                "task_id": tid,
+                                "title": task["title"],
+                                "state": task["state"],
+                                "assigned_to": deepcopy(task["assigned_to"]),
+                                "manager": deepcopy(task.get("manager")),
+                                "at": timestamp(at),
+                            },
+                        ))
+                elif (
+                    task.get("assigned_pinged_at") is not None
+                    and task.get("escalated_at") is None
+                    and escalation_due is not None
+                    and at >= escalation_due
+                    and task.get("manager") is not None
+                ):
+                    self._inflight.add(tid)
+                    to_send.append((
+                        tid,
+                        "escalate",
+                        {
+                            "kind": "escalate",
+                            "target": deepcopy(task["manager"]),
+                            "task_id": tid,
+                            "title": task["title"],
+                            "state": task["state"],
+                            "assigned_to": deepcopy(task["assigned_to"]),
+                            "manager": deepcopy(task["manager"]),
+                            "at": timestamp(at),
+                            "reason": "silence_after_ping",
+                        },
+                    ))
+
+        for tid, action, notification in to_send:
             success = False
             try:
-                status, _body = sender(event)
+                status, _body = sender(notification)
                 success = isinstance(status, int) and 200 <= status < 300
+                if success:
+                    sent_count += 1
             except Exception:
                 success = False
-            try:
-                with self._lock:
-                    working = deepcopy(self._tasks)
-                    current = working.get(key)
-                    if current is not None:
-                        current_pending = current.get("pending_transition")
-                        if success:
-                            current["last_notified_at"] = timestamp(at)
-                            if isinstance(current_pending, dict) and current_pending.get("id") == pending.get("id"):
-                                current["pending_transition"] = None
-                        elif isinstance(current_pending, dict) and current_pending.get("id") == pending.get("id"):
-                            retry_seconds = max(30, current.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS))
-                            current_pending["retry_after"] = timestamp(at + timedelta(seconds=retry_seconds))
-                        self._save(working)
-                        self._tasks = working
             finally:
                 with self._lock:
-                    self._inflight.discard(key)
-        return attempted
+                    try:
+                        if success:
+                            working = deepcopy(self._tasks)
+                            task = working.get(tid)
+                            if task is not None and task["state"] == "active":
+                                if action == "silence_ping":
+                                    task["assigned_pinged_at"] = timestamp(at)
+                                    task["last_nudge_at"] = timestamp(at)
+                                    task["escalation_due_at"] = timestamp(
+                                        at + timedelta(seconds=task.get("follow_up_seconds", DEFAULT_FOLLOW_UP_CAP_SECONDS))
+                                    )
+                                    self._append_event(task, "silence_ping", "traffic_control", at, {})
+                                elif action == "escalate":
+                                    task["escalated_at"] = timestamp(at)
+                                    self._append_event(
+                                        task,
+                                        "escalate",
+                                        "traffic_control",
+                                        at,
+                                        {"reason": notification.get("reason", "silence")},
+                                    )
+                                self._save(working, self.global_paused)
+                                self._tasks = working
+                    finally:
+                        self._inflight.discard(tid)
+        return sent_count
 
 
-def dispatch_transition(event: dict, registry, config, queue=None):
-    """Deliver one status transition to only its stored selector via Ovue."""
+def dispatch_notification(event: dict, registry, config, queue=None):
+    """Deliver one Traffic Control notification to its Ovue target."""
     from .delivery.dispatch import deliver
     from .messaging.models import Message
     from .messaging.routing import parse_route
 
-    route = parse_route(event.get("subscribers"), registry)
+    route = parse_route(_to_route_selector(event.get("target"), registry), registry)
     if route is None:
-        return 400, {"ok": False, "error": "Task has no configured subscribers"}
-    transition = event.get("transition") or {}
-    old_state = transition.get("from_state") or "untracked"
-    lines = [
-        "Traffic Control task state changed",
-        f"Agent: {event['agent_id']}",
-        f"Task: {event['task_id']}",
-        f"State: {old_state} -> {event['state']}",
-        f"Changed at: {transition.get('changed_at', '')}",
-    ]
-    note = event.get("note")
-    if note:
-        lines.append(f"Note: {note}")
+        return 400, {"ok": False, "error": "Traffic Control target is unavailable"}
+
+    kind = event.get("kind", "update")
+    tid = event.get("task_id", "")
+    title = event.get("title") or tid
+    if kind == "silence_ping":
+        lines = [
+            f"Task check-in: {tid} ({title})",
+            "Still working, blocked, or done?",
+        ]
+    elif kind == "escalate":
+        lines = [
+            f"Task escalation: {tid} ({title})",
+            f"Assigned to: {event.get('assigned_to')}",
+            f"Reason: {event.get('reason', 'silence')}",
+        ]
+    elif kind == "blocked":
+        lines = [
+            f"Task blocked: {tid} ({title})",
+            f"Assigned to: {event.get('assigned_to')}",
+            f"Unblocker: {event.get('unblocker') or 'unspecified'}",
+            f"Reason: {event.get('reason') or 'unspecified'}",
+        ]
+    elif kind == "handoff":
+        lines = [
+            f"Task handoff: {tid} ({title})",
+            f"Assigned to: {event.get('assigned_to')}",
+        ]
+    elif kind == "auto_start":
+        lines = [
+            f"Next queued task started: {tid} ({title})",
+            f"After completed task: {event.get('after_task_id', '')}",
+        ]
+    elif kind == "idle":
+        lines = [
+            f"Agent idle after completing task: {tid} ({title})",
+            f"Agent: {event.get('idle_target')}",
+        ]
+    elif kind == "inquire":
+        lines = [
+            f"Status inquiry for task: {tid} ({title})",
+            "Please reset, update state, or hand off.",
+        ]
+    else:
+        lines = [f"Traffic Control update: {tid} ({title}) -> {event.get('state')}"]
+
+    if event.get("note"):
+        lines.append(f"Note: {event['note']}")
     return deliver(Message(prompt="\n".join(lines), route=route), registry, config, queue=queue)
 
 

@@ -19,12 +19,10 @@ from ..messaging.payload import parse_message
 from ..messaging.routing import parse_route
 from ..registry.store import empty_registry, load_registry
 from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker, validate_target
-from ..github_event_bridge import (
-    GitHubEventBridge, make_ovue_sender, make_traffic_control_hook,
-)
+from ..github_event_bridge import GitHubEventBridge
 from ..traffic_control import (
-    TaskStatusStore, TrafficControlError, dispatch_transition,
-    validate_heartbeat_request, run_worker as run_traffic_worker,
+    TaskStatusStore, TrafficControlError, dispatch_notification,
+    run_worker as run_traffic_worker,
 )
 
 
@@ -85,8 +83,8 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             config.github_webhook_secret,
             config.github_event_config_path,
             config.github_event_state_path,
-            make_ovue_sender(lambda: load_registry(config), config),
-            transition_hook=make_traffic_control_hook(task_statuses, config.github_event_config_path),
+            task_statuses,
+            registry_loader=lambda: load_registry(config),
         )
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -153,6 +151,8 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
                 self._get_schedules()
             elif path == "/traffic-control/tasks":
                 self._get_task_statuses(parsed.query)
+            elif path.startswith("/traffic-control/tasks/"):
+                self._get_task(unquote(path[len("/traffic-control/tasks/"):].strip("/")))
             elif path.startswith("/schedules/"):
                 self._get_schedule(unquote(path[len("/schedules/"):].strip("/")))
             elif path.startswith("/messages/"):
@@ -196,16 +196,29 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             if not self._authorized():
                 return
             params = parse_qs(query, keep_blank_values=True)
-            agent_ids = params.get("agent_id", [])
-            if len(agent_ids) != 1 or not agent_ids[0].strip():
-                self._send(400, {"ok": False, "error": "Provide one non-empty agent_id"})
-                return
+            assigned_to = params.get("assigned_to", [None])[0]
+            state = params.get("state", [None])[0]
             try:
-                items = task_statuses.list_for_agent(agent_ids[0].strip())
+                items = task_statuses.list_tasks(
+                    assigned_to=assigned_to.strip() if isinstance(assigned_to, str) and assigned_to.strip() else None,
+                    state=state.strip() if isinstance(state, str) and state.strip() else None,
+                )
             except (TrafficControlError, OSError):
                 self._send(503, {"ok": False, "error": "Task status storage is unavailable"})
                 return
-            self._send(200, {"ok": True, "tasks": items})
+            self._send(200, {"ok": True, "global_paused": task_statuses.global_paused, "tasks": items})
+
+        def _get_task(self, task_id: str):
+            if not self._authorized():
+                return
+            if not task_id or "/" in task_id:
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            task = task_statuses.get(task_id)
+            if task is None:
+                self._send(404, {"ok": False, "error": "Task not found"})
+                return
+            self._send(200, {"ok": True, "task": task})
 
         def _get_schedule(self, schedule_id: str):
             if not self._authorized():
@@ -347,8 +360,17 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             if trimmed == "/schedules":
                 self._post_schedule()
                 return
-            if trimmed == "/traffic-control/heartbeat":
-                self._post_task_heartbeat()
+            if trimmed == "/traffic-control/tasks":
+                self._post_task_start()
+                return
+            if trimmed == "/traffic-control/pause":
+                self._post_traffic_global("pause")
+                return
+            if trimmed == "/traffic-control/resume":
+                self._post_traffic_global("resume")
+                return
+            if trimmed.startswith("/traffic-control/tasks/"):
+                self._post_task_action(trimmed[len("/traffic-control/tasks/"):])
                 return
             if trimmed == "/github/events":
                 self._post_github_event()
@@ -405,40 +427,120 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             status, body = github_events.handle(event_name, delivery_id, signature, raw_body)
             self._send(status, body)
 
-        def _post_task_heartbeat(self):
-            if not self._authorized():
-                return
+        def _read_json_object(self, required: bool = True) -> dict | None:
             raw_body = self._read_body()
             if raw_body is None:
-                return
+                return None
+            if not raw_body.strip() and not required:
+                return {}
             try:
                 data = json.loads(raw_body.decode("utf-8"))
-                agent_id, tasks = validate_heartbeat_request(data)
-            except (UnicodeDecodeError, json.JSONDecodeError, TrafficControlError) as exc:
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
+                return None
+            if not isinstance(data, dict):
+                self._send(400, {"ok": False, "error": "Request body must be a JSON object"})
+                return None
+            return data
+
+        def _post_task_start(self):
+            if not self._authorized():
                 return
-            if any(task.get("subscribers") is not None for task in tasks):
-                try:
-                    registry = load_registry(config)
-                except ValueError:
-                    self._send(503, {"ok": False, "error": "Ovue registry is unavailable"})
-                    return
-                try:
-                    for task in tasks:
-                        if task.get("subscribers") is not None:
-                            parse_route(task["subscribers"], registry)
-                except ValueError as exc:
-                    self._send(400, {"ok": False, "error": str(exc)})
-                    return
+            data = self._read_json_object()
+            if data is None:
+                return
             try:
-                updated = task_statuses.heartbeat_batch(agent_id, tasks)
-            except ValueError as exc:
+                registry = load_registry(config)
+            except ValueError:
+                registry = None
+            try:
+                task = task_statuses.start(
+                    data.get("task_id"),
+                    title=data.get("title"),
+                    assigned_to=data.get("assigned_to"),
+                    manager=data.get("manager"),
+                    interval_seconds=data.get("interval_seconds", 900),
+                    max_resets=data.get("max_resets", 3),
+                    follow_up_seconds=data.get("follow_up_seconds"),
+                    state=data.get("state", "active"),
+                    unblocker=data.get("unblocker"),
+                    reason=data.get("reason"),
+                    queued=bool(data.get("queued", False)),
+                    actor=data.get("actor", "authenticated-caller"),
+                    registry=registry,
+                )
+            except TrafficControlError as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return
             except OSError:
                 self._send(503, {"ok": False, "error": "Task status storage is unavailable"})
                 return
-            self._send(200, {"ok": True, "tasks": updated})
+            self._send(200, {"ok": True, "task": task})
+
+        def _post_traffic_global(self, action: str):
+            if not self._authorized():
+                return
+            data = self._read_json_object(required=False)
+            if data is None:
+                return
+            actor = data.get("actor", "authenticated-caller")
+            try:
+                result = task_statuses.pause(actor=actor) if action == "pause" else task_statuses.resume(actor=actor)
+            except TrafficControlError as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Task status storage is unavailable"})
+                return
+            self._send(200, {"ok": True, **result})
+
+        def _post_task_action(self, suffix: str):
+            if not self._authorized():
+                return
+            parts = suffix.split("/")
+            if len(parts) != 2 or not all(parts):
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            task_id, action = map(unquote, parts)
+            if action not in {"reset", "state", "handoff", "inquire", "pause", "resume"}:
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            data = self._read_json_object(required=False)
+            if data is None:
+                return
+            actor = data.get("actor", "authenticated-caller")
+            try:
+                registry = load_registry(config)
+            except ValueError:
+                registry = None
+            try:
+                if action == "reset":
+                    task = task_statuses.reset(task_id, actor=actor, note=data.get("note"))
+                elif action in {"state", "handoff"}:
+                    task = task_statuses.transition(
+                        task_id,
+                        state=data.get("state"),
+                        handoff_to=data.get("handoff_to") or data.get("assigned_to"),
+                        unblocker=data.get("unblocker"),
+                        reason=data.get("reason"),
+                        note=data.get("note"),
+                        actor=actor,
+                        registry=registry,
+                    )
+                elif action == "inquire":
+                    task = task_statuses.inquire(task_id, actor=actor, note=data.get("note"))
+                elif action == "pause":
+                    task = task_statuses.pause(task_id, actor=actor)
+                else:
+                    task = task_statuses.resume(task_id, actor=actor)
+            except TrafficControlError as exc:
+                code = 404 if "not found" in str(exc).lower() else 400
+                self._send(code, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Task status storage is unavailable"})
+                return
+            self._send(200, {"ok": True, "task": task})
 
         def _post_schedule(self):
             if not self._authorized():
@@ -502,7 +604,7 @@ def serve(config: Config) -> None:
                 registry = load_registry(config)
             except ValueError:
                 return 503, {"ok": False, "error": "Ovue registry is unavailable"}
-            return dispatch_transition(event, registry, config, queue=queue)
+            return dispatch_notification(event, registry, config, queue=queue)
 
         traffic_stop = threading.Event()
         traffic_worker = threading.Thread(

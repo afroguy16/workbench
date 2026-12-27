@@ -1,118 +1,156 @@
+"""Tests for Traffic Control stopwatch, status board, role routing, and event log."""
+
 from datetime import datetime, timedelta, timezone
-import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 
-from ovue.traffic_control import TaskStatusStore, validate_heartbeat_request
+from ovue.registry.identity import Registry
+from ovue.traffic_control import TaskStatusStore, TrafficControlError, resolve_least_busy_target
+
+
+def _sample_registry() -> Registry:
+    return Registry(
+        agents=[
+            {"name": "DevA", "role": "@dev", "role_id": "role-dev", "conversation_id": "11111111-1111-4111-8111-111111111111", "harness": "codex", "status": "active"},
+            {"name": "DevB", "role": "@dev", "role_id": "role-dev", "conversation_id": "22222222-2222-4222-8222-222222222222", "harness": "codex", "status": "active"},
+            {"name": "Ola", "role": "@tpm", "role_id": "role-tpm", "conversation_id": "33333333-3333-4333-8333-333333333333", "harness": "codex", "status": "active"},
+        ],
+        agent_handles={
+            "deva": "11111111-1111-4111-8111-111111111111",
+            "devb": "22222222-2222-4222-8222-222222222222",
+            "ola": "33333333-3333-4333-8333-333333333333",
+        },
+        role_handles={"dev": "role-dev", "tpm": "role-tpm"},
+        role_names={"role-dev": "dev", "role-tpm": "tpm"},
+    )
 
 
 class TrafficControlTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.path = str(Path(self.tmp.name) / "task-status.json")
-        self.store = TaskStatusStore(self.path)
-        self.at = datetime(2026, 12, 26, tzinfo=timezone.utc)
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "task-status.json"
+        self.store = TaskStatusStore(str(self.path))
+        self.at = datetime(2026, 12, 27, 11, 0, tzinfo=timezone.utc)
+        self.registry = _sample_registry()
 
     def tearDown(self):
-        self.tmp.cleanup()
+        self.temp.cleanup()
 
-    def update(self, task_id, state, **kwargs):
-        item = {"task_id": task_id, "state": state, "debounce_seconds": 2,
-                "cooldown_seconds": 30, **kwargs}
-        return self.store.heartbeat_batch("agent-a", [item], self.at)[0]
+    def test_start_reset_and_write_only_event_log_with_virtual_last_event(self):
+        task = self.store.start(
+            "WB-130",
+            title="Simplify wakeup",
+            assigned_to="@DevA",
+            manager="@tpm",
+            interval_seconds=60,
+            max_resets=2,
+            actor="@tpm",
+            at=self.at,
+        )
+        self.assertEqual(task["state"], "active")
+        self.assertEqual(task["last_event"]["type"], "start")
+        self.assertEqual(len(task["events"]), 1)
 
-    def test_batch_heartbeat_refreshes_all_tasks_and_same_state_is_silent(self):
-        agent, tasks = validate_heartbeat_request({"agent_id": "agent-a", "tasks": [
-            {"task_id": "one", "state": "active"},
-            {"task_id": "two", "state": "blocked", "note": "waiting", "subscribers": "@review"},
-        ]})
-        self.assertEqual(agent, "agent-a")
-        self.assertEqual(len(self.store.heartbeat_batch(agent, tasks, self.at)), 2)
-        self.assertEqual(self.store.run_due(lambda _event: (200, {}), self.at + timedelta(seconds=5)), 0)
-        later = self.at + timedelta(minutes=1)
-        refreshed = self.store.heartbeat_batch("agent-a", [
-            {"task_id": "one", "state": "active"},
-            {"task_id": "two", "state": "blocked", "note": "still waiting", "subscribers": "@review"},
-        ], later)
-        self.assertTrue(all(item["heartbeat_at"].endswith("Z") for item in refreshed))
-        self.assertEqual(refreshed[1]["state_changed_at"], "2026-12-26T00:00:00Z")
-        self.assertEqual(refreshed[1]["note"], "still waiting")
-        self.assertEqual(self.store.run_due(lambda _event: (200, {}), later + timedelta(seconds=5)), 0)
+        # Pure reads never append events.
+        read_one = self.store.get("WB-130")
+        listed = self.store.list_tasks()
+        self.assertEqual(len(read_one["events"]), 1)
+        self.assertEqual(len(listed[0]["events"]), 1)
+        self.assertEqual(read_one["last_event"]["id"], task["last_event"]["id"])
 
-    def test_actionable_transition_dispatches_after_debounce_to_its_selector(self):
-        self.update("one", "active", subscribers="@review")
-        self.update("two", "active", subscribers="@ops")
-        transition_at = self.at + timedelta(seconds=1)
-        self.store.heartbeat_batch("agent-a", [{"task_id": "one", "state": "ready_for_review",
-            "note": "PR ready", "subscribers": "@review", "debounce_seconds": 2,
-            "cooldown_seconds": 30}], transition_at)
+        # Reset restarts X countdown and appends a reset event.
+        reset_task = self.store.reset("WB-130", actor="@DevA", note="running tests", at=self.at + timedelta(seconds=30))
+        self.assertEqual(reset_task["resets_used"], 1)
+        self.assertEqual(reset_task["last_event"]["type"], "reset")
+        self.assertEqual(reset_task["next_ping_at"], "2026-12-27T11:01:30Z")
+
+    def test_least_busy_role_selection(self):
+        self.store.start("T1", assigned_to="@DevA", manager="@tpm", actor="@tpm", at=self.at)
+        picked = self.store.start(
+            "T2",
+            assigned_to="@dev",
+            manager="@tpm",
+            actor="@tpm",
+            registry=self.registry,
+            at=self.at + timedelta(seconds=1),
+        )
+        self.assertEqual(picked["assigned_to"], "@DevB")
+        self.assertEqual(resolve_least_busy_target("@DevA", self.store._tasks, self.registry), "@DevA")
+
+    def test_silence_expiry_pings_assigned_first_then_escalates_to_manager(self):
         sent = []
-        self.assertEqual(self.store.run_due(lambda event: (sent.append(event) or 200, {}),
-                                            transition_at + timedelta(seconds=1)), 0)
-        self.assertEqual(self.store.run_due(lambda event: (sent.append(event) or 200, {}),
-                                            transition_at + timedelta(seconds=2)), 1)
+        self.store.start(
+            "WB-130",
+            assigned_to="@DevA",
+            manager="@tpm",
+            interval_seconds=60,
+            follow_up_seconds=30,
+            max_resets=2,
+            actor="@tpm",
+            at=self.at,
+        )
+        # Before X expires: nothing sent.
+        self.assertEqual(self.store.run_due(lambda n: (sent.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=59)), 0)
+
+        # At X expiry: ping assigned_to directly first.
+        self.assertEqual(self.store.run_due(lambda n: (sent.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=60)), 1)
+        self.assertEqual(sent[-1]["kind"], "silence_ping")
+        self.assertEqual(sent[-1]["target"], "@DevA")
+
+        # Still silent after follow-up window: escalate to manager.
+        self.assertEqual(self.store.run_due(lambda n: (sent.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=90)), 1)
+        self.assertEqual(sent[-1]["kind"], "escalate")
+        self.assertEqual(sent[-1]["target"], "@tpm")
+
+    def test_inquire_dedupes_against_recent_nudge(self):
+        sent = []
+        self.store.start(
+            "WB-130", assigned_to="@DevA", manager="@tpm", interval_seconds=60, actor="@tpm", at=self.at
+        )
+        t1 = self.store.inquire("WB-130", actor="@tpm", at=self.at + timedelta(seconds=10))
+        self.assertFalse(t1["last_event"]["data"]["deduped"])
+        t2 = self.store.inquire("WB-130", actor="@tpm", at=self.at + timedelta(seconds=20))
+        self.assertTrue(t2["last_event"]["data"]["deduped"])
+        self.store.run_due(lambda n: (sent.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=20))
         self.assertEqual(len(sent), 1)
-        self.assertEqual(sent[0]["subscribers"], "@review")
-        self.assertEqual(sent[0]["transition"]["from_state"], "active")
-        self.assertEqual(sent[0]["state"], "ready_for_review")
-        self.assertEqual(self.store.get("agent-a", "two")["state"], "active")
 
-    def test_cooldown_suppresses_dispatch_until_window_ends(self):
-        self.update("one", "active", subscribers="@review", debounce_seconds=0, cooldown_seconds=30)
-        first = self.at + timedelta(seconds=1)
-        self.store.heartbeat_batch("agent-a", [{"task_id": "one", "state": "blocked",
-            "subscribers": "@review", "debounce_seconds": 0, "cooldown_seconds": 30}], first)
-        calls = []
-        sender = lambda event: (calls.append(event) or 200, {})
-        self.assertEqual(self.store.run_due(sender, first), 1)
-        second = first + timedelta(seconds=1)
-        self.store.heartbeat_batch("agent-a", [{"task_id": "one", "state": "changes_requested",
-            "subscribers": "@review", "debounce_seconds": 0, "cooldown_seconds": 30}], second)
-        self.assertEqual(self.store.run_due(sender, second + timedelta(seconds=1)), 0)
-        self.assertEqual(self.store.run_due(sender, first + timedelta(seconds=31)), 1)
-        self.assertEqual([event["state"] for event in calls], ["blocked", "changes_requested"])
-
-    def test_status_and_pending_transition_survive_restart(self):
-        self.update("one", "active", subscribers="@review", debounce_seconds=0)
-        self.store.heartbeat_batch("agent-a", [{"task_id": "one", "state": "approved",
-            "note": "accepted", "subscribers": "@review", "debounce_seconds": 0,
-            "cooldown_seconds": 30}], self.at + timedelta(seconds=1))
-        restarted = TaskStatusStore(self.path)
-        status = restarted.get("agent-a", "one")
-        self.assertEqual(status["state"], "approved")
-        self.assertEqual(status["previous_state"], "active")
-        self.assertEqual(status["note"], "accepted")
-        self.assertIsNotNone(status["pending_transition"])
+    def test_done_autostarts_next_queued_task_or_notifies_manager_idle(self):
         sent = []
-        self.assertEqual(restarted.run_due(lambda event: (sent.append(event) or 200, {}),
-                                           self.at + timedelta(seconds=1)), 1)
-        self.assertEqual(sent[0]["state"], "approved")
+        self.store.start("T1", assigned_to="@DevA", manager="@tpm", actor="@tpm", at=self.at)
+        self.store.start("T2", assigned_to="@DevA", manager="@tpm", state="paused", queued=True, actor="@tpm", at=self.at + timedelta(seconds=1))
 
-    def test_transition_back_to_non_actionable_cancels_pending_notification(self):
-        self.update("one", "active", subscribers="@review", debounce_seconds=5)
-        self.store.heartbeat_batch("agent-a", [{"task_id": "one", "state": "blocked",
-            "subscribers": "@review", "debounce_seconds": 5}], self.at + timedelta(seconds=1))
-        self.store.heartbeat_batch("agent-a", [{"task_id": "one", "state": "active",
-            "subscribers": "@review", "debounce_seconds": 5}], self.at + timedelta(seconds=2))
-        sent = []
-        self.assertEqual(self.store.run_due(lambda event: (sent.append(event) or 200, {}),
-                                            self.at + timedelta(seconds=20)), 0)
-        self.assertEqual(sent, [])
+        self.store.transition("T1", state="done", actor="@DevA", at=self.at + timedelta(seconds=5))
+        t2 = self.store.get("T2")
+        self.assertEqual(t2["state"], "active")
+        self.assertEqual(t2["last_event"]["type"], "auto_start")
 
-    def test_dispatch_uses_only_transition_task_selector(self):
-        from ovue.traffic_control import dispatch_transition
+        self.store.transition("T2", state="done", actor="@DevA", at=self.at + timedelta(seconds=10))
+        self.store.run_due(lambda n: (sent.append(n) or 200, {"ok": True}), self.at + timedelta(seconds=10))
+        self.assertEqual([n["kind"] for n in sent], ["auto_start", "idle"])
+        self.assertEqual(sent[1]["target"], "@tpm")
 
-        event = {"agent_id": "agent-a", "task_id": "one", "state": "blocked",
-                 "note": "needs input", "subscribers": "@ops", "transition": {
-                     "from_state": "active", "changed_at": "2026-12-26T00:00:01Z"}}
-        with patch("ovue.delivery.dispatch.deliver", return_value=(200, {"ok": True})) as deliver, \
-             patch("ovue.messaging.routing.parse_route", return_value="parsed-ops") as parse_route:
-            self.assertEqual(dispatch_transition(event, object(), object()), (200, {"ok": True}))
-        parse_route.assert_called_once_with("@ops", deliver.call_args.args[1])
-        self.assertEqual(deliver.call_args.args[0].route, "parsed-ops")
-        self.assertIn("Task: one", deliver.call_args.args[0].prompt)
+    def test_blocked_handoff_pause_resume_and_restart_persistence(self):
+        self.store.start("T1", assigned_to="@DevA", manager="@tpm", interval_seconds=60, actor="@tpm", at=self.at)
+        blocked = self.store.transition(
+            "T1", state="blocked", unblocker="admin", reason="waiting on DNS", actor="@DevA", at=self.at + timedelta(seconds=5)
+        )
+        self.assertEqual(blocked["state"], "blocked")
+        self.assertEqual(blocked["unblocker"], "admin")
+
+        handed = self.store.transition("T1", handoff_to="@DevB", actor="@DevA", at=self.at + timedelta(seconds=10))
+        self.assertEqual(handed["state"], "active")
+        self.assertEqual(handed["assigned_to"], "@DevB")
+
+        self.store.pause(actor="@tpm", at=self.at + timedelta(seconds=12))
+        reloaded = TaskStatusStore(str(self.path))
+        self.assertTrue(reloaded.global_paused)
+        self.assertEqual(reloaded.get("T1")["assigned_to"], "@DevB")
+        reloaded.resume(actor="@tpm", at=self.at + timedelta(seconds=15))
+        self.assertFalse(reloaded.global_paused)
+
+        with self.assertRaises(TrafficControlError):
+            reloaded.transition("missing", state="done", actor="@tpm")
 
 
 if __name__ == "__main__":

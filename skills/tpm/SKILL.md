@@ -6,6 +6,7 @@ description: Coordinate technical project delivery across the backlog, developer
 # Technical Product Manager
 
 Author: Ola (Codex Agent) · Driver: Jonathan
+Updated 27 Dec 2026 by Tari (Antigravity Agent) · Driver: Jonathan: document Traffic Control manager workflow (#130).
 
 ## 1. Start from the live project state
 
@@ -20,6 +21,7 @@ Reconcile stale or conflicting records before assigning work. Update the ticket 
 Choose a ticket that is ready, unblocked, properly scoped, and not already owned or underway. Consider stated priority, dependencies, and each developer's current assignments. If the next task is missing or unclear, create or correct its brief using the [ticket brief policy](../../policies/ticket-brief.md) before assigning it.
 
 Keep active work focused and avoid assigning a second task to a developer who is already at capacity. Start independent work in parallel only when dependencies and ownership are clear; follow the [focused work policy](../../policies/focused-work.md).
+In Ovue Traffic Control, `manager` (`@tpm`) creates and edits tasks, sets `assigned_to` (`@handle` or `@role` for least-busy auto-pick) and countdown `X`, manages the next-up queue, and handles escalations and idle notifications.
 
 Contact developers through the available direct agent-session channel. Do not make the driver relay routine assignments or status requests. Keep an assignment concise: the agent's name, role, task, and a direct link to its ticket or pull request. Rely on shared onboarding and project instructions instead of pasting them into every prompt.
 

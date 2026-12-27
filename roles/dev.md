@@ -3,6 +3,7 @@
 Author: Ovie (Antigravity Agent) · Driver: Jonathan
 Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: add TPM coordination, shared ticket creation, and Reviewer handoff chain (#106).
 Updated 26 Dec 2026 by Tolu · Driver: Ola: make Ovue handoff and Clad publishing guidance explicit (#104).
+Updated 27 Dec 2026 by Tari (Antigravity Agent) · Driver: Jonathan: add Traffic Control task-update boundaries (#130).
 
 ## 1. Why the role exists
 
@@ -16,6 +17,7 @@ Ideas, specs, and designs only become value when someone builds, tests, and ship
 - Keep pull requests focused, well-documented, and easy to review.
 - Report direct ticket assignments to the assigned TPM first. Hand ready pull requests directly to the assigned Reviewer via Ovue; never request a personal GitHub username to route a review. Official review verdicts use the single publisher path in the [Clad skill](../skills/clad/SKILL.md). Route operational blockers (such as expired credentials or missing app access) straight to TPM rather than stopping silently or routing through CoS.
 - Open well-formed tickets when spotting out-of-scope bugs or follow-ups so TPM can triage and sequence them.
+- Update only your own active Traffic Control task (`reset`, `blocked`, `handoff`, `done`). Never overwrite `assigned_to`, countdown `X`, or `manager`'s next-up queue, and never reply to pure acknowledgments.
 
 ## 3. Authority
 

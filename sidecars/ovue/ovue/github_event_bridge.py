@@ -1,19 +1,20 @@
-"""Authenticated, configurable GitHub webhook normalization and dispatch."""
+"""Thin GitHub webhook adapter: verify, normalize, deduplicate, and call Traffic Control."""
 
 from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import hashlib
 import hmac
 import json
-import os
 from pathlib import Path
 import re
-import tempfile
 import threading
-from typing import Callable, Optional, Union
+from typing import Callable, Optional
+
+from .traffic_control import TASK_STATES, TaskStatusStore, TrafficControlError
+from .wakeup_store import atomic_write_json, now_utc, parse_optional_timestamp, timestamp
 
 
 EVENT_KINDS = frozenset({
@@ -24,6 +25,7 @@ EVENT_KINDS = frozenset({
     "review.changes_requested",
     "check.failed",
 })
+TRAFFIC_ACTIONS = frozenset({"start", "reset", "state", "handoff", "inquire", "pause", "resume"})
 DEFAULT_DEBOUNCE_SECONDS = 5
 MAX_DEBOUNCE_SECONDS = 3600
 DELIVERY_RETENTION = timedelta(days=7)
@@ -51,7 +53,7 @@ class GitHubTransition:
 
 
 def verify_signature(secret: str, body: bytes, signature: Optional[str]) -> bool:
-    """Validate GitHub's sha256 HMAC without comparing signatures normally."""
+    """Validate GitHub's sha256 HMAC in constant time."""
     if not secret or not isinstance(body, bytes) or not isinstance(signature, str):
         return False
     if not _SIGNATURE.fullmatch(signature):
@@ -75,8 +77,12 @@ def _repository(payload: dict) -> str:
     return full_name
 
 
-def normalize_event(event_name: str, payload: dict, delivery_id: str,
-                    required_checks: tuple[str, ...] = ()) -> Optional[GitHubTransition]:
+def normalize_event(
+    event_name: str,
+    payload: dict,
+    delivery_id: str,
+    required_checks: tuple[str, ...] = (),
+) -> Optional[GitHubTransition]:
     """Normalize supported event classes; return None for irrelevant events."""
     if not isinstance(payload, dict):
         raise GitHubEventError("Webhook payload must be an object")
@@ -97,10 +103,15 @@ def normalize_event(event_name: str, payload: dict, delivery_id: str,
             raise GitHubEventError("Webhook pull request number is invalid")
         head = pr.get("head")
         return GitHubTransition(
-            kind=kind, repository=repository, number=number, title=_text(pr.get("title")),
-            url=_text(pr.get("html_url"), 2048), actor=actor,
+            kind=kind,
+            repository=repository,
+            number=number,
+            title=_text(pr.get("title")),
+            url=_text(pr.get("html_url"), 2048),
+            actor=actor,
             head_sha=_text(head.get("sha")) if isinstance(head, dict) else "",
-            check_name="", delivery_id=delivery_id,
+            check_name="",
+            delivery_id=delivery_id,
         )
 
     review = payload.get("review")
@@ -119,9 +130,15 @@ def normalize_event(event_name: str, payload: dict, delivery_id: str,
         review_user = review.get("user")
         review_actor = _text(review_user.get("login")) if isinstance(review_user, dict) else actor
         return GitHubTransition(
-            kind=f"review.{state}", repository=repository, number=number,
-            title=_text(pr.get("title")), url=_text(pr.get("html_url"), 2048),
-            actor=review_actor, head_sha="", check_name="", delivery_id=delivery_id,
+            kind=f"review.{state}",
+            repository=repository,
+            number=number,
+            title=_text(pr.get("title")),
+            url=_text(pr.get("html_url"), 2048),
+            actor=review_actor,
+            head_sha="",
+            check_name="",
+            delivery_id=delivery_id,
         )
 
     check_name = ""
@@ -150,11 +167,37 @@ def normalize_event(event_name: str, payload: dict, delivery_id: str,
     if isinstance(number, bool) or not isinstance(number, int) or number < 1:
         number = None
     return GitHubTransition(
-        kind="check.failed", repository=repository, number=number,
+        kind="check.failed",
+        repository=repository,
+        number=number,
         title=_text(pr_data.get("title")) if pr_data else "",
         url=_text(pr_data.get("html_url"), 2048) if pr_data else "",
-        actor=actor, head_sha=check_sha, check_name=check_name, delivery_id=delivery_id,
+        actor=actor,
+        head_sha=check_sha,
+        check_name=check_name,
+        delivery_id=delivery_id,
     )
+
+
+def _debounce_seconds(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_DEBOUNCE_SECONDS:
+        raise GitHubEventError("GitHub event debounce must be an integer from 0 to 3600")
+    return value
+
+
+def _validate_rule(rule: object) -> None:
+    if not isinstance(rule, dict):
+        raise GitHubEventError("GitHub Traffic Control rule must be an object")
+    task_id = rule.get("task_id")
+    action = rule.get("action")
+    if not isinstance(task_id, str) or not task_id.strip():
+        raise GitHubEventError("GitHub Traffic Control rule requires 'task_id'")
+    if action not in TRAFFIC_ACTIONS:
+        raise GitHubEventError("GitHub Traffic Control rule has unsupported 'action'")
+    if action == "state" and rule.get("state") not in TASK_STATES:
+        raise GitHubEventError("GitHub Traffic Control 'state' rule requires a valid state")
+    if action == "handoff" and not rule.get("handoff_to"):
+        raise GitHubEventError("GitHub Traffic Control 'handoff' rule requires 'handoff_to'")
 
 
 def _read_routing_config(path: str, repository: str) -> tuple[dict, int]:
@@ -167,51 +210,42 @@ def _read_routing_config(path: str, repository: str) -> tuple[dict, int]:
     repo_config = raw["repositories"].get(repository)
     if repo_config is None:
         return {}, _debounce_seconds(raw.get("debounce_seconds", DEFAULT_DEBOUNCE_SECONDS))
-    if not isinstance(repo_config, dict) or not isinstance(repo_config.get("routes", {}), dict):
+    if not isinstance(repo_config, dict):
         raise GitHubEventError("GitHub repository routing configuration is invalid")
-    routes = repo_config.get("routes", {})
-    for kind, route in routes.items():
-        if (
-            kind not in EVENT_KINDS
-            or not isinstance(route, (str, dict))
-            or (isinstance(route, str) and not route.strip())
-        ):
-            raise GitHubEventError("GitHub repository route is invalid")
     checks = repo_config.get("required_checks", [])
     if not isinstance(checks, list) or any(not isinstance(item, str) or not item.strip() for item in checks):
         raise GitHubEventError("GitHub required checks configuration is invalid")
     task_rules = repo_config.get("traffic_control", {})
     if not isinstance(task_rules, dict):
         raise GitHubEventError("GitHub Traffic Control mappings are invalid")
-    for kind, updates in task_rules.items():
-        if kind not in EVENT_KINDS or not isinstance(updates, list):
+    for kind, rules in task_rules.items():
+        if kind not in EVENT_KINDS or not isinstance(rules, list):
             raise GitHubEventError("GitHub Traffic Control mappings are invalid")
-        for update in updates:
-            if not isinstance(update, dict) or set(update) != {"agent_id", "task"}:
-                raise GitHubEventError("GitHub Traffic Control mappings are invalid")
-            from .traffic_control import TrafficControlError, validate_heartbeat_request
-            try:
-                validate_heartbeat_request({"agent_id": update["agent_id"], "tasks": [update["task"]]})
-            except (TrafficControlError, KeyError, TypeError):
-                raise GitHubEventError("GitHub Traffic Control mappings are invalid") from None
+        for rule in rules:
+            _validate_rule(rule)
     selected = dict(repo_config)
-    selected["routes"] = routes
     selected["required_checks"] = tuple(checks)
     selected["traffic_control"] = task_rules
     return selected, _debounce_seconds(raw.get("debounce_seconds", DEFAULT_DEBOUNCE_SECONDS))
 
 
-def _debounce_seconds(value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_DEBOUNCE_SECONDS:
-        raise GitHubEventError("GitHub event debounce must be an integer from 0 to 3600")
-    return value
-
-
-def _fingerprint(event: GitHubTransition, route: Union[str, dict]) -> str:
-    route_key = json.dumps(route, sort_keys=True, separators=(",", ":"))
+def _fingerprint(event: GitHubTransition, rules: list) -> str:
+    rules_key = json.dumps(rules, sort_keys=True, separators=(",", ":"))
     resource = f"#{event.number}" if event.number is not None else f"sha:{event.head_sha} check:{event.check_name}"
-    raw = f"{event.repository}|{resource}|{event.kind}|{route_key}"
+    raw = f"{event.repository}|{resource}|{event.kind}|{rules_key}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _format_template(value: object, event: GitHubTransition) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    return value.format(
+        number=event.number or "",
+        repository=event.repository,
+        actor=event.actor,
+        check_name=event.check_name,
+        head_sha=event.head_sha,
+    )
 
 
 class GitHubEventStore:
@@ -229,53 +263,32 @@ class GitHubEventStore:
             return {"version": 1, "deliveries": {}, "last_routed": {}}
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise GitHubEventError("GitHub event state storage is unavailable or invalid") from exc
-        if (not isinstance(data, dict) or data.get("version") != 1
-                or not isinstance(data.get("deliveries"), dict)
-                or not isinstance(data.get("last_routed"), dict)):
+        if (
+            not isinstance(data, dict)
+            or data.get("version") != 1
+            or not isinstance(data.get("deliveries"), dict)
+            or not isinstance(data.get("last_routed"), dict)
+        ):
             raise GitHubEventError("GitHub event state storage is unavailable or invalid")
-        # A pending record belongs to a process that no longer owns this store.
-        # Let GitHub retry it after a restart instead of treating it as delivered.
         data["deliveries"] = {
-            key: value for key, value in data["deliveries"].items()
+            key: value
+            for key, value in data["deliveries"].items()
             if not (isinstance(value, dict) and value.get("state") == "pending")
         }
         return data
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        fd, temp_path = tempfile.mkstemp(prefix=".github-events-", dir=str(self.path.parent))
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(self._data, handle, ensure_ascii=False, separators=(",", ":"))
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temp_path, self.path)
-            os.chmod(self.path, 0o600)
-        finally:
-            try:
-                os.unlink(temp_path)
-            except FileNotFoundError:
-                pass
+        atomic_write_json(self.path, self._data, prefix=".github-events-", compact=True)
 
-    @staticmethod
-    def _now_text(at: datetime) -> str:
-        return at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-
-    @staticmethod
-    def _parse_time(value: object) -> Optional[datetime]:
-        if not isinstance(value, str):
-            return None
-        try:
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError:
-            return None
-        return parsed.astimezone(timezone.utc) if parsed.tzinfo else None
-
-    def claim(self, delivery_id: str, fingerprint: str, debounce_seconds: int,
-              at: Optional[datetime] = None) -> str:
-        """Return dispatch, duplicate or debounced while durably claiming a delivery."""
-        at = at or datetime.now(timezone.utc)
+    def claim(
+        self,
+        delivery_id: str,
+        fingerprint: str,
+        debounce_seconds: int,
+        at: Optional[datetime] = None,
+    ) -> str:
+        """Return dispatch, duplicate, debounced, or in_progress while durably claiming a delivery."""
+        at = at or now_utc()
         with self._lock:
             snapshot = deepcopy(self._data)
             deliveries = self._data["deliveries"]
@@ -286,7 +299,10 @@ class GitHubEventStore:
                 return "duplicate"
             cutoff = at - DELIVERY_RETENTION
             for key, entry in list(deliveries.items()):
-                stamp = self._parse_time(entry.get("at")) if isinstance(entry, dict) else None
+                try:
+                    stamp = parse_optional_timestamp(entry.get("at") if isinstance(entry, dict) else None)
+                except ValueError:
+                    stamp = None
                 if stamp is None or stamp < cutoff:
                     deliveries.pop(key, None)
             if len(deliveries) >= MAX_STORED_DELIVERIES:
@@ -294,21 +310,25 @@ class GitHubEventStore:
                 for key in oldest[: max(1, len(deliveries) - MAX_STORED_DELIVERIES + 1)]:
                     deliveries.pop(key, None)
 
-            last = self._parse_time(self._data["last_routed"].get(fingerprint))
+            try:
+                last = parse_optional_timestamp(self._data["last_routed"].get(fingerprint))
+            except ValueError:
+                last = None
             if last is not None and at - last < timedelta(seconds=debounce_seconds):
-                deliveries[delivery_id] = {"state": "debounced", "at": self._now_text(at)}
+                deliveries[delivery_id] = {"state": "debounced", "at": timestamp(at)}
                 try:
                     self._save()
                 except OSError:
                     self._data = snapshot
                     raise
                 return "debounced"
-            if any(item.get("state") == "pending" and item.get("fingerprint") == fingerprint
-                   for item in deliveries.values() if isinstance(item, dict)):
+            if any(
+                item.get("state") == "pending" and item.get("fingerprint") == fingerprint
+                for item in deliveries.values()
+                if isinstance(item, dict)
+            ):
                 return "in_progress"
-            deliveries[delivery_id] = {
-                "state": "pending", "fingerprint": fingerprint, "at": self._now_text(at),
-            }
+            deliveries[delivery_id] = {"state": "pending", "fingerprint": fingerprint, "at": timestamp(at)}
             try:
                 self._save()
             except OSError:
@@ -317,7 +337,7 @@ class GitHubEventStore:
             return "dispatch"
 
     def finish(self, delivery_id: str, success: bool, at: Optional[datetime] = None) -> None:
-        at = at or datetime.now(timezone.utc)
+        at = at or now_utc()
         with self._lock:
             snapshot = deepcopy(self._data)
             delivery = self._data["deliveries"].get(delivery_id)
@@ -325,8 +345,8 @@ class GitHubEventStore:
                 return
             if success:
                 delivery["state"] = "delivered"
-                delivery["at"] = self._now_text(at)
-                self._data["last_routed"][delivery["fingerprint"]] = self._now_text(at)
+                delivery["at"] = timestamp(at)
+                self._data["last_routed"][delivery["fingerprint"]] = timestamp(at)
                 if len(self._data["last_routed"]) > MAX_STORED_DELIVERIES:
                     self._data["last_routed"] = dict(list(self._data["last_routed"].items())[-MAX_STORED_DELIVERIES:])
             else:
@@ -338,21 +358,105 @@ class GitHubEventStore:
                 raise
 
 
-class GitHubEventBridge:
-    """Verify, normalize, deduplicate and route GitHub webhooks through Ovue."""
+def apply_traffic_control_rules(
+    store: TaskStatusStore,
+    event: GitHubTransition,
+    rules: list[dict],
+    *,
+    registry_loader: Optional[Callable[[], object]] = None,
+    at: Optional[datetime] = None,
+) -> int:
+    """Apply configured Traffic Control actions for a normalized GitHub event."""
+    applied = 0
+    actor = f"github:{event.actor}" if event.actor else "github"
+    registry = None
+    if registry_loader is not None:
+        try:
+            registry = registry_loader()
+        except (ValueError, OSError):
+            registry = None
 
-    def __init__(self, secret: str, config_path: str, state_path: str,
-                 sender: Callable[[GitHubTransition, Union[str, dict]], tuple[int, dict]],
-                 transition_hook: Optional[Callable[[GitHubTransition], None]] = None,
-                 store: Optional[GitHubEventStore] = None):
+    for rule in rules:
+        task_id = _format_template(rule["task_id"], event)
+        if not task_id:
+            continue
+        action = rule["action"]
+        note = _format_template(rule.get("note"), event)
+        if action == "start":
+            store.start(
+                task_id,
+                title=_format_template(rule.get("title"), event) or event.title or task_id,
+                assigned_to=rule.get("assigned_to"),
+                manager=rule.get("manager"),
+                interval_seconds=rule.get("interval_seconds", 900),
+                max_resets=rule.get("max_resets", 3),
+                actor=actor,
+                registry=registry,
+                at=at,
+            )
+            applied += 1
+            continue
+
+        if store.get(task_id) is None:
+            continue
+        if action == "reset":
+            store.reset(task_id, actor=actor, note=note, if_active=True, at=at)
+        elif action == "state":
+            store.transition(
+                task_id,
+                state=rule["state"],
+                unblocker=rule.get("unblocker"),
+                reason=_format_template(rule.get("reason"), event),
+                note=note,
+                actor=actor,
+                registry=registry,
+                at=at,
+            )
+        elif action == "handoff":
+            store.transition(
+                task_id,
+                handoff_to=rule["handoff_to"],
+                note=note,
+                actor=actor,
+                registry=registry,
+                at=at,
+            )
+        elif action == "inquire":
+            store.inquire(task_id, actor=actor, note=note, at=at)
+        elif action == "pause":
+            store.pause(task_id, actor=actor, at=at)
+        elif action == "resume":
+            store.resume(task_id, actor=actor, at=at)
+        applied += 1
+    return applied
+
+
+class GitHubEventBridge:
+    """Verify, normalize, deduplicate and apply GitHub webhooks to Traffic Control."""
+
+    def __init__(
+        self,
+        secret: str,
+        config_path: str,
+        state_path: str,
+        task_store: TaskStatusStore,
+        registry_loader: Optional[Callable[[], object]] = None,
+        store: Optional[GitHubEventStore] = None,
+    ):
         self._secret = secret
         self.config_path = config_path
+        self.task_store = task_store
+        self.registry_loader = registry_loader
         self.store = store or GitHubEventStore(state_path)
-        self.sender = sender
-        self.transition_hook = transition_hook
 
-    def handle(self, event_name: str, delivery_id: str, signature: Optional[str],
-               body: bytes, at: Optional[datetime] = None) -> tuple[int, dict]:
+    def handle(
+        self,
+        event_name: str,
+        delivery_id: str,
+        signature: Optional[str],
+        body: bytes,
+        at: Optional[datetime] = None,
+    ) -> tuple[int, dict]:
         if not event_name or len(event_name) > 100 or not event_name.isprintable():
             return 400, {"ok": False, "error": "Missing or invalid GitHub event name"}
         if not delivery_id or len(delivery_id) > 200 or not delivery_id.isprintable():
@@ -372,13 +476,11 @@ class GitHubEventBridge:
             return 400, {"ok": False, "error": str(exc)}
         if event is None:
             return 202, {"ok": True, "ignored": True}
-        route = repo_config.get("routes", {}).get(event.kind)
         task_rules = repo_config.get("traffic_control", {}).get(event.kind, [])
-        if route is None and not task_rules:
+        if not task_rules:
             return 202, {"ok": True, "ignored": True, "event": event.kind}
-        fingerprint_route = route if route is not None else {"traffic_control": task_rules}
         try:
-            claim = self.store.claim(delivery_id, _fingerprint(event, fingerprint_route), debounce, at)
+            claim = self.store.claim(delivery_id, _fingerprint(event, task_rules), debounce, at)
         except (GitHubEventError, OSError):
             return 503, {"ok": False, "error": "GitHub event state storage is unavailable"}
         if claim == "duplicate":
@@ -391,17 +493,16 @@ class GitHubEventBridge:
                 "error": "Matching GitHub event delivery is still in progress; retry is safe",
             }
         try:
-            if self.transition_hook is not None:
-                self.transition_hook(event)
-            if route is None:
-                status = 200
-                success = True
-            else:
-                status, _body = self.sender(event, route)
-                success = isinstance(status, int) and 200 <= status < 300
-        except Exception:
+            apply_traffic_control_rules(
+                self.task_store,
+                event,
+                task_rules,
+                registry_loader=self.registry_loader,
+                at=at,
+            )
+            success = True
+        except (TrafficControlError, OSError):
             success = False
-            status = 503
         try:
             self.store.finish(delivery_id, success, at)
         except (GitHubEventError, OSError):
@@ -409,45 +510,3 @@ class GitHubEventBridge:
         if not success:
             return 503, {"ok": False, "error": "GitHub event delivery failed; retry is safe"}
         return 202, {"ok": True, "event": event.kind}
-
-
-def make_traffic_control_hook(store, routing_config_path: str):
-    """Apply optional external per-repository task mappings to Traffic Control."""
-    def update(event: GitHubTransition) -> None:
-        repo_config, _ = _read_routing_config(routing_config_path, event.repository)
-        rules = repo_config.get("traffic_control", {}).get(event.kind, [])
-        for rule in rules:
-            store.heartbeat_batch(rule["agent_id"], [rule["task"]])
-    return update
-
-
-def make_ovue_sender(registry_loader: Callable[[], object], config: object):
-    """Build the existing Ovue selector and delivery path for a bridge."""
-    def send(event: GitHubTransition, selector: Union[str, dict]) -> tuple[int, dict]:
-        from .delivery.dispatch import deliver
-        from .messaging.models import Message
-        from .messaging.routing import parse_route
-
-        try:
-            registry = registry_loader()
-            route = parse_route(selector, registry)
-        except (ValueError, OSError):
-            return 503, {"ok": False, "error": "GitHub event route is unavailable"}
-        if route is None:
-            return 503, {"ok": False, "error": "GitHub event route is unavailable"}
-        resource = f"Pull request #{event.number}" if event.number is not None else "Required check failure"
-        lines = [
-            f"GitHub event: {event.kind}",
-            f"Repository: {event.repository}",
-            f"{resource}: {event.title}" if event.title else resource,
-        ]
-        if event.url:
-            lines.append(f"URL: {event.url}")
-        if event.actor:
-            lines.append(f"Actor: @{event.actor}")
-        if event.check_name:
-            lines.append(f"Required check: {event.check_name}")
-        if event.head_sha:
-            lines.append(f"Head: {event.head_sha}")
-        return deliver(Message(prompt="\n".join(lines), route=route), registry, config)
-    return send
