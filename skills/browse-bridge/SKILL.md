@@ -1,42 +1,48 @@
 ---
 name: browse-bridge
-description: Connect a user's paired local Chrome browser to a remote agent session via Browse and an SSH tunnel. Use when setting up, verifying, reconnecting, or driving a user's real browser session from a remote host.
+description: Connect a user's paired Chrome browser to an agent session via Browse, either locally on the same computer or from a remote host over an SSH tunnel. Use when setting up, verifying, reconnecting, or driving a user's real browser session.
 ---
 
 # Browse bridge
 
 Author: Ola · Driver: Jonathan
-Updated 29 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: generalized for public reuse across any computer and remote host.
+Updated 29 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: generalized for public reuse across local and remote agent sessions.
 
 ## Purpose
 
-Browse connects a user's real Chrome session on their local computer to a remote agent session. It consists of three pieces:
+Browse lets an agent borrow a user's real Chrome session (including signed-in sites and normal browser context). It has two core pieces, plus an optional SSH tunnel when the agent runs on a remote host:
 
-1. The **Browse extension** in the user's local Chrome profile.
-2. The **Browse relay** on the remote host (exposed to agents through the `browse` CLI or MCP tools).
-3. An **SSH tunnel** forwarding the relay port (`19988`) between the remote host and the user's local computer.
+1. The **Browse extension** in the user's Chrome profile.
+2. The **Browse relay** (exposed to agents through the `browse` CLI or MCP tools on port `19988`).
+3. An **SSH tunnel** (only needed when the agent runs on a different machine from Chrome).
 
 Use this bridge only for browser tasks the user authorized. Do not treat it as generic permission to explore unrelated tabs or accounts.
 
-## Restore and verify access
+## Choose the connection mode
 
-1. On the remote host, check `browse status --json` (typically `~/.local/bin/browse` if not on `PATH`). Confirm `connected: true`, then list tabs with `browse tabs --json '{}'`.
-2. If the relay is stopped, start it by running a Browse CLI command (for example, `browse tabs --json '{}'`) and check status again.
-3. If the relay is running but the browser is offline (`pairingState: "paired-offline"`), confirm that the SSH tunnel is open on the user's local computer and that the Browse extension is enabled in the paired Chrome profile. The extension normally reconnects automatically. Do not reinstall or re-pair an existing `paired-offline` setup.
-4. If no tabs appear, Chrome may still be connected. Open a task tab with `browse navigate <URL>`, or ask the user to click the Browse toolbar button on an already-open tab to lend it to the agent. Confirm the tab appears before claiming access to it.
-5. Pair again only when status says the browser is unknown or unpaired. Follow the `nextStep` shown by `browse status --json` and use a fresh one-time pairing code.
+### Same computer (local agent)
 
-Treat the live connection status and tab list as the source of truth rather than any browser label name.
+When the agent and Chrome run on the same computer, **no SSH tunnel is needed**. Just keep the Browse extension enabled in Chrome and run `browse` (or Browse MCP tools) locally against `127.0.0.1:19988`.
 
-## Start the SSH tunnel
+### Remote host (SSH tunnel)
 
-On the user's local computer, forward the Browse relay port (`19988`) from the remote host and leave the terminal open while working:
+When the agent runs on a remote host, forward the Browse relay port (`19988`) from the remote host to the computer running Chrome, and leave the terminal open while working:
 
 ```sh
 ssh -N -L 19988:127.0.0.1:19988 <remote-user>@<remote-host>
 ```
 
 If a task also needs to view a local service running on the remote host, forward that port explicitly as needed. Restarting SSH briefly interrupts Browse; check `browse status --json` after it reconnects.
+
+## Restore and verify access
+
+1. On the machine running the agent, check `browse status --json` (typically `~/.local/bin/browse` if not on `PATH`). Confirm `connected: true`, then list tabs with `browse tabs --json '{}'`.
+2. If the relay is stopped, start it by running a Browse CLI command (for example, `browse tabs --json '{}'`) and check status again.
+3. If the relay is running but the browser is offline (`pairingState: "paired-offline"`), confirm that the Browse extension is enabled in the paired Chrome profile (and, for remote sessions, that the SSH tunnel is open). The extension normally reconnects automatically. Do not reinstall or re-pair an existing `paired-offline` setup.
+4. If no tabs appear, Chrome may still be connected. Open a task tab with `browse navigate <URL>`, or ask the user to click the Browse toolbar button on an already-open tab to lend it to the agent. Confirm the tab appears before claiming access to it.
+5. Pair again only when status says the browser is unknown or unpaired. Follow the `nextStep` shown by `browse status --json` and use a fresh one-time pairing code.
+
+Treat the live connection status and tab list as the source of truth rather than any browser label name.
 
 ## Using the bridge
 
