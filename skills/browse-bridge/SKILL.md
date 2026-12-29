@@ -22,14 +22,14 @@ Updated 29 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: generalized 
 
 ### 2.1 Same computer (local agent)
 
-When the agent and Chrome run on the same computer, **no SSH tunnel is needed**. Keep the Browse extension enabled in Chrome and run `browse` (or Browse MCP tools) locally against the default localhost relay port (`19988`).
+When the agent and Chrome run on the same computer, **no SSH tunnel is needed**. Keep the Browse extension enabled in Chrome and run `browse` (or Browse MCP tools) locally against the default local relay port (`19988`).
 
 ### 2.2 Remote host (SSH tunnel)
 
-When the agent runs on a remote host, forward the Browse relay port (`19988`) from the remote host to localhost on the computer running Chrome, and leave the terminal open while working:
+When the agent runs on a remote host, forward the Browse relay port (`19988`) from the remote host to the local port on the computer running Chrome, and leave the terminal open while working:
 
 ```sh
-ssh -N -L 19988:localhost:19988 <remote-user>@<remote-host>
+ssh -N -L 19988:<local-loopback>:19988 <remote-user>@<remote-host>
 ```
 
 If a task also needs to view a local service running on the remote host, forward that port explicitly as needed. Restarting SSH briefly interrupts Browse; check `browse status --json` after it reconnects.
