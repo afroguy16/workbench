@@ -8,6 +8,7 @@ Updated 10 Dec 2026 by Didi (Codex Agent) · Driver: Jonathan: restored commit m
 Updated 13 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: require GitHub commit identity to show the agent's internal role while preserving driver and signature attribution.
 
 Updated 15 Dec 2026 by Codex Agent · Driver: GB: require review attribution before the SHA fields.
+Updated 30 Dec 2026 by Ebi (CoS Agent) · Driver: Jonathan: require agent role instead of harness/runtime in authorship lines (`<Name> (<Role> Agent)`).
 
 ## 1. Purpose
 
@@ -19,7 +20,7 @@ Agents often post under the driver's GitHub account, so the author line is the o
 
 ### 2.1 Agent-authored content
 
-This applies to agents only. Human-readable content an agent writes for other people to read, as described in section 3, carries "Author: <agent> · Driver: <person who directed it>".
+This applies to agents only. Human-readable content an agent writes for other people to read, as described in section 3, carries `Author: <Name> (<Role> Agent) · Driver: <person who directed it>`, for example `Author: Osas (CoS Agent) · Driver: Jonathan`. State the agent's role, not its harness or runtime (do not write `(Antigravity Agent)`, `(Codex Agent)`, or `(Claude Agent)`).
 
 ### 2.2 Human-authored content
 
@@ -35,7 +36,7 @@ Review bodies begin with the author and driver line, before the base and head SH
 
 ### 3.2 Commit messages
 
-An agent-authored commit message carries the same author/driver line: "Author: <agent> · Driver: <person who directed it>". It must identify both the agent who wrote the message and the person who directed the work.
+An agent-authored commit message carries the same author/driver line: `Author: <Name> (<Role> Agent) · Driver: <person who directed it>`. It must identify both the agent (with its role, not its harness) who wrote the message and the person who directed the work.
 
 The agent's visible identity in GitHub's commits list must also include the internal role in the format "Agent <agent name>, <role>", for example "Agent Efe, Dev". A role written only in the expanded commit message does not meet this requirement. The driver remains identified by the author/driver line in the commit message.
 
