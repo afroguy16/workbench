@@ -64,9 +64,23 @@ Every create, edit, transition, and dispatch event records the actor, schedule I
 
 ## 5. Status and boundaries
 
+## 5.1 Event subscriptions
+
+The source-agnostic event router is a separate module with no provider adapter
+dependency. Authenticated HTTP endpoints manage subscriptions and accept
+normalized event envelopes. The router defaults to dropping events, checks
+sender domain and verification, event identity, subject filter, and resource
+URL prefix, then dispatches one fixed prompt per matching target. Only
+strictly validated IDs extracted from allowed resource URLs can fill prompt
+placeholders. Subscription definitions and per-target dedupe/rate history use
+the private local event store. Provider-specific authentication and
+normalization stay in adapters outside this package.
+
 Antigravity status uses conversation metadata and the local transcript. Codex status and latest reply are explicitly unsupported and return HTTP `501` with null fields. Antigravity Remote Agents status and latest reply are likewise unsupported and return HTTP `501` with null fields plus `pending_inbox_count`. Ovue never reads local Antigravity transcripts for a registered Codex or Antigravity Remote Agents session.
 
 One shared secret authorizes access to the host's registered agents and remote inboxes (`X-Ovue-Secret` or `Authorization: Bearer`). Cloud senders should configure `OVUE_SECRET` as a host-scoped Network Secret and send `Authorization: Bearer $OVUE_SECRET` so the raw secret never enters the cloud environment. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [Codex receiver setup](README.md#6-codex-receiver-setup) and [Antigravity Remote Agents setup](README.md#7-antigravity-remote-agents-setup) for runtime requirements and troubleshooting.
+
+Subscription management uses a separate `OVUE_SUBSCRIPTION_TOKENS` map keyed by registered target ID. Each value is a unique private credential sent in `X-Ovue-Subscription-Token`. Ovue resolves the requested target through the current roster and compares it with the credential owner before allowing subscription creation, listing, or deletion. The shared Ovue secret does not authorize these operations, and a credential for another target is denied.
 
 ## 6. Package boundaries
 
@@ -77,6 +91,7 @@ The service entry point imports `ovue.http`. Each package owns its unit tests in
 | Package | Responsibility |
 | --- | --- |
 | `http/` | HTTP methods, request limits, authentication and responses |
+| `event_subscriptions.py` | Normalized event validation, subscription matching, safe prompt construction, persistence, dedupe and per-target wakeup limits |
 | `registry/store.py` | Read a fresh snapshot of the roster, roles and projects |
 | `registry/identity.py` | Validate IDs, resolve handles and select the registered harness |
 | `messaging/` | Message types, parsing, target selection and audience labels |

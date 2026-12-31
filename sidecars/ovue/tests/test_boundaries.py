@@ -16,9 +16,10 @@ EDGES = {
     "http.auth": set(),
     "http.server": {"http.auth", "config", "delivery.dispatch", "delivery.inbox",
                     "delivery.status", "delivery.antigravity_queue", "messaging.payload", "registry.store",
-                    "messaging.routing", "registration", "scheduler", "traffic_control",
-                    "github_event_bridge"},
+                    "messaging.models", "messaging.routing", "registration", "scheduler", "traffic_control",
+                    "github_event_bridge", "event_subscriptions"},
     "github_event_bridge": {"traffic_control", "wakeup_store"},
+    "event_subscriptions": {"messaging.models", "messaging.routing", "registry.identity", "wakeup_store"},
     "registry": set(),
     "registry.identity": set(),
     "registry.store": {"config", "registry.identity"},
@@ -131,18 +132,18 @@ def check_graph(graph, allowed):
 CAPABILITIES = {
     "file": {"registry.store", "harnesses.antigravity.conversations", "delivery.queue_store",
              "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control",
-             "github_event_bridge", "wakeup_store"},
+             "github_event_bridge", "event_subscriptions", "wakeup_store"},
     "environment": {"config", "harnesses.antigravity.agentapi", "registration", "runtime"},
     "process": {"harnesses.antigravity.agentapi", "harnesses.codex.process", "registration"},
     "path": {"delivery.queue_store", "config", "registry.store", "harnesses.antigravity.conversations",
              "harnesses.codex.adapter", "antigravity_remote", "runtime", "registration", "scheduler",
-             "traffic_control", "github_event_bridge", "wakeup_store"},
+             "traffic_control", "github_event_bridge", "event_subscriptions", "wakeup_store"},
     "storage": {"delivery.queue_store", "antigravity_remote"},
     "network": {"harnesses.antigravity.conversations", "http.server", "runtime"},
 }
 LEGACY_FS_MODULES = {
     "antigravity_remote", "runtime", "registration", "scheduler", "traffic_control",
-    "github_event_bridge", "wakeup_store",
+    "github_event_bridge", "event_subscriptions", "wakeup_store",
 }
 
 
