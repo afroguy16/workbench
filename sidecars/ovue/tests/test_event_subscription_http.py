@@ -45,7 +45,7 @@ class EventSubscriptionHttpTests(unittest.TestCase):
 
     def test_authenticated_register_list_dispatch_and_delete(self):
         item = {
-            "id": "new-item", "source": "email", "provider": "daebox", "event": "received",
+            "id": "new-item", "source": "email", "provider": "atlassian", "event": "confluence_mention",
             "match": {"from_domains": ["example.test"], "require_verified_sender": True,
                       "subject_regex": "New item [A-Za-z0-9_-]+",
                       "allowed_resource_url_prefix": "https://service.example.test/items/"},
@@ -58,7 +58,7 @@ class EventSubscriptionHttpTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/subscriptions", registration, auth=False)[0], 401)
         self.assertEqual(self.request("POST", "/subscriptions", registration)[0], 201)
         self.assertEqual(self.request("GET", "/subscriptions?target_agent=%40DevOne")[1]["subscriptions"], [item])
-        event = {"source": "email", "provider": "daebox", "event_type": "received",
+        event = {"source": "email", "provider": "atlassian", "event_type": "confluence_mention",
                  "sender_domain": "notify.example.test", "sender_verified": True,
                  "subject": "New item abc-42", "resource_urls": ["https://service.example.test/items/abc-42"],
                  "occurred_at": "2026-12-31T12:00:00Z"}

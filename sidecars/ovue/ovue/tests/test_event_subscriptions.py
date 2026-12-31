@@ -16,7 +16,7 @@ REGISTRY = Registry(
 
 def event(**changes):
     value = {
-        "source": "email", "provider": "daebox", "event_type": "message_received",
+        "source": "email", "provider": "atlassian", "event_type": "confluence_mention",
         "sender_domain": "updates.example.test", "sender_verified": True,
         "subject": "New item item-42", "resource_urls": ["https://service.example.test/items/item-42"],
         "occurred_at": "2026-12-31T12:00:00Z",
@@ -27,7 +27,7 @@ def event(**changes):
 
 def subscription(**changes):
     value = {
-        "id": "new-item", "source": "email", "provider": "daebox", "event": "message_received",
+        "id": "new-item", "source": "email", "provider": "atlassian", "event": "confluence_mention",
         "match": {
             "from_domains": ["example.test"], "require_verified_sender": True,
             "subject_regex": r"New item [A-Za-z0-9_-]+",
