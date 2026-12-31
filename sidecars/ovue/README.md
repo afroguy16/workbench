@@ -1,5 +1,7 @@
 # Ovue
 
+Updated 31 Dec 2026 by Seyi (Dev Agent) · Driver: Jonathan: document the default-deny event subscription router.
+
 Updated 26 Dec 2026 by Tolu (Codex Agent) · Driver: Jonathan: document the configurable authenticated GitHub Event Bridge.
 
 Updated 26 Dec 2026 by Tolu (Codex Agent) · Driver: Jonathan: document reusable Traffic Control task heartbeats and transition notifications.
@@ -62,6 +64,11 @@ Because groups, roles, and projects are baked in, a caller can address a whole r
 - `POST /traffic-control/heartbeat`: refresh one agent's full open-task snapshot. Each task contains `task_id`, `state` (`active`, `blocked`, `ready_for_review`, `changes_requested`, `approved`, or `merged`), optional short `note`, and optional task-specific `subscribers` selector using the standard Ovue route grammar. Optional `debounce_seconds` and `cooldown_seconds` control transition dispatch. Same-state updates refresh `heartbeat_at` without dispatching.
 - `GET /traffic-control/tasks?agent_id=<id>`: read the stored state and timestamps for one agent's tasks.
 - `POST /github/events`: GitHub webhook receiver requiring `X-GitHub-Event`, `X-GitHub-Delivery`, and an `X-Hub-Signature-256` HMAC-SHA256 verified with `OVUE_GITHUB_WEBHOOK_SECRET`. It does not use or log the general Ovue secret. It accepts ready-for-review and closed/merged pull request events, submitted approved/changes-requested reviews, and explicitly configured required-check failures with conclusions `failure`, `error`, `timed_out`, `action_required`, or `startup_failure`. Unsupported or unmapped events are acknowledged without dispatch.
+- `POST /subscriptions`: create or add a registered agent's source-agnostic subscriptions, with `target_agent`, `rate_limit` (`max_wakeups_per_10m`, `dedupe_window_seconds`), and a `subscriptions` array. The existing Ovue secret authenticates this endpoint; the target handle scopes each registration.
+- `GET /subscriptions?target_agent=<handle-or-id>` and `DELETE /subscriptions/<subscription_id>?target_agent=<handle-or-id>`: list or remove subscriptions for that registered target.
+- `POST /events`: accept a normalized envelope (`source`, `provider`, `event_type`, `sender_domain`, `sender_verified`, `subject`, `resource_urls`, and UTC `occurred_at`) from a trusted source adapter. Unmatched events are acknowledged and dropped without delivery.
+
+Each event subscription names its source, provider, event type, allowed sender domains, verified-sender requirement, subject filter, allowed resource URL prefix, strict `extract_only` ID patterns, and a fixed prompt. Raw body and raw subject flags must be false. The subject is used only for matching and is never interpolated into a prompt. Ovue dispatches the fixed prompt only after all filters pass, replacing declared placeholders only with IDs extracted from URLs under the allowed prefix and validated against a strict identifier pattern. Per-target limits suppress duplicates inside the configured dedupe window and cap successful wakeups over each rolling ten-minute window. Subscription and rate-limit state is stored in a private local JSON file; set `OVUE_EVENT_SUBSCRIPTIONS_PATH` to select its location.
 
 Schedule states are `draft`, `active`, `paused`, `completed`, `expired`, and `archived`. A successful dispatch increments the run count. A failed delivery is recorded with its time and HTTP status but does not count as a successful run. Reaching `max_runs` completes the schedule. Reaching `expires_at` expires it. Completed and expired schedules can be archived; archived schedules are terminal. Each schedule is independent and survives service restarts. Scheduler events record actor, schedule, time, action, and bounded result data. Routine logs and event records do not include prompts or credentials. Selectors resolve against the current shared Ovue registry when each run is due.
 

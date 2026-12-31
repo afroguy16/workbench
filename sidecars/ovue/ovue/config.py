@@ -28,6 +28,7 @@ class Config:
     github_webhook_secret: str = field(default="", repr=False)
     github_event_config_path: str = ""
     github_event_state_path: str = os.path.expanduser("~/.gemini/config/ovue/github-event-state.json")
+    event_subscriptions_path: str = os.path.expanduser("~/.gemini/config/ovue/event-subscriptions.json")
 
     @property
     def has_language_server(self) -> bool:
@@ -63,4 +64,6 @@ class Config:
             github_event_config_path=env.get("OVUE_GITHUB_EVENT_CONFIG", "").strip(),
             github_event_state_path=env.get("OVUE_GITHUB_EVENT_STATE_PATH", "").strip()
             or home("~/.gemini/config/ovue/github-event-state.json"),
+            event_subscriptions_path=env.get("OVUE_EVENT_SUBSCRIPTIONS_PATH", "").strip()
+            or home("~/.gemini/config/ovue/event-subscriptions.json"),
         )

@@ -16,10 +16,11 @@ from ..delivery.dispatch import deliver
 from ..delivery import inbox as delivery_inbox
 from ..delivery import status as delivery_status
 from ..messaging.payload import parse_message
-from ..messaging.routing import parse_route
+from ..messaging.models import Message, Route
 from ..registry.store import empty_registry, load_registry
 from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker, validate_target
 from ..github_event_bridge import GitHubEventBridge
+from ..event_subscriptions import EventRouterError, EventSubscriptionStore
 from ..traffic_control import (
     TaskStatusStore, TrafficControlError, dispatch_notification,
     run_worker as run_traffic_worker,
@@ -74,7 +75,8 @@ def _parse_ack_message_ids(raw_body: bytes):
     raise ValueError("'message_ids' is required")
 
 
-def make_handler(config: Config, queue=None, schedule_store=None, task_status_store=None, github_event_bridge=None):
+def make_handler(config: Config, queue=None, schedule_store=None, task_status_store=None, github_event_bridge=None,
+                 event_subscription_store=None):
     schedules = schedule_store or ScheduleStore(config.schedules_path)
     task_statuses = task_status_store or TaskStatusStore(config.task_status_path)
     github_events = github_event_bridge
@@ -86,6 +88,7 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             task_statuses,
             registry_loader=lambda: load_registry(config),
         )
+    event_subscriptions = event_subscription_store or EventSubscriptionStore(config.event_subscriptions_path)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             sys.stderr.write(f"[ovue] {self.address_string()} - {format % args}\n")
@@ -149,6 +152,8 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
                 self._get_inbox(unquote(segment), parsed.query)
             elif path == "/schedules":
                 self._get_schedules()
+            elif path == "/subscriptions":
+                self._get_subscriptions(parsed.query)
             elif path == "/traffic-control/tasks":
                 self._get_task_statuses(parsed.query)
             elif path.startswith("/traffic-control/tasks/"):
@@ -191,6 +196,24 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
                 self._send(503, {"ok": False, "error": str(exc)})
                 return
             self._send(200, {"ok": True, "schedules": items})
+
+        def _get_subscriptions(self, query: str):
+            if not self._authorized():
+                return
+            params = parse_qs(query, keep_blank_values=True)
+            targets = params.get("target_agent", [])
+            if len(targets) != 1:
+                self._send(400, {"ok": False, "error": "Provide one target_agent query parameter"})
+                return
+            try:
+                result = event_subscriptions.list_for(targets[0], load_registry(config))
+            except (EventRouterError, ValueError) as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Event subscription storage is unavailable"})
+                return
+            self._send(200, {"ok": True, **result})
 
         def _get_task_statuses(self, query: str):
             if not self._authorized():
@@ -354,6 +377,12 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
         def do_POST(self):
             path = urlsplit(self.path).path
             trimmed = path.rstrip("/")
+            if trimmed == "/subscriptions":
+                self._post_subscriptions()
+                return
+            if trimmed == "/events":
+                self._post_event()
+                return
             if trimmed == "/agents/register":
                 self._post_agents_register()
                 return
@@ -413,6 +442,74 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
 
             status, body = deliver(message, registry, config, queue)
             self._send(status, body)
+
+        def _post_subscriptions(self):
+            if not self._authorized():
+                return
+            raw_body = self._read_body()
+            if raw_body is None:
+                return
+            try:
+                data = json.loads(raw_body.decode("utf-8"))
+                result = event_subscriptions.register(data, load_registry(config))
+            except (UnicodeDecodeError, json.JSONDecodeError, EventRouterError, ValueError) as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Event subscription storage is unavailable"})
+                return
+            self._send(201, {"ok": True, **result})
+
+        def _post_event(self):
+            if not self._authorized():
+                return
+            raw_body = self._read_body()
+            if raw_body is None:
+                return
+            try:
+                data = json.loads(raw_body.decode("utf-8"))
+                registry = load_registry(config)
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except ValueError:
+                self._send(503, {"ok": False, "error": "Ovue registry is unavailable"})
+                return
+
+            def send(target_id, prompt):
+                message = Message(prompt=prompt, route=Route(conversations=(target_id,)))
+                return deliver(message, registry, config, queue)
+
+            try:
+                status, body = event_subscriptions.route(data, registry, send)
+            except OSError:
+                self._send(503, {"ok": False, "error": "Event subscription storage is unavailable"})
+                return
+            self._send(status, body)
+
+        def do_DELETE(self):
+            parsed = urlsplit(self.path)
+            prefix = "/subscriptions/"
+            if not parsed.path.startswith(prefix) or "/" in parsed.path[len(prefix):]:
+                self._send(404, {"ok": False, "error": "Not found"})
+                return
+            if not self._authorized():
+                return
+            subscription_id = unquote(parsed.path[len(prefix):])
+            params = parse_qs(parsed.query, keep_blank_values=True)
+            targets = params.get("target_agent", [])
+            if len(targets) != 1:
+                self._send(400, {"ok": False, "error": "Provide one target_agent query parameter"})
+                return
+            try:
+                deleted = event_subscriptions.delete(targets[0], subscription_id, load_registry(config))
+            except (EventRouterError, ValueError) as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            except OSError:
+                self._send(503, {"ok": False, "error": "Event subscription storage is unavailable"})
+                return
+            self._send(200 if deleted else 404, {"ok": deleted})
 
         def _post_github_event(self):
             if github_events is None:
