@@ -7,16 +7,17 @@ description: Connect a user's paired Chrome browser to an agent session via Brow
 
 Author: Ola · Driver: Jonathan
 Updated 29 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: generalized for public reuse across local and remote agent sessions.
+Updated 31 Dec 2026 by Tolu (Dev Agent) · Driver: Jonathan: removed numbering from prose paragraphs per documentation style 1.1.
 
 ## 1. Purpose
 
-1.1 Browse lets an agent borrow a user's real Chrome session (including signed-in sites and normal browser context). It has two core pieces, plus an optional SSH tunnel when the agent runs on a remote host:
+Browse lets an agent borrow a user's real Chrome session (including signed-in sites and normal browser context). It has two core pieces, plus an optional SSH tunnel when the agent runs on a remote host:
 
 - The **Browse extension** in the user's Chrome profile.
 - The **Browse relay** (exposed to agents through the `browse` CLI or MCP tools on port `19988`).
 - An **SSH tunnel** (only needed when the agent runs on a different machine from Chrome).
 
-1.2 Use this bridge only for browser tasks the user authorized. Do not treat it as generic permission to explore unrelated tabs or accounts.
+Use this bridge only for browser tasks the user authorized. Do not treat it as generic permission to explore unrelated tabs or accounts.
 
 ## 2. Choose the connection mode
 
