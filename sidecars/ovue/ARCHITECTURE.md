@@ -80,6 +80,8 @@ Antigravity status uses conversation metadata and the local transcript. Codex st
 
 One shared secret authorizes access to the host's registered agents and remote inboxes (`X-Ovue-Secret` or `Authorization: Bearer`). Cloud senders should configure `OVUE_SECRET` as a host-scoped Network Secret and send `Authorization: Bearer $OVUE_SECRET` so the raw secret never enters the cloud environment. Restrict network access to the service and protect the secret. Codex authentication remains in the host's Codex credential store. Ovue does not log prompts or app-server messages. See [Codex receiver setup](README.md#6-codex-receiver-setup) and [Antigravity Remote Agents setup](README.md#7-antigravity-remote-agents-setup) for runtime requirements and troubleshooting.
 
+Subscription management uses a separate `OVUE_SUBSCRIPTION_TOKENS` map keyed by registered target ID. Each value is a unique private credential sent in `X-Ovue-Subscription-Token`. Ovue resolves the requested target through the current roster and compares it with the credential owner before allowing subscription creation, listing, or deletion. The shared Ovue secret does not authorize these operations, and a credential for another target is denied.
+
 ## 6. Package boundaries
 
 The service entry point imports `ovue.http`. Each package owns its unit tests in its

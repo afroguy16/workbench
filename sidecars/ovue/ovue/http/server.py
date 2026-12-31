@@ -20,7 +20,13 @@ from ..messaging.models import Message, Route
 from ..registry.store import empty_registry, load_registry
 from ..scheduler import ScheduleError, ScheduleStore, dispatch_schedule, run_worker, validate_target
 from ..github_event_bridge import GitHubEventBridge
-from ..event_subscriptions import EventRouterError, EventSubscriptionStore
+from ..event_subscriptions import (
+    EventRouterError,
+    EventSubscriptionStore,
+    InvalidSubscriptionCredential,
+    SubscriptionTargetMismatch,
+    authorize_subscription_target,
+)
 from ..traffic_control import (
     TaskStatusStore, TrafficControlError, dispatch_notification,
     run_worker as run_traffic_worker,
@@ -111,6 +117,25 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
                 return False
             return True
 
+        def _subscription_registry(self, target):
+            try:
+                registry = load_registry(config)
+            except ValueError:
+                self._send(503, {"ok": False, "error": "Ovue registry is unavailable"})
+                return None
+            try:
+                authorize_subscription_target(self.headers, target, registry, config.subscription_tokens)
+            except InvalidSubscriptionCredential:
+                self._send(401, {"ok": False, "error": "Unauthorized"})
+                return None
+            except SubscriptionTargetMismatch:
+                self._send(403, {"ok": False, "error": "Subscription credential does not own target"})
+                return None
+            except ValueError as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return None
+            return registry
+
         def _read_body(self):
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -198,15 +223,16 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             self._send(200, {"ok": True, "schedules": items})
 
         def _get_subscriptions(self, query: str):
-            if not self._authorized():
-                return
             params = parse_qs(query, keep_blank_values=True)
             targets = params.get("target_agent", [])
             if len(targets) != 1:
                 self._send(400, {"ok": False, "error": "Provide one target_agent query parameter"})
                 return
+            registry = self._subscription_registry(targets[0])
+            if registry is None:
+                return
             try:
-                result = event_subscriptions.list_for(targets[0], load_registry(config))
+                result = event_subscriptions.list_for(targets[0], registry)
             except (EventRouterError, ValueError) as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return
@@ -444,15 +470,23 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             self._send(status, body)
 
         def _post_subscriptions(self):
-            if not self._authorized():
-                return
             raw_body = self._read_body()
             if raw_body is None:
                 return
             try:
                 data = json.loads(raw_body.decode("utf-8"))
-                result = event_subscriptions.register(data, load_registry(config))
-            except (UnicodeDecodeError, json.JSONDecodeError, EventRouterError, ValueError) as exc:
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._send(400, {"ok": False, "error": str(exc)})
+                return
+            if not isinstance(data, dict):
+                self._send(400, {"ok": False, "error": "Registration must be a JSON object"})
+                return
+            registry = self._subscription_registry(data.get("target_agent"))
+            if registry is None:
+                return
+            try:
+                result = event_subscriptions.register(data, registry)
+            except (EventRouterError, ValueError) as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return
             except OSError:
@@ -493,16 +527,17 @@ def make_handler(config: Config, queue=None, schedule_store=None, task_status_st
             if not parsed.path.startswith(prefix) or "/" in parsed.path[len(prefix):]:
                 self._send(404, {"ok": False, "error": "Not found"})
                 return
-            if not self._authorized():
-                return
             subscription_id = unquote(parsed.path[len(prefix):])
             params = parse_qs(parsed.query, keep_blank_values=True)
             targets = params.get("target_agent", [])
             if len(targets) != 1:
                 self._send(400, {"ok": False, "error": "Provide one target_agent query parameter"})
                 return
+            registry = self._subscription_registry(targets[0])
+            if registry is None:
+                return
             try:
-                deleted = event_subscriptions.delete(targets[0], subscription_id, load_registry(config))
+                deleted = event_subscriptions.delete(targets[0], subscription_id, registry)
             except (EventRouterError, ValueError) as exc:
                 self._send(400, {"ok": False, "error": str(exc)})
                 return

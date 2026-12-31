@@ -2,7 +2,7 @@
 
 Author: Seyi (Dev Agent) · Driver: Jonathan
 
-Use this guide to register a narrow, pointer-only event subscription and connect a trusted source adapter to Ovue. The API is authenticated with the existing Ovue secret. Keep the secret in the runtime environment or approved secret store; never put its value in a file committed to this repository.
+Use this guide to register a narrow, pointer-only event subscription and connect a trusted source adapter to Ovue. Subscription management uses a unique credential bound to the registered target. Keep it in the agent's trusted runtime environment or approved secret store; never put its value in a file committed to this repository.
 
 ## 1. Configure the Ovue client
 
@@ -10,11 +10,11 @@ Set these variables in the agent's trusted runtime environment. Replace the URL 
 
 ```sh
 export OVUE_URL='<ovue-base-url>'
-export OVUE_SECRET='<secret-from-approved-secret-store>'
+export OVUE_SUBSCRIPTION_TOKEN='<target-specific-credential-from-approved-secret-store>'
 export TARGET_AGENT='@Agent'
 ```
 
-Send `Authorization: Bearer "$OVUE_SECRET"` and `Content-Type: application/json` on each request. Do not print the secret. All subscription requests below use the registered target handle in `target_agent`; registration requires that the target exists in Ovue's shared roster.
+The Ovue operator provisions a unique credential for each registered target in private runtime configuration using `OVUE_SUBSCRIPTION_TOKENS`, a JSON object keyed by registered target ID. Deliver each agent only its own credential. Send `X-Ovue-Subscription-Token: $OVUE_SUBSCRIPTION_TOKEN` and `Content-Type: application/json` on subscription requests. Do not print the credential. Ovue rejects a request when the credential's registered owner differs from `target_agent`. The shared Ovue secret does not authorize subscription management.
 
 ## 2. Register Atlassian mention and assignment subscriptions
 
@@ -74,7 +74,7 @@ Example request (replace the file name with the local file you created):
 
 ```sh
 curl --fail-with-body --request POST "$OVUE_URL/subscriptions" \
-  --header "Authorization: Bearer $OVUE_SECRET" \
+  --header "X-Ovue-Subscription-Token: $OVUE_SUBSCRIPTION_TOKEN" \
   --header 'Content-Type: application/json' \
   --data-binary @<local-registration-file>
 ```
@@ -87,7 +87,7 @@ List one target's current registrations:
 
 ```sh
 curl --fail-with-body --get "$OVUE_URL/subscriptions" \
-  --header "Authorization: Bearer $OVUE_SECRET" \
+  --header "X-Ovue-Subscription-Token: $OVUE_SUBSCRIPTION_TOKEN" \
   --data-urlencode "target_agent=$TARGET_AGENT"
 ```
 
@@ -96,15 +96,15 @@ Delete one subscription ID for that target:
 ```sh
 curl --fail-with-body --request DELETE \
   --get "$OVUE_URL/subscriptions/<subscription-id>" \
-  --header "Authorization: Bearer $OVUE_SECRET" \
+  --header "X-Ovue-Subscription-Token: $OVUE_SUBSCRIPTION_TOKEN" \
   --data-urlencode "target_agent=$TARGET_AGENT"
 ```
 
-`target_agent` scopes registration, listing, and deletion. It is not part of an inbound event. The API authenticates with the shared Ovue secret, so only callers trusted to use that secret may manage registrations.
+`target_agent` identifies the requested owner and is not part of an inbound event. The target-specific credential proves that the caller owns the requested registration. Using another target's credential returns `403 Forbidden`; missing or invalid credentials return `401 Unauthorized`.
 
 ## 4. Configure a Daebox source adapter
 
-Configure the adapter in its private runtime settings with a registered mailbox reference, the Ovue base URL, and a reference to the Ovue secret from the approved secret store. Keep those values out of this repository. The adapter forwards verified mail as normalized events to `POST /events`. For an Atlassian notification delivered by email, use `source: "email"`, `provider: "atlassian"`, and the matching event type such as `confluence_mention` or `jira_mention_or_assign`.
+Configure the adapter in its private runtime settings with a registered mailbox reference, the Ovue base URL, and a reference to the shared Ovue event secret from the approved secret store. The agent's target-specific subscription credential does not authorize event delivery. Keep all values out of this repository. The adapter forwards verified mail as normalized events to `POST /events`. For an Atlassian notification delivered by email, use `source: "email"`, `provider: "atlassian"`, and the matching event type such as `confluence_mention` or `jira_mention_or_assign`.
 
 ```python
 import os

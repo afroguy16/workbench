@@ -1,6 +1,7 @@
 """Runtime configuration, read once from environment variables."""
 
 from dataclasses import dataclass, field
+import json
 import os
 from typing import Mapping, Optional
 
@@ -29,6 +30,7 @@ class Config:
     github_event_config_path: str = ""
     github_event_state_path: str = os.path.expanduser("~/.gemini/config/ovue/github-event-state.json")
     event_subscriptions_path: str = os.path.expanduser("~/.gemini/config/ovue/event-subscriptions.json")
+    subscription_tokens: Mapping[str, str] = field(default_factory=dict, repr=False)
 
     @property
     def has_language_server(self) -> bool:
@@ -39,6 +41,22 @@ class Config:
     def from_env(cls, env: Optional[Mapping[str, str]] = None) -> "Config":
         env = os.environ if env is None else env
         home = lambda p: os.path.expanduser(p)  # noqa: E731
+        raw_subscription_tokens = env.get("OVUE_SUBSCRIPTION_TOKENS", "").strip()
+        if raw_subscription_tokens:
+            try:
+                subscription_tokens = json.loads(raw_subscription_tokens)
+            except json.JSONDecodeError as exc:
+                raise ValueError("OVUE_SUBSCRIPTION_TOKENS must be a JSON object") from exc
+            if not isinstance(subscription_tokens, dict):
+                raise ValueError("OVUE_SUBSCRIPTION_TOKENS must be a JSON object")
+            if any(not isinstance(key, str) or not key.strip() for key in subscription_tokens):
+                raise ValueError("OVUE_SUBSCRIPTION_TOKENS keys must be registered target IDs")
+            if any(not isinstance(token, str) or len(token) < 32 for token in subscription_tokens.values()):
+                raise ValueError("OVUE_SUBSCRIPTION_TOKENS values must be credentials of at least 32 characters")
+            if len(set(subscription_tokens.values())) != len(subscription_tokens):
+                raise ValueError("Each target must have a unique subscription credential")
+        else:
+            subscription_tokens = {}
         return cls(
             host=env.get("OVUE_HOST", "127.0.0.1"),
             port=int(env.get("OVUE_PORT", "8787")),
@@ -66,4 +84,5 @@ class Config:
             or home("~/.gemini/config/ovue/github-event-state.json"),
             event_subscriptions_path=env.get("OVUE_EVENT_SUBSCRIPTIONS_PATH", "").strip()
             or home("~/.gemini/config/ovue/event-subscriptions.json"),
+            subscription_tokens=subscription_tokens,
         )

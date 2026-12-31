@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import datetime, timedelta
 import hashlib
+import hmac
 import json
 from pathlib import Path
 import re
@@ -20,6 +21,14 @@ from .wakeup_store import atomic_write_json, now_utc, parse_timestamp, timestamp
 
 class EventRouterError(ValueError):
     """Invalid event envelope, subscription, or event-router state."""
+
+
+class InvalidSubscriptionCredential(EventRouterError):
+    """Missing or unrecognized target-scoped subscription credential."""
+
+
+class SubscriptionTargetMismatch(EventRouterError):
+    """Credential owner does not match the requested subscription target."""
 
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
@@ -217,6 +226,24 @@ def _resolve_target(value: object, registry) -> tuple[str, str]:
     if not isinstance(name, str) or not name:
         raise EventRouterError("Target agent identity is unavailable")
     return conversation_id, f"@{name}"
+
+
+def authorize_subscription_target(headers, target: object, registry, tokens: dict[str, str]) -> str:
+    """Authenticate a target-scoped credential and bind it to the requested target."""
+    supplied = headers.get("X-Ovue-Subscription-Token", "").strip()
+    if not supplied or not tokens:
+        raise InvalidSubscriptionCredential
+    owners = [target_id for target_id, expected in tokens.items()
+              if hmac.compare_digest(supplied, expected)]
+    if len(owners) != 1:
+        raise InvalidSubscriptionCredential
+    try:
+        requested_id, _ = _resolve_target(target, registry)
+    except EventRouterError:
+        raise
+    if owners[0] != requested_id:
+        raise SubscriptionTargetMismatch
+    return requested_id
 
 
 def _subscription_matches(subscription: dict, event: dict) -> Optional[dict]:
