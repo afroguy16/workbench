@@ -1,4 +1,4 @@
-<!-- Author: Ola (Codex Agent) · Driver: Jonathan -->
+<!-- Author: Ola (TPM Agent) · Driver: Jonathan -->
 <!-- Updated 14 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: align required PR sections with ticket criteria and T procedures. -->
 
 ## Ticket

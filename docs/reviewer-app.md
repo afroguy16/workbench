@@ -1,6 +1,7 @@
 # Reusable reviewer app
 
 Author: Ola (Codex Agent) · Driver: Jonathan
+Updated 30 Dec 2026 by Ebi (CoS Agent) · Driver: Jonathan: require agent role instead of harness/runtime in review signatures.
 
 Updated 15 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: document automatic refresh of original gate runs.
 Updated 26 Dec 2026 by Tolu · Driver: Ola: add token refresh validation and new-repository onboarding steps (#104).
@@ -15,7 +16,7 @@ Install **Clad by Workbench**, the shared reviewer GitHub App, on the adopting a
 
 Grant only the repository permissions needed to read pull requests and write pull request reviews. Subscribe to pull request events only if a hosted receiver needs them. Do not grant contents write, checks write, or administration permissions. Do not give the app branch, commit, or merge operations.
 
-Store the app ID, private key, and installation configuration only in the approved secret store. Never commit credentials. The review client must submit reviews on the exact head SHA and include machine-readable reviewer role, agent, and driver attribution. The review body must begin with a visible `Author: <agent> · Driver: <driver>` signature matching the supplied agent and driver. An optional parenthesized agent runtime may follow the agent name.
+Store the app ID, private key, and installation configuration only in the approved secret store. Never commit credentials. The review client must submit reviews on the exact head SHA and include machine-readable reviewer role, agent, and driver attribution. The review body must begin with a visible `Author: <Name> (<Role> Agent) · Driver: <driver>` signature matching the supplied agent and driver, naming the agent's role rather than its harness or runtime.
 
 ### New private repository checklist
 
