@@ -34,6 +34,7 @@ class SubscriptionTargetMismatch(EventRouterError):
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _LABEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
 _DOMAIN = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
+_EMAIL_LOCAL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$")
 _PLACEHOLDER = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*)\}")
 _MAX_SUBSCRIPTIONS = 100
 _MAX_RESOURCE_URLS = 50
@@ -56,13 +57,27 @@ def _safe_pattern(value: object, field: str, *, capture: bool = False) -> str:
     return value
 
 
+def _normalize_email(value: object, *, field: str) -> str:
+    if not isinstance(value, str):
+        raise EventRouterError(f"'{field}' must be a valid email address")
+    candidate = value.strip().lower()
+    if not candidate or len(candidate) > 320 or "@" not in candidate or any(ch.isspace() for ch in candidate):
+        raise EventRouterError(f"'{field}' must be a valid email address")
+    local, domain = candidate.split("@", 1)
+    domain_clean = domain.rstrip(".")
+    if not _EMAIL_LOCAL.fullmatch(local) or not _DOMAIN.fullmatch(domain_clean or ""):
+        raise EventRouterError(f"'{field}' must be a valid email address")
+    return f"{local}@{domain_clean}"
+
+
 def parse_event(data: object) -> dict:
     """Validate the source-agnostic event envelope; never retain raw body text."""
-    fields = {
+    required_fields = {
         "source", "provider", "event_type", "sender_domain", "sender_verified",
         "subject", "resource_urls", "occurred_at",
     }
-    if not isinstance(data, dict) or set(data) != fields:
+    allowed_fields = required_fields | {"recipient"}
+    if not isinstance(data, dict) or not required_fields.issubset(data) or not set(data).issubset(allowed_fields):
         raise EventRouterError("Event must contain exactly the normalized event fields")
     for field in ("source", "provider", "event_type"):
         value = data[field]
@@ -82,7 +97,7 @@ def parse_event(data: object) -> dict:
     if any(not isinstance(url, str) or not url or len(url) > 2048 for url in urls):
         raise EventRouterError("Every resource URL must be a non-empty string of at most 2048 characters")
     occurred = parse_timestamp(data["occurred_at"], field="occurred_at", error_cls=EventRouterError)
-    return {
+    normalized = {
         "source": data["source"],
         "provider": data["provider"],
         "event_type": data["event_type"],
@@ -92,6 +107,9 @@ def parse_event(data: object) -> dict:
         "resource_urls": list(urls),
         "occurred_at": timestamp(occurred),
     }
+    if "recipient" in data:
+        normalized["recipient"] = _normalize_email(data["recipient"], field="recipient")
+    return normalized
 
 
 def _prefix_parts(value: object, field: str) -> tuple:
@@ -145,8 +163,9 @@ def validate_subscription(data: object) -> dict:
         raise EventRouterError("Raw body and subject interpolation must remain false")
 
     match = data["match"]
-    match_fields = {"from_domains", "require_verified_sender", "subject_regex", "allowed_resource_url_prefix"}
-    if not isinstance(match, dict) or set(match) != match_fields:
+    required_match_fields = {"from_domains", "require_verified_sender", "subject_regex", "allowed_resource_url_prefix"}
+    allowed_match_fields = required_match_fields | {"recipients"}
+    if not isinstance(match, dict) or not required_match_fields.issubset(match) or not set(match).issubset(allowed_match_fields):
         raise EventRouterError("'match' must contain the supported event filters")
     domains = match["from_domains"]
     if not isinstance(domains, list) or not domains or len(domains) > 50:
@@ -156,6 +175,12 @@ def validate_subscription(data: object) -> dict:
         if not isinstance(domain, str) or not _DOMAIN.fullmatch(domain.rstrip(".") or ""):
             raise EventRouterError("Every 'from_domains' item must be a domain name")
         clean_domains.append(domain.rstrip(".").lower())
+    clean_recipients = None
+    if "recipients" in match:
+        recipients = match["recipients"]
+        if not isinstance(recipients, list) or not recipients or len(recipients) > 50:
+            raise EventRouterError("'recipients' must be a non-empty array of email addresses")
+        clean_recipients = [_normalize_email(item, field="recipients") for item in recipients]
     require_verified = match["require_verified_sender"]
     if require_verified is not True:
         raise EventRouterError("Subscriptions must require a verified sender")
@@ -182,17 +207,21 @@ def validate_subscription(data: object) -> dict:
     if "{" in residue or "}" in residue:
         raise EventRouterError("'fixed_prompt' contains an invalid placeholder")
 
+    match_spec = {
+        "from_domains": sorted(set(clean_domains)),
+        "require_verified_sender": require_verified,
+        "subject_regex": subject_regex,
+        "allowed_resource_url_prefix": prefix,
+    }
+    if clean_recipients is not None:
+        match_spec["recipients"] = sorted(set(clean_recipients))
+
     return {
         "id": data["id"],
         "source": data["source"],
         "provider": data["provider"],
         "event": data["event"],
-        "match": {
-            "from_domains": sorted(set(clean_domains)),
-            "require_verified_sender": require_verified,
-            "subject_regex": subject_regex,
-            "allowed_resource_url_prefix": prefix,
-        },
+        "match": match_spec,
         "extract_only": clean_extract,
         "fixed_prompt": prompt,
         "include_raw_body": False,
@@ -254,6 +283,11 @@ def _subscription_matches(subscription: dict, event: dict) -> Optional[dict]:
     ):
         return None
     filters = subscription["match"]
+    allowed_recipients = filters.get("recipients")
+    if allowed_recipients is not None:
+        event_recipient = event.get("recipient")
+        if not event_recipient or event_recipient not in allowed_recipients:
+            return None
     domain = event["sender_domain"]
     if not any(domain == allowed or domain.endswith("." + allowed) for allowed in filters["from_domains"]):
         return None
