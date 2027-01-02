@@ -110,6 +110,112 @@ class EventSubscriptionHttpTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/subscriptions?target_agent=%40DevOne",
                                       subscription_token=self.dev_one_token)[1]["subscriptions"], [])
 
+    def test_recipient_filtering_and_validation(self):
+        base_match = {
+            "from_domains": ["example.test"],
+            "require_verified_sender": True,
+            "subject_regex": "New item [A-Za-z0-9_-]+",
+            "allowed_resource_url_prefix": "https://service.example.test/items/",
+        }
+        sub_one = {
+            "id": "dev-one-recipient",
+            "source": "daebox",
+            "provider": "email",
+            "event": "email.received",
+            "match": {**base_match, "recipients": ["DevOne@agent.example.test"]},
+            "extract_only": {"item_id": "/items/([A-Za-z0-9_-]{1,128})$"},
+            "fixed_prompt": "Check item {item_id}.",
+            "include_raw_body": False,
+            "include_raw_subject": False,
+        }
+        sub_two = {
+            **sub_one,
+            "id": "dev-two-unfiltered",
+            "match": dict(base_match),
+        }
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/subscriptions",
+                {
+                    "target_agent": "@DevOne",
+                    "rate_limit": {"max_wakeups_per_10m": 10, "dedupe_window_seconds": 1},
+                    "subscriptions": [sub_one],
+                },
+                subscription_token=self.dev_one_token,
+            )[0],
+            201,
+        )
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/subscriptions",
+                {
+                    "target_agent": "@DevTwo",
+                    "rate_limit": {"max_wakeups_per_10m": 10, "dedupe_window_seconds": 1},
+                    "subscriptions": [sub_two],
+                },
+                subscription_token=self.dev_two_token,
+            )[0],
+            201,
+        )
+
+        # (a) Matching recipient wakes DevOne (+ DevTwo which omits match.recipients),
+        # and let's also verify isolated DevOne-only routing wakes exactly 1.
+        event_for_one = {
+            "source": "daebox",
+            "provider": "email",
+            "event_type": "email.received",
+            "sender_domain": "notify.example.test",
+            "sender_verified": True,
+            "subject": "New item abc-42",
+            "resource_urls": ["https://service.example.test/items/abc-42"],
+            "occurred_at": "2026-12-31T12:00:00Z",
+            "recipient": "DEVONE@agent.example.test",
+        }
+        # Delete DevTwo momentarily to test (a) matching recipient wakes 1 and (b) wrong recipient wakes 0
+        self.assertEqual(
+            self.request("DELETE", "/subscriptions/dev-two-unfiltered?target_agent=%40DevTwo",
+                         subscription_token=self.dev_two_token)[0],
+            200,
+        )
+        with patch("ovue.http.server.deliver", return_value=(200, {"ok": True})) as deliver:
+            status, body = self.request("POST", "/events", event_for_one)
+            self.assertEqual((status, body["wakeups"]), (202, 1))
+            self.assertEqual(deliver.call_count, 1)
+
+        # (b) Wrong recipient wakes 0
+        event_for_other = {**event_for_one, "recipient": "someone-else@agent.example.test"}
+        with patch("ovue.http.server.deliver", return_value=(200, {"ok": True})) as deliver:
+            status, body = self.request("POST", "/events", event_for_other)
+            self.assertEqual((status, body["wakeups"]), (202, 0))
+            self.assertEqual(deliver.call_count, 0)
+
+        # (c) Omitted match.recipients keeps existing behavior (wakes even without recipient or with any recipient)
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/subscriptions",
+                {
+                    "target_agent": "@DevTwo",
+                    "rate_limit": {"max_wakeups_per_10m": 10, "dedupe_window_seconds": 1},
+                    "subscriptions": [sub_two],
+                },
+                subscription_token=self.dev_two_token,
+            )[0],
+            201,
+        )
+        with patch("ovue.http.server.deliver", return_value=(200, {"ok": True})) as deliver:
+            status, body = self.request("POST", "/events", event_for_other)
+            self.assertEqual((status, body["wakeups"]), (202, 1))
+            self.assertEqual(deliver.call_count, 1)
+
+        # (d) Invalid recipient is rejected cleanly with 400
+        for bad_recipient in ("", "not-an-email", "a@b@c.example", None, 123):
+            status, body = self.request("POST", "/events", {**event_for_one, "recipient": bad_recipient})
+            self.assertEqual(status, 400, f"expected 400 for {bad_recipient!r}, got {status}: {body}")
+            self.assertFalse(body["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
