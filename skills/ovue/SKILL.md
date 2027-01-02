@@ -12,6 +12,7 @@ Updated 23 Dec 2026 by Ola (Codex Agent) · Driver: Jonathan: include the CLI ru
 Updated 26 Dec 2026 by Ebi (Antigravity Agent) · Driver: Jonathan: add Ovue Scheduler composition dos and don'ts.
 Updated 27 Dec 2026 by Tari (Antigravity Agent) · Driver: Jonathan: document Traffic Control 4-action interface, 4 states, write-only Event Log, and scheduler chore boundary (#130).
 Updated 31 Dec 2026 by Seyi (Dev Agent) · Driver: Jonathan: link the event subscription router registration and adapter guide (#135).
+Updated 2 Jan 2027 by Seyi (Dev Agent) · Driver: Jonathan: document subscription authentication and registration fields (#139).
 
 Follow these sections in order to install, update, or verify Ovue for the user's current project.
 
@@ -68,3 +69,7 @@ Keep Ovue Scheduler usage predictable and low-noise without rigid templates:
 ## 7. Event subscriptions
 
 Use the [event subscription guide](event-subscriptions.md) to register, inspect, and delete an agent's narrow subscriptions, and to configure a source adapter to forward normalized events. Ovue applies default-deny matching and sends only the static prompt with validated resource IDs; adapters do not select recipients or build prompts.
+
+### 7.1 Register a subscription
+
+Subscription-management requests use the target-specific `X-Ovue-Subscription-Token` header. The shared `X-Ovue-Secret` does not authorize them. A `POST /subscriptions` body contains exactly `target_agent`, `rate_limit`, and `subscriptions` at the top level. Do not include `default_action`; the server rejects extra top-level fields with HTTP 400. See the [event subscription guide](event-subscriptions.md) for request examples.
